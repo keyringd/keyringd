@@ -37,7 +37,7 @@ jobs:
     name: Windows build
     runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust stable
         shell: bash
         run: |
@@ -55,7 +55,7 @@ jobs:
           cargo dist --format runtime --target windows ${{ inputs.coverage && 'target/coverage-build/packaged' || 'target' }}/debug/keyringd.exe --output-dir dist
           if ($LASTEXITCODE -ne 0) { throw 'Companion packaging failed' }
       - name: Upload Windows runtime
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-runtime
           path: dist/windows-runtime/**
@@ -75,7 +75,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust
         run: |
@@ -104,7 +104,7 @@ jobs:
             --target x86_64-unknown-linux-musl
 
       - name: Upload WSL proxy executable
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wsl-executable
           path: ${{ inputs.coverage && 'target/coverage-build/packaged' || 'target' }}/x86_64-unknown-linux-musl/release/keyringd-wsl-proxy
@@ -125,7 +125,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install packaging dependencies
         run: |
           rustup toolchain install stable --profile minimal --component llvm-tools-preview
@@ -133,7 +133,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y dpkg binutils libdbus-1-dev libudev-dev pkg-config
       - name: Download package inputs
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: '{wsl-executable,windows-runtime}'
           path: artifacts
@@ -157,7 +157,7 @@ jobs:
           sources-hit: ${{ steps.cargo-cache.outputs.sources-hit }}
           sccache-key: ${{ steps.cargo-cache.outputs.sccache-key }}
           sccache-directory: ${{ steps.cargo-cache.outputs.sccache-directory }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wsl-debian-package
           path: dist/keyringd-wsl_*.deb
@@ -172,8 +172,8 @@ jobs:
     steps:
       - name: Install RPM packaging tools
         run: dnf install -y git tar gzip rpm-build systemd-rpm-macros binutils rust cargo dbus-devel systemd-devel pkgconf-pkg-config
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: '{wsl-executable,windows-runtime}'
           path: artifacts
@@ -197,7 +197,7 @@ jobs:
           sources-hit: ${{ steps.cargo-cache.outputs.sources-hit }}
           sccache-key: ${{ steps.cargo-cache.outputs.sccache-key }}
           sccache-directory: ${{ steps.cargo-cache.outputs.sccache-directory }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wsl-rpm-package
           path: dist/*.rpm
@@ -213,13 +213,13 @@ jobs:
       KEYRINGD_TEST_REPORT_DIR: ${{ github.workspace }}/target/test-results/system/wsl/ubuntu
       RUST_LOG: warn,keyringd=debug
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust stable
         shell: bash
         run: |
           rustup toolchain install stable --profile minimal --component llvm-tools-preview
           rustup default stable
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
@@ -290,13 +290,13 @@ jobs:
           # Exit 3010 is accepted only after checking the live controller. The subsequent
           # System tests must still import a key and wait for a healthy FIDO HID device.
       - name: Download WSL package
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: wsl-debian-package
           path: target/wsl-packages
       - name: Download coverage mappings for packaged applications
         if: inputs.coverage
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: '{wsl-executable,windows-runtime}'
           path: target/coverage-inputs
@@ -323,7 +323,7 @@ jobs:
           directory: target/coverage/system-ubuntu-wsl
       - name: Upload setup diagnostics on failure
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wsl-usbip-setup-ubuntu
           path: target/test-reports/wsl-usbip-setup
@@ -339,13 +339,13 @@ jobs:
       KEYRINGD_TEST_REPORT_DIR: ${{ github.workspace }}/target/test-results/system/wsl/fedora
       RUST_LOG: warn,keyringd=debug
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust stable
         shell: bash
         run: |
           rustup toolchain install stable --profile minimal --component llvm-tools-preview
           rustup default stable
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
@@ -416,13 +416,13 @@ jobs:
           # Exit 3010 is accepted only after checking the live controller. The subsequent
           # System tests must still import a key and wait for a healthy FIDO HID device.
       - name: Download WSL package
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: wsl-rpm-package
           path: target/wsl-packages
       - name: Download coverage mappings for packaged applications
         if: inputs.coverage
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: '{wsl-executable,windows-runtime}'
           path: target/coverage-inputs
@@ -449,7 +449,7 @@ jobs:
           directory: target/coverage/system-fedora-wsl
       - name: Upload setup diagnostics on failure
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wsl-usbip-setup-fedora
           path: target/test-reports/wsl-usbip-setup

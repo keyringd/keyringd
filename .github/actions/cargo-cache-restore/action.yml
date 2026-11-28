@@ -22,7 +22,7 @@ runs:
   steps:
     - name: Install sccache
       id: install
-      uses: actions/github-script@v9
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       with:
         script: |
           const { createHash } = require('node:crypto');
@@ -86,7 +86,7 @@ runs:
           core.setOutput('cache-directory', cacheDirectory);
     - name: Restore Cargo sources
       id: sources
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.cargo/registry
@@ -94,7 +94,7 @@ runs:
         key: cargo-sources-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
         restore-keys: cargo-sources-v3-${{ runner.os }}-${{ runner.arch }}-
     - name: Restore sccache compilation results
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.install.outputs.cache-directory }}
         key: sccache-v1-${{ inputs.runner-image }}-${{ runner.arch }}-${{ github.job }}--${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index || 0 }}
