@@ -399,7 +399,7 @@ impl DeviceKeyService for EsapiDeviceKeyService {
             }
         })
         .await?
-        .map(DeviceKeyProtectionChangeResult::updated)
+        .map(|updated_key| DeviceKeyProtectionChangeResult::ProtectionUpdated { updated_key })
     }
 
     async fn sign(

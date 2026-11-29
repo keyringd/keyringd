@@ -1,6 +1,6 @@
-use crate::application::KeyringdApplication;
 use crate::application::PasskeyChoice;
 use crate::application::ProfileSetupRequest;
+use crate::application::{ApplicationError, KeyringdApplication};
 use crate::model::device_key::DeviceKeyAlgorithm;
 use crate::model::device_key::{DevicePrivateKeyHandle, DevicePublicKey, LocalAuthentication};
 use crate::service::DeviceKeyMaterial;
@@ -69,10 +69,10 @@ keyringd_testkit::scenario! {
                 for (save_fails, cleanup_fails) in [(false, false), (true, false), (false, true)] {
                     let store = Arc::new(MemoryProfileRepository::default());
                     let fido = Arc::new(TestPasskeyService::default());
-                    let change = DeviceKeyProtectionChangeResult::replacement(
-                        updated_key(test_device_public_key(DeviceKeyAlgorithm::EcdsaP256)),
-                        DevicePrivateKeyHandle::new(b"old-key".to_vec()),
-                    );
+                    let change = DeviceKeyProtectionChangeResult::KeyReplaced {
+                        new_key: updated_key(test_device_public_key(DeviceKeyAlgorithm::EcdsaP256)),
+                        previous_handle: DevicePrivateKeyHandle::new(b"old-key".to_vec()),
+                    };
                     let mut keys = keys(change);
                     let expected_deleted: &'static [u8] = if save_fails { b"new-key" } else { b"old-key" };
                     let saved_store = store.clone();
@@ -126,38 +126,47 @@ keyringd_testkit::scenario! {
             }
         }
 
-        case "Reissues the certificate without deleting keys when the backend specifies no cleanup handles" {
+        case "Rejects a public-key change from an in-place protection update" {
             async: tokio;
             timeout: std::time::Duration::from_secs(10);
-            verify "certificate renewal and the save outcome do not cause deletion without a designated cleanup handle" {
-                for save_fails in [false, true] {
-                    let store = Arc::new(MemoryProfileRepository::default());
-                    let fido = Arc::new(TestPasskeyService::default());
-                    let mut keys = keys(DeviceKeyProtectionChangeResult::updated(updated_key(
-                        different_public_key(),
-                    )));
-                    keys.expect_delete_key().never();
-                    let app = application(keys, store.clone(), fido.clone()).await;
-                    let original = app.profiles().remove(0);
-                    let requests = fido.requests();
-                    store.set_save_failure(save_fails);
-                    let result = app
-                        .change_device_key_protection(&Default::default(), original.id(), DeviceKeyProtectionChange::Enable)
-                        .await;
-                    assert_eq!(result.is_err(), save_fails);
-                    assert!(
-                        fido.requests() > requests,
-                        "changed public keys require a new certificate"
-                    );
-                    assert_eq!(
-                        app.profile(original.id())
-                            .unwrap()
-                            .device_key()
-                            .handle()
-                            .as_ref(),
-                        if save_fails { b"old-key" } else { b"new-key" }
-                    );
-                }
+            verify "fail before Passkey use or persistence so an inconsistent handle cannot become an authorized replacement key" {
+                let store = Arc::new(MemoryProfileRepository::default());
+                let fido = Arc::new(TestPasskeyService::default());
+                let mut keys = keys(DeviceKeyProtectionChangeResult::ProtectionUpdated {
+                    updated_key: updated_key(different_public_key()),
+                });
+                keys.expect_delete_key().never();
+                let app = application(keys, store.clone(), fido.clone()).await;
+                let original = app.profiles().remove(0);
+                let requests = fido.requests();
+
+                let result = app
+                    .change_device_key_protection(
+                        &Default::default(),
+                        original.id(),
+                        DeviceKeyProtectionChange::Enable,
+                    )
+                    .await;
+
+                assert!(matches!(result, Err(ApplicationError::InvariantViolation(_))));
+                assert_eq!(fido.requests(), requests, "the Passkey must not be invoked");
+                let current = app.profile(original.id()).unwrap();
+                assert_eq!(current.device_key().handle().as_ref(), b"old-key");
+                assert_eq!(
+                    current.device_key().local_authentication(),
+                    LocalAuthentication::NotRequired
+                );
+                assert_eq!(
+                    current.device_key().certificate().to_key_blob(),
+                    original.device_key().certificate().to_key_blob()
+                );
+                assert_eq!(
+                    store.snapshot().unwrap().profiles[0]
+                        .device_key()
+                        .handle()
+                        .as_ref(),
+                    b"old-key"
+                );
             }
         }
 
@@ -169,10 +178,10 @@ keyringd_testkit::scenario! {
                     let public_key = different_public_key();
                     let store = Arc::new(MemoryProfileRepository::default());
                     let fido = Arc::new(TestPasskeyService::default());
-                    let change = DeviceKeyProtectionChangeResult::replacement(
-                        updated_key(public_key),
-                        DevicePrivateKeyHandle::new(b"old-key".to_vec()),
-                    );
+                    let change = DeviceKeyProtectionChangeResult::KeyReplaced {
+                        new_key: updated_key(public_key),
+                        previous_handle: DevicePrivateKeyHandle::new(b"old-key".to_vec()),
+                    };
                     let mut keys = keys(change);
                     keys.expect_delete_key()
                         .times(1)
@@ -180,12 +189,14 @@ keyringd_testkit::scenario! {
                         .returning(|_, _| Ok(()));
                     let app = application(keys, store.clone(), fido.clone()).await;
                     let original = app.profiles().remove(0);
+                    let requests = fido.requests();
                     fido.set_mode(TestFidoMode::Failure);
                     assert!(
                         app.change_device_key_protection(&Default::default(), original.id(), DeviceKeyProtectionChange::Enable)
                             .await
                             .is_err()
                     );
+                    assert!(fido.requests() > requests, "a replacement key requires a new certificate");
                     assert_eq!(
                         app.profile(original.id())
                             .unwrap()

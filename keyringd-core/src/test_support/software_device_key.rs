@@ -123,16 +123,17 @@ impl DeviceKeyService for SoftwareDeviceKey {
                     },
                 )
                 .await
-                .map(|key| {
-                    DeviceKeyProtectionChangeResult::replacement(key, request.handle.clone())
+                .map(|new_key| DeviceKeyProtectionChangeResult::KeyReplaced {
+                    new_key,
+                    previous_handle: request.handle.clone(),
                 });
         }
-        Ok(DeviceKeyProtectionChangeResult::updated(
-            DeviceKeyMaterial {
+        Ok(DeviceKeyProtectionChangeResult::ProtectionUpdated {
+            updated_key: DeviceKeyMaterial {
                 handle: request.handle.clone(),
                 public_key: Self::public_key(&self.key_for_handle(request.handle)?),
             },
-        ))
+        })
     }
     async fn sign(
         &self,

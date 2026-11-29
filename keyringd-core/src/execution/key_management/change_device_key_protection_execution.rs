@@ -65,11 +65,7 @@ where
                 "Local authentication change does not match the current state".into(),
             ));
         }
-        let DeviceKeyProtectionChangeResult {
-            updated_key: DeviceKeyMaterial { handle, public_key },
-            delete_after_commit,
-            delete_on_failure,
-        } = self
+        let protection_change = self
             .device_key_service
             .change_key_protection(
                 context,
@@ -84,12 +80,35 @@ where
             .map_err(|error| {
                 ApplicationError::from_device_key_error(self.device_key_service, error)
             })?;
+        let (updated_key, key_replaced, delete_after_commit, delete_on_failure) =
+            match protection_change {
+                DeviceKeyProtectionChangeResult::ProtectionUpdated { updated_key } => {
+                    (updated_key, false, None, None)
+                }
+                DeviceKeyProtectionChangeResult::KeyReplaced {
+                    new_key,
+                    previous_handle,
+                } => {
+                    let delete_on_failure = new_key.handle.clone();
+                    (
+                        new_key,
+                        true,
+                        Some(previous_handle),
+                        Some(delete_on_failure),
+                    )
+                }
+            };
+        let DeviceKeyMaterial { handle, public_key } = updated_key;
         let result = async {
             let public_key_changed = public_key
                 .to_ssh_public_key(profile.device_key().relying_party_id())
                 .map_err(|error| ApplicationError::Certificate(error.into()))?
                 != profile.device_key().certificate().public_key();
-            let certificate = if !public_key_changed {
+            let certificate = if public_key_changed && !key_replaced {
+                return Err(ApplicationError::InvariantViolation(
+                    "Device Key public key changed during an in-place protection update".into(),
+                ));
+            } else if !public_key_changed {
                 profile.device_key().certificate().clone()
             } else {
                 self.passkey_service

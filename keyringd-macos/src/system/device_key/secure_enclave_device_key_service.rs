@@ -159,7 +159,10 @@ impl DeviceKeyService for SecureEnclaveDeviceKeyService {
             algorithm: request.algorithm,
             local_authentication: request.change.requested(),
         })
-        .map(|key| DeviceKeyProtectionChangeResult::replacement(key, request.handle.clone()))
+        .map(|new_key| DeviceKeyProtectionChangeResult::KeyReplaced {
+            new_key,
+            previous_handle: request.handle.clone(),
+        })
     }
 
     async fn sign(

@@ -26,11 +26,9 @@ pub trait DeviceKeyService: Send + Sync {
         request: DeviceKeyGenerationRequest<'_>,
     ) -> impl std::future::Future<Output = Result<DeviceKeyMaterial, Self::Error>> + Send;
 
-    /// Change the key's local user-verification policy. Implementations should
-    /// preserve the public key when the platform supports doing so.
-    /// The result describes the updated key and the unused resources to delete
-    /// after a successful commit or after a failure. Cleanup is independent of
-    /// whether the public key changes.
+    /// Change the key's local user-verification policy. Return
+    /// `ProtectionUpdated` only when the existing key and public key are
+    /// preserved, and `KeyReplaced` when the platform creates a replacement key.
     fn change_key_protection(
         &self,
         context: &Self::OperationContext,

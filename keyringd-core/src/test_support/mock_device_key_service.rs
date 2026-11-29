@@ -37,12 +37,12 @@ pub(crate) fn successful_device_keys() -> MockDeviceKeyService {
     service
         .expect_change_key_protection()
         .returning(|_, request| {
-            Ok(DeviceKeyProtectionChangeResult::updated(
-                DeviceKeyMaterial {
+            Ok(DeviceKeyProtectionChangeResult::ProtectionUpdated {
+                updated_key: DeviceKeyMaterial {
                     handle: request.handle.clone(),
                     public_key: test_device_public_key(request.algorithm),
                 },
-            ))
+            })
         });
     service.expect_sign().returning(|_, _| {
         let mut bytes = [0u8; 64];

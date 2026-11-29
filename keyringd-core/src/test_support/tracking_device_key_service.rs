@@ -85,12 +85,12 @@ impl DeviceKeyService for TrackingDeviceKeyService {
         self.record_context(context);
         let mut handle = request.handle.as_ref().to_vec();
         handle.extend_from_slice(b"-updated-protection");
-        Ok(DeviceKeyProtectionChangeResult::updated(
-            DeviceKeyMaterial {
+        Ok(DeviceKeyProtectionChangeResult::ProtectionUpdated {
+            updated_key: DeviceKeyMaterial {
                 handle: DevicePrivateKeyHandle::new(handle),
                 public_key: test_device_public_key(request.algorithm),
             },
-        ))
+        })
     }
 
     async fn sign(
