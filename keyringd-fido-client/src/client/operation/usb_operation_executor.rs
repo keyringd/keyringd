@@ -34,13 +34,13 @@ impl UsbOperationExecutor {
                             crate::AuthenticatorRequest::MakeCredential(
                                 context.prepared.ctap_request(),
                             ),
-                            context.usb_device_id.as_ref(),
+                            context.usb_device_handle.as_ref(),
                         )
                         .await?;
                     authenticator.make_credential(&context).await
                 }
                 UsbBackend::Os(backend) => {
-                    if context.usb_device_id.is_some() {
+                    if context.usb_device_handle.is_some() {
                         return Err(FidoClientError::NoAuthenticator);
                     }
                     let operation = &context.operation;
@@ -76,7 +76,7 @@ impl UsbOperationExecutor {
         let execute = async {
             match &self.backend {
                 UsbBackend::Hid(backend) => {
-                    let mut target = context.usb_device_id.clone();
+                    let mut target = context.usb_device_handle.clone();
                     let mut reconnecting = false;
                     loop {
                         let selected = UsbAuthenticatorSelector::new(backend.as_ref())
@@ -104,8 +104,8 @@ impl UsbOperationExecutor {
                         // did not supply a target. Never retry against another key.
                         target = Some(
                             authenticator
-                                .usb_device_id()
-                                .expect("a selected HID authenticator has a device ID")
+                                .usb_device_handle()
+                                .expect("a selected HID authenticator has a device handle")
                                 .clone(),
                         );
                         match authenticator.get_assertions(&context).await {
@@ -125,7 +125,7 @@ impl UsbOperationExecutor {
                     }
                 }
                 UsbBackend::Os(backend) => {
-                    if context.usb_device_id.is_some() {
+                    if context.usb_device_handle.is_some() {
                         return Err(FidoClientError::NoAuthenticator);
                     }
                     let operation = &context.operation;

@@ -7,7 +7,7 @@ use keyringd_fido_client::{
 use std::future::Future;
 
 /// Perform external Passkey registration/authentication according to the Options Hints.
-/// For subsequent authentication, you can use only the same key by specifying the USB device ID included in the previous result.
+/// For subsequent authentication, you can target the same connected key with the USB device handle from the previous result.
 pub trait PasskeyService: Send + Sync {
     fn make_credential(
         &self,
@@ -17,7 +17,7 @@ pub trait PasskeyService: Send + Sync {
     fn get_assertions(
         &self,
         options: PublicKeyCredentialRequestOptions,
-        usb_device_id: Option<keyringd_fido_client::usb::UsbHidDeviceId>,
+        usb_device_handle: Option<keyringd_fido_client::usb::UsbHidDeviceHandle>,
         client_data_provider: std::sync::Arc<dyn ClientDataProvider>,
     ) -> impl Future<Output = Result<GetAssertionsResult, FidoClientError>> + Send;
 }
@@ -35,11 +35,11 @@ impl<T: PasskeyService> PasskeyService for std::sync::Arc<T> {
     async fn get_assertions(
         &self,
         options: PublicKeyCredentialRequestOptions,
-        usb_device_id: Option<keyringd_fido_client::usb::UsbHidDeviceId>,
+        usb_device_handle: Option<keyringd_fido_client::usb::UsbHidDeviceHandle>,
         client_data_provider: std::sync::Arc<dyn ClientDataProvider>,
     ) -> Result<GetAssertionsResult, FidoClientError> {
         (**self)
-            .get_assertions(options, usb_device_id, client_data_provider)
+            .get_assertions(options, usb_device_handle, client_data_provider)
             .await
     }
 }

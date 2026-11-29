@@ -214,7 +214,7 @@ impl PasskeyService for TestPasskeyService {
     async fn get_assertions(
         &self,
         options: keyringd_fido::webauthn::PublicKeyCredentialRequestOptions,
-        _usb_device_id: Option<keyringd_fido_client::usb::UsbHidDeviceId>,
+        _usb_device_handle: Option<keyringd_fido_client::usb::UsbHidDeviceHandle>,
         provider: std::sync::Arc<dyn ClientDataProvider>,
     ) -> Result<GetAssertionsResult, FidoClientError> {
         let client_data = provider

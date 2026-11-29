@@ -6,7 +6,7 @@ pub(crate) mod ctap;
 pub(crate) mod hid_api;
 mod hid_packet_io;
 pub(crate) mod report;
-mod usb_hid_device_id;
+mod usb_hid_device_handle;
 mod usb_hid_device_info;
 mod usb_hid_error;
 
@@ -15,6 +15,6 @@ pub use ctap::{CtapHidTransport, CtapHidTransportError};
 pub use hid_api::{HidApiBackend, HidApiIoError, HidApiPacketIo};
 pub use hid_packet_io::HidPacketIo;
 pub use report::{HidReportDescriptorError, HidReportLayout, parse_report_layout};
-pub use usb_hid_device_id::UsbHidDeviceId;
+pub use usb_hid_device_handle::UsbHidDeviceHandle;
 pub use usb_hid_device_info::UsbHidDeviceInfo;
 pub use usb_hid_error::UsbHidError;

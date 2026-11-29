@@ -34,7 +34,7 @@ impl<'a, F: PasskeyService> PasskeyAssertionProvider<'a, F> {
             .is_some_and(|input| input.write().is_some());
         let result = self
             .service
-            .get_assertions(options, self.target.usb_device_id().cloned(), provider)
+            .get_assertions(options, self.target.usb_device_handle().cloned(), provider)
             .await?;
         if writing
             && !result
@@ -47,7 +47,7 @@ impl<'a, F: PasskeyService> PasskeyAssertionProvider<'a, F> {
             );
         }
         self.target
-            .remember(result.transport(), result.usb_device_id())?;
+            .remember(result.transport(), result.usb_device_handle())?;
         Ok(result)
     }
 

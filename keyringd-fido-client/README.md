@@ -10,7 +10,7 @@ Start operations through [FidoClient](src/client/fido_client.rs).
 | --- | --- |
 | FidoClient::new(handler) | Create a client that is not connected to a route |
 | with_usb_backend / with_hybrid_connector / with_internal_authenticator | Connect the route to be used when building |
-| make_credential(options, context: MakeCredentialContext) | Returns the registration result and the device ID of the USB HID route |
+| make_credential(options, context: MakeCredentialContext) | Returns the registration result and the device handle of the USB HID route |
 | get_assertions(options, context: GetAssertionsContext) | Assertion group, client data, return a route |
 | cancel(operation_id) | Request Cancel for a specified running operation |
 
@@ -34,7 +34,7 @@ The same FidoClient for USB/HYBRID/Internal manages the life of getting Client D
 
 GetAssertionsResult returns a response set, client data, and a single GetAssertionResult with a SELECT. InternalAuthenticator receives MakeCredential and GetAssertion, and the scope of support is determined by each implementation. DeviceKeyFidoAuthenticator supports GetAssertion and makesCredential returns CTAP InvalidCommand.
 
-Separately from WebAuthn Options, registration takes MakeCredentialContext and authentication receives GetAssertionsContext. Specify the Client Data Provider and any USB device ID for both contexts. Registration is mandatory, and you can specify this UP request only for authentication context. UV requests are specified in WebAuthn Options. The default value for the UP request is TRUE. For non-WebAuthn uses, if the internal Authenticator is not interactive, the GetAssertionsContext::new for each operation Pass (&client_data_provider).with_user_presence(false). Client does not keep UP settings. The Authenticator will receive a cancellation on the passed cancellationToken and return it after the native processing and UI exit. The Client will notify the backend even when it's expired and keep it BUSY until it's finished. Algorithm-specific interpretation and signature validation of the signature is the responsibility of the user with the Credential public key.
+Separately from WebAuthn Options, registration takes MakeCredentialContext and authentication receives GetAssertionsContext. Specify the Client Data Provider and any USB device handle for both contexts. Registration is mandatory, and you can specify this UP request only for authentication context. UV requests are specified in WebAuthn Options. The default value for the UP request is TRUE. For non-WebAuthn uses, if the internal Authenticator is not interactive, the GetAssertionsContext::new for each operation Pass (&client_data_provider).with_user_presence(false). Client does not keep UP settings. The Authenticator will receive a cancellation on the passed cancellationToken and return it after the native processing and UI exit. The Client will notify the backend even when it's expired and keep it BUSY until it's finished. Algorithm-specific interpretation and signature validation of the signature is the responsibility of the user with the Credential public key.
 
 ## Backend and route
 
@@ -55,7 +55,7 @@ Linux/macOS product USB route is `HidApiBackend`, Windows is `WindowsWebAuthnBac
 | Unspecified/unknown HINT only/Multiple support HINT | Request route selection for Handler |
 | Only Client-Device | Connected Internal Authenticator (NoAuthenticator if not connected) |
 
-Ignore the unknown HINT and use it if there is a HINT that is supported. Get_Assertions, which clearly states the USB device ID, uses that USB route. Simultaneous designation with client-device is denied as a contradiction. The Client does not remember the choice between operations, and Core Workflow takes over the route/USB device ID from the first success results.
+Ignore the unknown HINT and use it if there is a HINT that is supported. Get_Assertions, which clearly states the USB device handle, uses that USB route. Simultaneous designation with client-device is denied as a contradiction. The Client does not remember the choice between operations, and Core Workflow takes over the route/USB device handle from the first success results.
 
 ## Interaction and Cancel
 
@@ -77,7 +77,7 @@ MakeCredentialResult holds WebAuthn registration equivalent information. The CTA
 
 The wire response `AuthenticatorGetAssertionResponse.credential` is kept as an optional `Option`. Client's `AssertionResponse` keeps Credential required. `AssertionResponse::from_ctap` and `GetAssertionsResult::from_ctap` are only complemented by the CREDENTIAL sent in the response, only one case, and returns an error if it cannot be determined. The specified credentials are not overwritten.
 
-GetAssertionsResult holds the AssertionResponse group after the Credential is determined, ClientData, and Transport for common operations. Duplicate empty results and credential IDs are rejected. USB HID's usb_device_id is the device identifier that is connected, and is different from the credential ID. Do not include WebAuthn responses or stored data.
+GetAssertionsResult holds the AssertionResponse group after the Credential is determined, ClientData, and Transport for common operations. Duplicate empty results and credential IDs are rejected. USB HID's `usb_device_handle` is a backend-defined handle for the currently connected device and is distinct from a credential ID. It is not part of a WebAuthn response or stored data.
 
 FIDO's type/codec verifies the input specification constraints, and the Client verifies the validity of the corresponding functions, capabilities, and operation results. The client validates the prepared request and the RP ID HASH, the requested UP/UV, the Credential and AllowList correspondence. Signature validation is the responsibility of the user with the public key. The Client is responsible for PIN/UV requests and execution procedures. See [Src](src) for details on getter and public type.
 

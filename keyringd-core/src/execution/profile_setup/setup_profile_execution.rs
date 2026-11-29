@@ -205,7 +205,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                         .find(|transport| transport.as_str() == "usb")
                         .or_else(|| credential.response().transports().first())
                         .expect("validated transport"),
-                    result.usb_device_id(),
+                    result.usb_device_handle(),
                 )?;
                 let authenticator_data =
                     credential

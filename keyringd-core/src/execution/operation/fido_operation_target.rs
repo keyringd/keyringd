@@ -1,13 +1,15 @@
 use crate::application::ApplicationError;
 use keyringd_fido::{AuthenticatorTransport, webauthn::PublicKeyCredentialHint};
-use keyringd_fido_client::usb::UsbHidDeviceId;
+use keyringd_fido_client::usb::UsbHidDeviceHandle;
 
 /// Retains the first successful route across an execution's FIDO requests.
 /// Hybrid retains the route, not a connection to a particular phone.
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum FidoOperationTarget {
     Unselected,
-    Usb { device_id: Option<UsbHidDeviceId> },
+    Usb {
+        device_handle: Option<UsbHidDeviceHandle>,
+    },
     Hybrid,
 }
 
@@ -20,9 +22,9 @@ impl FidoOperationTarget {
         }
     }
 
-    pub(crate) fn usb_device_id(&self) -> Option<&UsbHidDeviceId> {
+    pub(crate) fn usb_device_handle(&self) -> Option<&UsbHidDeviceHandle> {
         match self {
-            Self::Usb { device_id } => device_id.as_ref(),
+            Self::Usb { device_handle } => device_handle.as_ref(),
             Self::Unselected | Self::Hybrid => None,
         }
     }
@@ -30,34 +32,34 @@ impl FidoOperationTarget {
     pub(crate) fn remember(
         &mut self,
         transport: &AuthenticatorTransport,
-        usb_device_id: Option<&UsbHidDeviceId>,
+        usb_device_handle: Option<&UsbHidDeviceHandle>,
     ) -> Result<(), ApplicationError> {
         let selected = if transport == &AuthenticatorTransport::usb() {
             Self::Usb {
-                device_id: usb_device_id.cloned(),
+                device_handle: usb_device_handle.cloned(),
             }
-        } else if transport == &AuthenticatorTransport::hybrid() && usb_device_id.is_none() {
+        } else if transport == &AuthenticatorTransport::hybrid() && usb_device_handle.is_none() {
             Self::Hybrid
         } else {
             return Err(ApplicationError::InvalidAuthenticatorResponse(
-                "Passkey result must use USB, or Hybrid without a USB device ID".into(),
+                "Passkey result must use USB, or Hybrid without a USB device handle".into(),
             ));
         };
         match (self, selected) {
             (target @ Self::Unselected, selected) => *target = selected,
             (Self::Hybrid, Self::Hybrid) => {}
             (
-                Self::Usb { device_id },
+                Self::Usb { device_handle },
                 Self::Usb {
-                    device_id: selected_id,
+                    device_handle: selected_handle,
                 },
-            ) => match (device_id.as_ref(), selected_id) {
+            ) => match (device_handle.as_ref(), selected_handle) {
                 (Some(current), Some(selected)) if current != &selected => {
                     return Err(ApplicationError::InvalidAuthenticatorResponse(
                         "Passkey result changed the selected USB device".into(),
                     ));
                 }
-                (None, Some(selected)) => *device_id = Some(selected),
+                (None, Some(selected)) => *device_handle = Some(selected),
                 _ => {}
             },
             _ => {
@@ -79,13 +81,13 @@ mod tests {
         let mut target = FidoOperationTarget::Unselected;
         assert_eq!(target, FidoOperationTarget::Unselected);
         assert!(target.hints().is_empty());
-        assert!(target.usb_device_id().is_none());
+        assert!(target.usb_device_handle().is_none());
         target
             .remember(&AuthenticatorTransport::usb(), None)
             .unwrap();
         assert_eq!(target.hints(), [PublicKeyCredentialHint::security_key()]);
-        assert!(target.usb_device_id().is_none());
-        let device = UsbHidDeviceId::new(b"selected-key".to_vec());
+        assert!(target.usb_device_handle().is_none());
+        let device = UsbHidDeviceHandle::new(b"selected-key".to_vec());
         target
             .remember(&AuthenticatorTransport::usb(), Some(&device))
             .unwrap();
@@ -95,21 +97,21 @@ mod tests {
         target
             .remember(&AuthenticatorTransport::usb(), Some(&device))
             .unwrap();
-        assert_eq!(target.usb_device_id(), Some(&device));
+        assert_eq!(target.usb_device_handle(), Some(&device));
         assert_eq!(target.hints(), [PublicKeyCredentialHint::security_key()]);
-        let other = UsbHidDeviceId::new(b"other-key".to_vec());
+        let other = UsbHidDeviceHandle::new(b"other-key".to_vec());
         assert!(
             target
                 .remember(&AuthenticatorTransport::usb(), Some(&other))
                 .is_err()
         );
-        assert_eq!(target.usb_device_id(), Some(&device));
+        assert_eq!(target.usb_device_handle(), Some(&device));
         assert!(
             target
                 .remember(&AuthenticatorTransport::hybrid(), None)
                 .is_err()
         );
-        assert_eq!(target.usb_device_id(), Some(&device));
+        assert_eq!(target.usb_device_handle(), Some(&device));
     }
 
     #[test]
@@ -122,7 +124,7 @@ mod tests {
             .remember(&AuthenticatorTransport::hybrid(), None)
             .unwrap();
         assert_eq!(target.hints(), [PublicKeyCredentialHint::hybrid()]);
-        let device = UsbHidDeviceId::new(b"usb-key".to_vec());
+        let device = UsbHidDeviceHandle::new(b"usb-key".to_vec());
         assert!(
             target
                 .remember(&AuthenticatorTransport::usb(), Some(&device))
@@ -134,12 +136,12 @@ mod tests {
                 .is_err()
         );
         assert_eq!(target, FidoOperationTarget::Hybrid);
-        assert!(target.usb_device_id().is_none());
+        assert!(target.usb_device_handle().is_none());
     }
 
     #[test]
     fn rejects_unsupported_or_inconsistent_results_without_selecting_a_target() {
-        let device = UsbHidDeviceId::new(b"usb-key".to_vec());
+        let device = UsbHidDeviceHandle::new(b"usb-key".to_vec());
         let mut target = FidoOperationTarget::Unselected;
         for transport in [
             AuthenticatorTransport::internal(),

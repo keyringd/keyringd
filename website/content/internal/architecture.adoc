@@ -351,9 +351,9 @@ Set the connection destination to be used with ``with_usb_backend``, ``with_hybr
 |``client-device`` |Internal |The configured ``InternalAuthenticator``, which uses a Device Key in Keyringd.
 |===
 
-``InternalAuthenticator`` is a TRAIT dedicated to Internal routes. USB/HYBRID handles searches, selections, and requests at the executable of each route. Not all paths are structures that implement this TRAIT. The USB device ID is specified in the context of each operation, and simultaneous designation with the Internal route is refused.
+``InternalAuthenticator`` is a TRAIT dedicated to Internal routes. USB/HYBRID handles searches, selections, and requests at the executable of each route. Not all paths are structures that implement this TRAIT. The USB device handle is specified in the context of each operation, and simultaneous designation with the Internal route is refused.
 
-Registration, restore of external Passkey, and RP, UV, Timeout, and Hints shared by SSH signatures are assembled with Core's ``passkey_assertion_options``. ``PasskeyAssertionProvider`` transfers the received options without changing it. Core's ``FidoOperationTarget`` takes over the route and the USB device ID between the operating procedures, and the Client does not remember the previous selection. The target is not selected, USB (device ID is optional), HYBRID enum, and derives the request's HINTS. Refusal to select routes or responses that change known USB device IDs, and Hybrid takes over only the route.
+Registration, restore of external Passkey, and RP, UV, Timeout, and Hints shared by SSH signatures are assembled with Core's ``passkey_assertion_options``. ``PasskeyAssertionProvider`` transfers the received options without changing it. Core's ``FidoOperationTarget`` takes over the route and the USB device handle between the operating procedures, and the Client does not remember the previous selection. The target is not selected, USB (device handle is optional), HYBRID enum, and derives the request's HINTS. Refusal to select routes or responses that change known USB device handles, and Hybrid takes over only the route.
 
 === Using Device Key as the Authenticator
 
@@ -365,7 +365,7 @@ This Authenticator signs only if the RP ID and the Credential ID in the AllowLis
 
 === UP request and actual authentication results
 
-Both contexts have a Client Data Provider and any USB device ID. Registration is mandatory and only the ``GetAssertionsContext`` for authentication has this UP request. UV requests are specified in WebAuthn Options. UP will be requested by default, and the SSH signature of the DEVICE key specifies ``with_user_presence(false)`` to false the tap request ``up``. This specification applies only to one operation and does not remain as a Client setting.
+Both contexts have a Client Data Provider and any USB device handle. Registration is mandatory and only the ``GetAssertionsContext`` for authentication has this UP request. UV requests are specified in WebAuthn Options. UP will be requested by default, and the SSH signature of the DEVICE key specifies ``with_user_presence(false)`` to false the tap request ``up``. This specification applies only to one operation and does not remain as a Client setting.
 
 The ``up=false`` request does not specify the UP flag to return. ``DeviceKeyService::sign`` passes the local authentication conditions of the keys that are actually opened to the digest generation callback and authenticates and signs with the same key. ``DeviceKeyFidoAuthenticator`` builds UP/UV from the results. A protected key performs local authentication without a UP request and does not return a successful response if the requested UP/UV cannot be met. The signature counter for this built-in Authenticator is 0.
 

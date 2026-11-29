@@ -155,7 +155,7 @@ impl PasskeyService for InteractivePasskeyService {
     async fn get_assertions(
         &self,
         options: keyringd_fido::webauthn::PublicKeyCredentialRequestOptions,
-        usb_device_id: Option<keyringd_fido_client::usb::UsbHidDeviceId>,
+        usb_device_handle: Option<keyringd_fido_client::usb::UsbHidDeviceHandle>,
         provider: Arc<dyn ClientDataProvider>,
     ) -> Result<GetAssertionsResult, FidoClientError> {
         // The UI may retry over USB after hybrid cleanup. Keep this ceremony's data fixed.
@@ -177,7 +177,7 @@ impl PasskeyService for InteractivePasskeyService {
                             PublicKeyCredentialHint::hybrid()
                         }]),
                     keyringd_fido_client::GetAssertionsContext::new(&client_data)
-                        .with_usb_device_id(usb_device_id.clone()),
+                        .with_usb_device_handle(usb_device_handle.clone()),
                 )
             },
             |id| {

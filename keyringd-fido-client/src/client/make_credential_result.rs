@@ -5,10 +5,10 @@ use keyringd_fido::webauthn::{
     AuthenticatorAttestationResponse, PublicKeyCredential, PublicKeyCredentialType,
 };
 
-/// WebAuthn registration result and local device ID for specifying the same USB key for subsequent operations.
+/// WebAuthn registration result and an optional handle for targeting the same connected USB key.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MakeCredentialResult {
-    usb_device_id: Option<crate::usb::UsbHidDeviceId>,
+    usb_device_handle: Option<crate::usb::UsbHidDeviceHandle>,
     credential: PublicKeyCredential<AuthenticatorAttestationResponse>,
 }
 
@@ -29,7 +29,7 @@ impl MakeCredentialResult {
         client_extension_results: AuthenticationExtensionsClientOutputs,
     ) -> Self {
         Self {
-            usb_device_id: None,
+            usb_device_handle: None,
             credential: PublicKeyCredential::new(
                 URL_SAFE_NO_PAD.encode(&raw_id),
                 PublicKeyCredentialType::PublicKey,
@@ -41,13 +41,16 @@ impl MakeCredentialResult {
         }
     }
 
-    /// A local identification value for specifying the same connected USB key for subsequent operations.
-    pub fn usb_device_id(&self) -> Option<&crate::usb::UsbHidDeviceId> {
-        self.usb_device_id.as_ref()
+    /// A backend-defined handle for targeting the same currently connected USB key in a subsequent operation.
+    pub fn usb_device_handle(&self) -> Option<&crate::usb::UsbHidDeviceHandle> {
+        self.usb_device_handle.as_ref()
     }
 
-    pub(crate) fn with_usb_device_id(mut self, id: Option<crate::usb::UsbHidDeviceId>) -> Self {
-        self.usb_device_id = id;
+    pub(crate) fn with_usb_device_handle(
+        mut self,
+        handle: Option<crate::usb::UsbHidDeviceHandle>,
+    ) -> Self {
+        self.usb_device_handle = handle;
         self
     }
 

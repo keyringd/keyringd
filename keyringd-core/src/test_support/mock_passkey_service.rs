@@ -1,7 +1,7 @@
 use super::TestPasskeyService;
 use keyringd_core::service::PasskeyService;
 use keyringd_fido::webauthn::PublicKeyCredentialCreationOptions;
-use keyringd_fido_client::usb::UsbHidDeviceId;
+use keyringd_fido_client::usb::UsbHidDeviceHandle;
 use keyringd_fido_client::{
     ClientDataProvider, FidoClientError, GetAssertionsResult, MakeCredentialResult,
 };
@@ -13,7 +13,7 @@ mockall::mock! {
     impl PasskeyService for PasskeyService {
         fn make_credential(&self, options: PublicKeyCredentialCreationOptions, provider: Arc<dyn ClientDataProvider>)
             -> impl Future<Output = Result<MakeCredentialResult, FidoClientError>> + Send;
-        fn get_assertions(&self, options: keyringd_fido::webauthn::PublicKeyCredentialRequestOptions, device_id: Option<UsbHidDeviceId>, provider: Arc<dyn ClientDataProvider>)
+        fn get_assertions(&self, options: keyringd_fido::webauthn::PublicKeyCredentialRequestOptions, device_handle: Option<UsbHidDeviceHandle>, provider: Arc<dyn ClientDataProvider>)
             -> impl Future<Output = Result<GetAssertionsResult, FidoClientError>> + Send;
     }
 }
