@@ -29,7 +29,7 @@ jobs:
       actions: write
     steps:
       - name: Retain two generations of compilation caches
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_RUN_ID: ${{ github.event.workflow_run.id || inputs.run-id }}
         with:
@@ -83,7 +83,7 @@ jobs:
       # producer failed or was cancelled. Never check out or execute its code.
       - name: Delete artifacts belonging to the completed run
         if: ${{ always() }}
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_RUN_ID: ${{ github.event.workflow_run.id || inputs.run-id }}
         with:
@@ -138,7 +138,7 @@ jobs:
       # Do not depend on prepare_release outputs: its tag push may have succeeded
       # even when a later step failed or the run was interrupted.
       - name: Delete temporary release tags belonging to the completed run
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_RUN_ID: ${{ github.event.workflow_run.id || inputs.run-id }}
         with:

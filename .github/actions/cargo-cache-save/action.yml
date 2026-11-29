@@ -22,7 +22,7 @@ runs:
       run: sccache --stop-server
     - name: Save Cargo sources
       if: ${{ !cancelled() && github.ref == 'refs/heads/master' && inputs.sources-key != '' && inputs.sources-hit != 'true' }}
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.cargo/registry
@@ -30,7 +30,7 @@ runs:
         key: ${{ inputs.sources-key }}
     - name: Save sccache compilation results
       if: ${{ !cancelled() && github.ref == 'refs/heads/master' && inputs.sccache-key != '' }}
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ inputs.sccache-directory }}
         key: ${{ inputs.sccache-key }}
