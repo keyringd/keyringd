@@ -73,10 +73,10 @@ impl DeviceKeyService for WindowsDeviceKeyBackend {
         match self {
             Self::Native { .. } => {
                 let key = self.generate_key(context, DeviceKeyGenerationRequest { profile_name: request.profile_name, reason: keyringd_core::service::DeviceKeyGenerationReason::PasswordProtectionChange, algorithm: request.algorithm, local_authentication: request.change.requested() }).await?;
-                Ok(DeviceKeyProtectionChangeResult::replacement(
-                    key,
-                    request.handle.clone(),
-                ))
+                Ok(DeviceKeyProtectionChangeResult::KeyReplaced {
+                    new_key: key,
+                    previous_handle: request.handle.clone(),
+                })
             }
             Self::Test(service) => Ok(service.change_key_protection(&(), request).await?),
         }
