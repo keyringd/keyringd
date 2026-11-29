@@ -256,7 +256,11 @@ mod tests {
                         assert!(first_cancelled.load(Ordering::SeqCst));
                         let credential = selected
                             .make_credential(
-                                &crate::MakeCredentialOperationContext::new(&make_options(UserVerificationRequirement::Required, 1), operation, None, None),
+                                &crate::MakeCredentialOperationContext::new(
+                                    &make_options(UserVerificationRequirement::Required, 1),
+                                    operation,
+                                    crate::FidoOperationTarget::Unselected,
+                                ),
                             )
                             .await
                             .unwrap();
@@ -294,7 +298,11 @@ mod tests {
                         .unwrap();
                     selected
                         .make_credential(
-                            &crate::MakeCredentialOperationContext::new(&make_options(UserVerificationRequirement::Required, 1), operation, None, None),
+                            &crate::MakeCredentialOperationContext::new(
+                                &make_options(UserVerificationRequirement::Required, 1),
+                                operation,
+                                crate::FidoOperationTarget::Unselected,
+                            ),
                         )
                         .await
                         .unwrap();

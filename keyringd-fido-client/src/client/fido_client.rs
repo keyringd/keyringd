@@ -1,7 +1,7 @@
 use super::{
-    AuthenticatorBroker, FidoClientError, FidoInteractionHandler, GetAssertionOperationContext,
-    GetAssertionsResult, InternalAuthenticator, MakeCredentialOperationContext,
-    MakeCredentialResult, OperationManager, TransportSelection, backend,
+    AuthenticatorBroker, FidoClientError, FidoInteractionHandler, FidoOperationTarget,
+    GetAssertionOperationContext, GetAssertionsResult, InternalAuthenticator,
+    MakeCredentialOperationContext, MakeCredentialResult, OperationManager, backend,
 };
 use keyringd_fido::webauthn::LargeBlobOutput;
 use keyringd_fido::webauthn::LargeBlobSupport;
@@ -72,12 +72,8 @@ impl<H: FidoInteractionHandler, A: InternalAuthenticator> FidoClient<H, A> {
             client_data_provider,
             usb_device_handle,
         } = context;
-        let selection = TransportSelection::from_hints(options.hints())?;
-        if usb_device_handle.is_some() && selection == Some(TransportSelection::Internal) {
-            return Err(FidoClientError::UnsupportedRequirement(
-                "an internal authenticator cannot use a USB device handle".into(),
-            ));
-        }
+        let target = FidoOperationTarget::from_hints(options.hints())
+            .with_usb_device_handle(usb_device_handle)?;
         let deadline = self.deadline(options.timeout());
         let prepared = super::PreparedMakeCredential::new(options, client_data_provider)?;
         let large_blob_required = prepared
@@ -88,12 +84,7 @@ impl<H: FidoInteractionHandler, A: InternalAuthenticator> FidoClient<H, A> {
         let result = self
             .operation_manager
             .run_operation(deadline, |operation| async move {
-                let context = MakeCredentialOperationContext::new(
-                    &prepared,
-                    operation,
-                    selection,
-                    usb_device_handle,
-                );
+                let context = MakeCredentialOperationContext::new(&prepared, operation, target);
                 self.broker
                     .make_credential(context, &self.internal_authenticator)
                     .await
@@ -125,12 +116,8 @@ impl<H: FidoInteractionHandler, A: InternalAuthenticator> FidoClient<H, A> {
             usb_device_handle,
             user_presence,
         } = context;
-        let selection = TransportSelection::from_hints(options.hints())?;
-        if usb_device_handle.is_some() && selection == Some(TransportSelection::Internal) {
-            return Err(FidoClientError::UnsupportedRequirement(
-                "an internal authenticator cannot use a USB device handle".into(),
-            ));
-        }
+        let target = FidoOperationTarget::from_hints(options.hints())
+            .with_usb_device_handle(usb_device_handle)?;
         let deadline = self.deadline(options.timeout());
         let mut prepared = super::PreparedAssertion::new(options, client_data_provider)?;
         if !user_presence {
@@ -138,12 +125,7 @@ impl<H: FidoInteractionHandler, A: InternalAuthenticator> FidoClient<H, A> {
         }
         self.operation_manager
             .run_operation(deadline, |operation| async move {
-                let context = GetAssertionOperationContext::new(
-                    &prepared,
-                    operation,
-                    selection,
-                    usb_device_handle,
-                );
+                let context = GetAssertionOperationContext::new(&prepared, operation, target);
                 let result = self
                     .broker
                     .get_assertions(context, &self.internal_authenticator)

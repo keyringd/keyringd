@@ -34,13 +34,13 @@ impl UsbOperationExecutor {
                             crate::AuthenticatorRequest::MakeCredential(
                                 context.prepared.ctap_request(),
                             ),
-                            context.usb_device_handle.as_ref(),
+                            context.target.usb_device_handle(),
                         )
                         .await?;
                     authenticator.make_credential(&context).await
                 }
                 UsbBackend::Os(backend) => {
-                    if context.usb_device_handle.is_some() {
+                    if context.target.usb_device_handle().is_some() {
                         return Err(FidoClientError::NoAuthenticator);
                     }
                     let operation = &context.operation;
@@ -76,7 +76,7 @@ impl UsbOperationExecutor {
         let execute = async {
             match &self.backend {
                 UsbBackend::Hid(backend) => {
-                    let mut target = context.usb_device_handle.clone();
+                    let mut target = context.target.usb_device_handle().cloned();
                     let mut reconnecting = false;
                     loop {
                         let selected = UsbAuthenticatorSelector::new(backend.as_ref())
@@ -125,7 +125,7 @@ impl UsbOperationExecutor {
                     }
                 }
                 UsbBackend::Os(backend) => {
-                    if context.usb_device_handle.is_some() {
+                    if context.target.usb_device_handle().is_some() {
                         return Err(FidoClientError::NoAuthenticator);
                     }
                     let operation = &context.operation;

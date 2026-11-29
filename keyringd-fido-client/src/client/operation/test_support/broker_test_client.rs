@@ -49,10 +49,10 @@ impl<H: FidoInteractionHandler> BrokerTestClient<H> {
     ) -> Result<MakeCredentialResult, FidoClientError> {
         self.operation_manager
             .run_operation(deadline, |context| async move {
-                let selection = TransportSelection::from_hints(input.options.hints())?;
+                let target = FidoOperationTarget::from_hints(input.options.hints());
                 self.broker
                     .make_credential(
-                        MakeCredentialOperationContext::new(&input, context, selection, None),
+                        MakeCredentialOperationContext::new(&input, context, target),
                         &(),
                     )
                     .await

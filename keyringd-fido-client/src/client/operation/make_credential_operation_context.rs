@@ -1,30 +1,23 @@
 use super::operation_context::OperationContext;
-use crate::TransportSelection;
+use crate::FidoOperationTarget;
 use crate::client::PreparedMakeCredential;
 
 pub(crate) struct MakeCredentialOperationContext<'a> {
     pub(crate) operation: OperationContext<'a>,
     pub(crate) prepared: &'a PreparedMakeCredential,
-    pub(crate) usb_device_handle: Option<crate::usb::UsbHidDeviceHandle>,
-    pub(crate) transport_selection: Option<TransportSelection>,
+    pub(crate) target: FidoOperationTarget,
 }
 
 impl<'a> MakeCredentialOperationContext<'a> {
     pub(crate) fn new(
         prepared: &'a PreparedMakeCredential,
         operation: OperationContext<'a>,
-        transport_selection: Option<TransportSelection>,
-        usb_device_handle: Option<crate::usb::UsbHidDeviceHandle>,
+        target: FidoOperationTarget,
     ) -> Self {
         Self {
             operation,
             prepared,
-            transport_selection: if usb_device_handle.is_some() {
-                Some(TransportSelection::Usb)
-            } else {
-                transport_selection
-            },
-            usb_device_handle,
+            target,
         }
     }
 }

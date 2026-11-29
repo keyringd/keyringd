@@ -3,6 +3,7 @@
 mod active_operation_guard;
 mod authenticator_broker;
 pub(crate) mod ctap;
+mod fido_operation_target;
 mod get_assertion_operation_context;
 mod make_credential_operation_context;
 mod operation_context;
@@ -11,6 +12,7 @@ mod operation_manager;
 
 pub(crate) use authenticator_broker::AuthenticatorBroker;
 pub use ctap::ResponseValidationError;
+pub use fido_operation_target::{FidoOperationTarget, FidoOperationTargetError};
 pub(crate) use get_assertion_operation_context::GetAssertionOperationContext;
 pub(crate) use make_credential_operation_context::MakeCredentialOperationContext;
 pub use operation_id::OperationId;

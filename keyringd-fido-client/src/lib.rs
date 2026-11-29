@@ -8,14 +8,12 @@ pub use client::backend;
 pub use client::{
     AssertionResponse, ClientData, ClientDataProvider, ClientDataProviderError, DEFAULT_TIMEOUT,
     FidoClient, FidoClientError, FidoInteractionHandler, FidoInteractionHandlerError,
-    GetAssertionResult, GetAssertionsContext, GetAssertionsResult, InteractionId,
-    InteractionResponse, InternalAuthenticator, MakeCredentialContext, MakeCredentialResult,
-    NewPinInteraction, OperationId, OperationStatus, PinInteraction, ResponseValidationError,
-    TransportInteraction,
+    FidoOperationTarget, FidoOperationTargetError, GetAssertionResult, GetAssertionsContext,
+    GetAssertionsResult, InteractionId, InteractionResponse, InternalAuthenticator,
+    MakeCredentialContext, MakeCredentialResult, NewPinInteraction, OperationId, OperationStatus,
+    PinInteraction, ResponseValidationError, TransportInteraction,
 };
-pub(crate) use client::{
-    GetAssertionOperationContext, MakeCredentialOperationContext, TransportSelection,
-};
+pub(crate) use client::{GetAssertionOperationContext, MakeCredentialOperationContext};
 pub(crate) use ctap::{
     AuthenticatorCapabilities, AuthenticatorCapabilityError, AuthenticatorRequest,
     AuthenticatorRequirements, CtapClient, CtapClientError, PinUvAuthCryptoError, PinUvAuthError,

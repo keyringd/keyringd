@@ -350,7 +350,7 @@ let mut authenticator = CtapUserVerification::new(&mut verification_client, &ver
                     AuthenticatorTransport::usb(),
                     model_capabilities(),
                 )
-                .make_credential(&crate::MakeCredentialOperationContext::new(&make_options, test_context(&handler, operation_id), None, None))
+                .make_credential(&crate::MakeCredentialOperationContext::new(&make_options, test_context(&handler, operation_id), crate::FidoOperationTarget::Unselected))
                 .await
                 .unwrap();
                 let allow_list = vec![PublicKeyCredentialDescriptor::new(PublicKeyCredentialType::PublicKey, credential.credential().raw_id().to_vec())];
@@ -369,7 +369,7 @@ let mut authenticator = CtapUserVerification::new(&mut verification_client, &ver
                 AuthenticatorTransport::usb(),
                 capabilities,
             )
-            .get_assertions(&crate::GetAssertionOperationContext::new(&options, test_context(&handler, operation_id), None, None))
+            .get_assertions(&crate::GetAssertionOperationContext::new(&options, test_context(&handler, operation_id), crate::FidoOperationTarget::Unselected))
             .await
             .unwrap();
         }
@@ -399,7 +399,7 @@ let mut authenticator = CtapUserVerification::new(&mut verification_client, &ver
                     AuthenticatorTransport::usb(),
                     model_capabilities(),
                 )
-                .make_credential(&crate::MakeCredentialOperationContext::new(&make_options, test_context(&handler, operation_id), None, None))
+                .make_credential(&crate::MakeCredentialOperationContext::new(&make_options, test_context(&handler, operation_id), crate::FidoOperationTarget::Unselected))
                 .await
                 .unwrap();
                 let allow_list = vec![PublicKeyCredentialDescriptor::new(PublicKeyCredentialType::PublicKey, credential.credential().raw_id().to_vec())];
@@ -418,7 +418,7 @@ let mut authenticator = CtapUserVerification::new(&mut verification_client, &ver
                     AuthenticatorTransport::usb(),
                     capabilities,
                 )
-                .get_assertions(&crate::GetAssertionOperationContext::new(&options, test_context(&handler, operation_id), None, None))
+                .get_assertions(&crate::GetAssertionOperationContext::new(&options, test_context(&handler, operation_id), crate::FidoOperationTarget::Unselected))
                 .await
                 .unwrap();
             }
@@ -452,7 +452,7 @@ let mut authenticator = CtapUserVerification::new(&mut verification_client, &ver
                     AuthenticatorTransport::usb(),
                     capabilities,
                 )
-                .make_credential(&crate::MakeCredentialOperationContext::new(&options, test_context(&handler, operation_id), None, None))
+                .make_credential(&crate::MakeCredentialOperationContext::new(&options, test_context(&handler, operation_id), crate::FidoOperationTarget::Unselected))
                 .await
                 .unwrap();
             }
@@ -480,7 +480,7 @@ let mut authenticator = CtapUserVerification::new(&mut verification_client, &ver
                             AuthenticatorTransport::usb(),
                             model_capabilities(),
                         )
-                        .make_credential(&crate::MakeCredentialOperationContext::new(&options, test_context(&handler, operation_id), None, None))
+                        .make_credential(&crate::MakeCredentialOperationContext::new(&options, test_context(&handler, operation_id), crate::FidoOperationTarget::Unselected))
                         .await
                         .unwrap(),
                     );
@@ -496,7 +496,7 @@ let mut authenticator = CtapUserVerification::new(&mut verification_client, &ver
                 AuthenticatorTransport::usb(),
                 model_capabilities(),
             )
-            .get_assertions(&crate::GetAssertionOperationContext::new(&options, test_context(&handler, OperationId::new(21)), None, None))
+            .get_assertions(&crate::GetAssertionOperationContext::new(&options, test_context(&handler, OperationId::new(21)), crate::FidoOperationTarget::Unselected))
             .await
             .unwrap();
         }
@@ -542,7 +542,7 @@ let mut authenticator = CtapUserVerification::new(&mut verification_client, &ver
                         model_capabilities(),
                     )
                     .make_credential(&crate::MakeCredentialOperationContext::new(&options, test_context(&RecordingHandler::default(), OperationId::new(30))
-                            .with_cancellation(operation_cancellation), None, None)).await
+                            .with_cancellation(operation_cancellation), crate::FidoOperationTarget::Unselected)).await
                 });
                 while !entered.load(Ordering::SeqCst) {
                     tokio::task::yield_now().await;
@@ -583,7 +583,7 @@ let mut authenticator = CtapUserVerification::new(&mut verification_client, &ver
                         AuthenticatorTransport::usb(),
                         capabilities,
                     )
-                    .make_credential(&crate::MakeCredentialOperationContext::new(&options, test_context(&handler, operation_id), None, None))
+                    .make_credential(&crate::MakeCredentialOperationContext::new(&options, test_context(&handler, operation_id), crate::FidoOperationTarget::Unselected))
                     .await
                     .unwrap();
                 }
@@ -630,7 +630,7 @@ let mut authenticator = CtapUserVerification::new(&mut verification_client, &ver
                         AuthenticatorTransport::usb(),
                         capabilities,
                     )
-                    .make_credential(&crate::MakeCredentialOperationContext::new(&options, test_context(&handler, operation_id), None, None))
+                    .make_credential(&crate::MakeCredentialOperationContext::new(&options, test_context(&handler, operation_id), crate::FidoOperationTarget::Unselected))
                     .await
                     .unwrap();
                 }
