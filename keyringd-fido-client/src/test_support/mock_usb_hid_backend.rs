@@ -1,13 +1,13 @@
 use futures_util::future::BoxFuture;
 use keyringd_fido_client::backend::UsbHidBackend;
-use keyringd_fido_client::usb::{HidPacketIo, UsbHidDeviceId, UsbHidDeviceInfo, UsbHidError};
+use keyringd_fido_client::usb::{HidPacketIo, UsbHidDeviceHandle, UsbHidDeviceInfo, UsbHidError};
 
 mockall::mock! {
     /// A mock that sets the enumeration and connection of USB devices for each test.
     pub(crate) UsbHidBackend {}
     impl UsbHidBackend for UsbHidBackend {
         fn enumerate(&self) -> BoxFuture<'static, Result<Vec<UsbHidDeviceInfo>, UsbHidError>>;
-        fn open<'a>(&'a self, id: &'a UsbHidDeviceId)
+        fn open<'a>(&'a self, handle: &'a UsbHidDeviceHandle)
             -> BoxFuture<'static, Result<Box<dyn HidPacketIo<Error = UsbHidError>>, UsbHidError>>;
     }
 }

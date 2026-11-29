@@ -12,7 +12,7 @@ use super::{AssertionResponse, ClientData, FidoClientError, ResponseValidationEr
 /// Preserve the set of CTAP responses obtained by authentication and the ClientData/Communication path used throughout the operation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GetAssertionsResult {
-    usb_device_id: Option<crate::usb::UsbHidDeviceId>,
+    usb_device_handle: Option<crate::usb::UsbHidDeviceHandle>,
     responses: Vec<AssertionResponse>,
     client_data: ClientData,
     transport: AuthenticatorTransport,
@@ -40,20 +40,23 @@ impl GetAssertionsResult {
             .map(|response| AssertionResponse::from_ctap(response, allow_list))
             .collect::<Result<_, _>>()?;
         Ok(Self {
-            usb_device_id: None,
+            usb_device_handle: None,
             responses,
             client_data,
             transport,
         })
     }
 
-    /// A local identification value for specifying the same connected USB key for subsequent operations.
-    pub fn usb_device_id(&self) -> Option<&crate::usb::UsbHidDeviceId> {
-        self.usb_device_id.as_ref()
+    /// A backend-defined handle for targeting the same currently connected USB key in a subsequent operation.
+    pub fn usb_device_handle(&self) -> Option<&crate::usb::UsbHidDeviceHandle> {
+        self.usb_device_handle.as_ref()
     }
 
-    pub(crate) fn with_usb_device_id(mut self, id: Option<crate::usb::UsbHidDeviceId>) -> Self {
-        self.usb_device_id = id;
+    pub(crate) fn with_usb_device_handle(
+        mut self,
+        handle: Option<crate::usb::UsbHidDeviceHandle>,
+    ) -> Self {
+        self.usb_device_handle = handle;
         self
     }
 

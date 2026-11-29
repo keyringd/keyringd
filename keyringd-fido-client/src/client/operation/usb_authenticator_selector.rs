@@ -23,7 +23,7 @@ impl<'a> UsbAuthenticatorSelector<'a> {
         operation: &OperationContext<'_>,
         requirements: &AuthenticatorRequirements,
         request: AuthenticatorRequest<'_>,
-        target: Option<&crate::usb::UsbHidDeviceId>,
+        target: Option<&crate::usb::UsbHidDeviceHandle>,
     ) -> Result<CtapOperationExecutor, FidoClientError> {
         loop {
             let mut descriptors = operation
@@ -31,7 +31,7 @@ impl<'a> UsbAuthenticatorSelector<'a> {
                 .await?
                 .map_err(FidoClientError::transport)?;
             if let Some(target) = target {
-                descriptors.retain(|descriptor| &descriptor.id == target);
+                descriptors.retain(|descriptor| &descriptor.handle == target);
                 if descriptors.is_empty() {
                     return Err(FidoClientError::NoAuthenticator);
                 }
@@ -51,7 +51,7 @@ impl<'a> UsbAuthenticatorSelector<'a> {
                             let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
                             let io = self
                                 .backend
-                                .open(&descriptor.id)
+                                .open(&descriptor.handle)
                                 .await
                                 .map_err(FidoClientError::transport)?;
                             let mut channel = crate::usb::CtapHidTransport::new(
@@ -73,7 +73,7 @@ impl<'a> UsbAuthenticatorSelector<'a> {
                                 Some(receiver),
                             )
                             .await
-                            .map(|executor| executor.with_usb_device_id(descriptor.id))
+                            .map(|executor| executor.with_usb_device_handle(descriptor.handle))
                         })
                         .await?
                 });
@@ -239,8 +239,8 @@ mod tests {
                             touch,
                             cancelled: _,
                         } = UsbSelectionTestCandidate::new(version, selection_status);
-                        let selected_id = crate::usb::UsbHidDeviceId::new(b"selected-key".to_vec());
-                        let second = second.with_usb_device_id(selected_id.clone());
+                        let selected_handle = crate::usb::UsbHidDeviceHandle::new(b"selected-key".to_vec());
+                        let second = second.with_usb_device_handle(selected_handle.clone());
                         let select = UsbAuthenticatorSelector::select_candidate(vec![first, second], &operation);
                         let observe = async {
                             while second_commands.lock().unwrap().is_empty() {
@@ -260,7 +260,7 @@ mod tests {
                             )
                             .await
                             .unwrap();
-                        assert_eq!(credential.usb_device_id(), Some(&selected_id));
+                        assert_eq!(credential.usb_device_handle(), Some(&selected_handle));
                         assert_eq!(handler.existing_pin_requests.lock().unwrap().len(), 1);
                         assert_eq!(*first_commands.lock().unwrap(), [other_command]);
                         let commands = second_commands.lock().unwrap();
@@ -381,10 +381,10 @@ mod tests {
             case "An explicit target does not open other connected keys" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
-                verify "open only the device with the requested USB identifier" {
+                verify "open only the device with the requested USB handle" {
                     use crate::test_support::MockUsbHidBackend;
-                    let target = crate::usb::UsbHidDeviceId::new(b"chosen-key".to_vec());
-                    let other = crate::usb::UsbHidDeviceId::new(b"other-key".to_vec());
+                    let target = crate::usb::UsbHidDeviceHandle::new(b"chosen-key".to_vec());
+                    let other = crate::usb::UsbHidDeviceHandle::new(b"other-key".to_vec());
                     let mut backend = MockUsbHidBackend::new();
                     let devices = vec![other, target.clone()]
                         .into_iter()
@@ -398,7 +398,7 @@ mod tests {
                     backend
                         .expect_open()
                         .times(1)
-                        .withf(move |id| id == &expected_target)
+                        .withf(move |handle| handle == &expected_target)
                         .returning(|_| {
                             Box::pin(async {
                                 Err(crate::usb::UsbHidError::new(std::io::Error::other(
@@ -435,11 +435,11 @@ mod tests {
                 timeout: std::time::Duration::from_secs(60);
                 verify "return the target disconnect without opening a different authenticator" {
                     use crate::test_support::MockUsbHidBackend;
-                    let target = crate::usb::UsbHidDeviceId::new(b"chosen-key".to_vec());
+                    let target = crate::usb::UsbHidDeviceHandle::new(b"chosen-key".to_vec());
                     let mut backend = MockUsbHidBackend::new();
                     backend.expect_enumerate().returning(|| {
                         Box::pin(async {
-                            Ok(vec![test_usb_device(crate::usb::UsbHidDeviceId::new(
+                            Ok(vec![test_usb_device(crate::usb::UsbHidDeviceHandle::new(
                                 b"other-key".to_vec(),
                             ))])
                         })
@@ -502,9 +502,9 @@ mod tests {
         }
     }
 
-    fn test_usb_device(id: crate::usb::UsbHidDeviceId) -> crate::usb::UsbHidDeviceInfo {
+    fn test_usb_device(handle: crate::usb::UsbHidDeviceHandle) -> crate::usb::UsbHidDeviceInfo {
         crate::usb::UsbHidDeviceInfo {
-            id,
+            handle,
             vendor_id: 0,
             product_id: 0,
             manufacturer: None,

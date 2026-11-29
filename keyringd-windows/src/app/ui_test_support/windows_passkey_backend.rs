@@ -46,13 +46,13 @@ impl PasskeyService for WindowsPasskeyBackend {
     async fn get_assertions(
         &self,
         options: keyringd_fido::webauthn::PublicKeyCredentialRequestOptions,
-        usb_device_id: Option<keyringd_fido_client::usb::UsbHidDeviceId>,
+        usb_device_handle: Option<keyringd_fido_client::usb::UsbHidDeviceHandle>,
         provider: std::sync::Arc<dyn ClientDataProvider>,
     ) -> Result<GetAssertionsResult, FidoClientError> {
         match self {
             Self::Native(service) => {
                 service
-                    .get_assertions(options, usb_device_id, provider)
+                    .get_assertions(options, usb_device_handle, provider)
                     .await
             }
             Self::Test(service, handler) => {
@@ -68,7 +68,7 @@ impl PasskeyService for WindowsPasskeyBackend {
                     |_, timeout| {
                         service.get_assertions(
                             options.clone().with_timeout(timeout),
-                            usb_device_id.clone(),
+                            usb_device_handle.clone(),
                             provider.clone(),
                         )
                     },

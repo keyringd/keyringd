@@ -88,9 +88,12 @@ keyringd_testkit::scenario! {
                 assert_ne!(first.id(), second.id());
                 let devices = backend.enumerate().await.unwrap();
                 assert_eq!(devices.len(), 2);
-                assert_ne!(devices[0].id, devices[1].id);
+                assert_ne!(devices[0].handle, devices[1].handle);
                 assert_eq!(devices, backend.enumerate().await.unwrap());
-                let (a, b) = tokio::join!(backend.open(&devices[0].id), backend.open(&devices[1].id));
+                let (a, b) = tokio::join!(
+                    backend.open(&devices[0].handle),
+                    backend.open(&devices[1].handle)
+                );
                 let mut a = CtapHidTransport::new(a.unwrap(), None);
                 let mut b = CtapHidTransport::new(b.unwrap(), None);
                 let (a, b) = tokio::join!(a.initialize(), b.initialize());
@@ -332,9 +335,9 @@ keyringd_testkit::scenario! {
                     .unwrap();
                 let devices = backend.enumerate().await.unwrap();
                 assert_eq!(devices.len(), 2);
-                let mut first_io = backend.open(&devices[0].id).await.unwrap();
+                let mut first_io = backend.open(&devices[0].handle).await.unwrap();
                 let mut second_channel =
-                    CtapHidTransport::new(backend.open(&devices[1].id).await.unwrap(), None);
+                    CtapHidTransport::new(backend.open(&devices[1].handle).await.unwrap(), None);
                 first.detach().await.unwrap();
                 let remaining = backend.enumerate().await.unwrap();
                 assert_eq!(remaining, vec![devices[1].clone()]);
@@ -342,12 +345,15 @@ keyringd_testkit::scenario! {
                 let disconnected = tokio::time::timeout(Duration::from_secs(2), first_io.read_packet()).await;
                 assert!(disconnected.unwrap().is_err());
                 second_channel.initialize().await.unwrap();
-                assert!(backend.open(&devices[0].id).await.is_err());
+                assert!(backend.open(&devices[0].handle).await.is_err());
                 first.attach().await.unwrap();
                 let reenumerated = backend.enumerate().await.unwrap();
                 assert_eq!(reenumerated.len(), 2);
                 assert!(devices.iter().all(|device| reenumerated.contains(device)));
-                let mut reattached = CtapHidTransport::new(backend.open(&devices[0].id).await.unwrap(), None);
+                let mut reattached = CtapHidTransport::new(
+                    backend.open(&devices[0].handle).await.unwrap(),
+                    None,
+                );
                 reattached.initialize().await.unwrap();
                 first.delete().await.unwrap();
                 assert!(matches!(

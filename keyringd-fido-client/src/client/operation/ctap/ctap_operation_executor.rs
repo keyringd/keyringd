@@ -14,7 +14,7 @@ use super::response_validation::*;
 /// It maintains the candidate's communication path and ability, and also deals with cancellations and connection terminations.
 pub(crate) struct CtapOperationExecutor {
     client: CtapClient,
-    usb_device_id: Option<crate::usb::UsbHidDeviceId>,
+    usb_device_handle: Option<crate::usb::UsbHidDeviceHandle>,
     capabilities: AuthenticatorCapabilities,
     transport: AuthenticatorTransport,
     status_receiver: Option<tokio::sync::mpsc::UnboundedReceiver<crate::CtapTransportStatus>>,
@@ -28,7 +28,7 @@ impl CtapOperationExecutor {
         capabilities: AuthenticatorCapabilities,
     ) -> Self {
         Self {
-            usb_device_id: None,
+            usb_device_handle: None,
             client: CtapClient::new(Box::new(channel)),
             transport,
             capabilities,
@@ -36,17 +36,17 @@ impl CtapOperationExecutor {
         }
     }
 
-    pub(in crate::client::operation) fn usb_device_id(
+    pub(in crate::client::operation) fn usb_device_handle(
         &self,
-    ) -> Option<&crate::usb::UsbHidDeviceId> {
-        self.usb_device_id.as_ref()
+    ) -> Option<&crate::usb::UsbHidDeviceHandle> {
+        self.usb_device_handle.as_ref()
     }
 
-    pub(in crate::client::operation) fn with_usb_device_id(
+    pub(in crate::client::operation) fn with_usb_device_handle(
         mut self,
-        id: crate::usb::UsbHidDeviceId,
+        handle: crate::usb::UsbHidDeviceHandle,
     ) -> Self {
-        self.usb_device_id = Some(id);
+        self.usb_device_handle = Some(handle);
         self
     }
 
@@ -211,7 +211,7 @@ impl CtapOperationExecutor {
             context.prepared.client_data.as_bytes(),
             self.transport,
         )?
-        .with_usb_device_id(self.usb_device_id);
+        .with_usb_device_handle(self.usb_device_handle);
         if let Some(output) = large_blob_output {
             result = result.with_large_blob(output);
         }
@@ -389,7 +389,7 @@ impl CtapOperationExecutor {
         let result = self
             .finish(result)
             .await?
-            .with_usb_device_id(self.usb_device_id);
+            .with_usb_device_handle(self.usb_device_handle);
         Ok(result)
     }
 
@@ -438,7 +438,7 @@ impl CtapOperationExecutor {
             }
         }
         Ok(Self {
-            usb_device_id: None,
+            usb_device_handle: None,
             client,
             transport,
             capabilities,

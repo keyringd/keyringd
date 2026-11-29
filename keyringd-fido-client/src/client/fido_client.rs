@@ -70,12 +70,12 @@ impl<H: FidoInteractionHandler, A: InternalAuthenticator> FidoClient<H, A> {
     ) -> Result<MakeCredentialResult, FidoClientError> {
         let super::MakeCredentialContext {
             client_data_provider,
-            usb_device_id,
+            usb_device_handle,
         } = context;
         let selection = TransportSelection::from_hints(options.hints())?;
-        if usb_device_id.is_some() && selection == Some(TransportSelection::Internal) {
+        if usb_device_handle.is_some() && selection == Some(TransportSelection::Internal) {
             return Err(FidoClientError::UnsupportedRequirement(
-                "an internal authenticator cannot use a USB device ID".into(),
+                "an internal authenticator cannot use a USB device handle".into(),
             ));
         }
         let deadline = self.deadline(options.timeout());
@@ -92,7 +92,7 @@ impl<H: FidoInteractionHandler, A: InternalAuthenticator> FidoClient<H, A> {
                     &prepared,
                     operation,
                     selection,
-                    usb_device_id,
+                    usb_device_handle,
                 );
                 self.broker
                     .make_credential(context, &self.internal_authenticator)
@@ -122,13 +122,13 @@ impl<H: FidoInteractionHandler, A: InternalAuthenticator> FidoClient<H, A> {
     ) -> Result<GetAssertionsResult, FidoClientError> {
         let super::GetAssertionsContext {
             client_data_provider,
-            usb_device_id,
+            usb_device_handle,
             user_presence,
         } = context;
         let selection = TransportSelection::from_hints(options.hints())?;
-        if usb_device_id.is_some() && selection == Some(TransportSelection::Internal) {
+        if usb_device_handle.is_some() && selection == Some(TransportSelection::Internal) {
             return Err(FidoClientError::UnsupportedRequirement(
-                "an internal authenticator cannot use a USB device ID".into(),
+                "an internal authenticator cannot use a USB device handle".into(),
             ));
         }
         let deadline = self.deadline(options.timeout());
@@ -142,7 +142,7 @@ impl<H: FidoInteractionHandler, A: InternalAuthenticator> FidoClient<H, A> {
                     &prepared,
                     operation,
                     selection,
-                    usb_device_id,
+                    usb_device_handle,
                 );
                 let result = self
                     .broker

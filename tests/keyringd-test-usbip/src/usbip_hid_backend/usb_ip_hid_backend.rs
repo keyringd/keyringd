@@ -3,7 +3,7 @@ use crate::usbip_hid_backend::{UsbIpError, protocol::management};
 use futures_util::future::BoxFuture;
 use keyringd_fido_client::backend::UsbHidBackend;
 use keyringd_fido_client::usb::{HidPacketIo, UsbHidError};
-use keyringd_fido_client::usb::{UsbHidDeviceId, UsbHidDeviceInfo};
+use keyringd_fido_client::usb::{UsbHidDeviceHandle, UsbHidDeviceInfo};
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -30,7 +30,7 @@ impl UsbIpHidBackend {
                     .map_err(|_| UsbIpError::TimedOut)?;
             match devices {
                 Ok(devices) => result.extend(devices.into_iter().map(|device| UsbHidDeviceInfo {
-                    id: UsbHidDeviceId::new(
+                    handle: UsbHidDeviceHandle::new(
                         format!("{}#{}", device.server, device.bus_id).into_bytes(),
                     ),
                     vendor_id: device.vendor_id,
@@ -46,9 +46,9 @@ impl UsbIpHidBackend {
         }
         Ok(result)
     }
-    async fn open(&self, id: &UsbHidDeviceId) -> Result<UsbIpHidPacketIo, UsbIpError> {
+    async fn open(&self, handle: &UsbHidDeviceHandle) -> Result<UsbIpHidPacketIo, UsbIpError> {
         let identity =
-            std::str::from_utf8(id.as_bytes()).map_err(|_| UsbIpError::DeviceNotFound)?;
+            std::str::from_utf8(handle.as_bytes()).map_err(|_| UsbIpError::DeviceNotFound)?;
         let (server, bus) = identity.split_once('#').ok_or(UsbIpError::DeviceNotFound)?;
         let server: SocketAddr = server.parse().map_err(|_| UsbIpError::DeviceNotFound)?;
         if !self.servers.contains(&server) {
@@ -72,10 +72,10 @@ impl UsbHidBackend for UsbIpHidBackend {
     }
     fn open<'a>(
         &'a self,
-        id: &'a UsbHidDeviceId,
+        handle: &'a UsbHidDeviceHandle,
     ) -> BoxFuture<'a, Result<Box<dyn HidPacketIo<Error = UsbHidError>>, UsbHidError>> {
         Box::pin(async move {
-            let io = self.open(id).await.map_err(UsbHidError::new)?;
+            let io = self.open(handle).await.map_err(UsbHidError::new)?;
             Ok(Box::new(io) as Box<dyn HidPacketIo<Error = UsbHidError>>)
         })
     }
@@ -128,11 +128,11 @@ mod tests {
                     let devices = devices.unwrap();
                     assert_eq!(devices.len(), 2);
                     assert_eq!(
-                        devices[0].id.as_bytes(),
+                        devices[0].handle.as_bytes(),
                         format!("{address}#1-1").as_bytes()
                     );
                     assert_eq!(
-                        devices[1].id.as_bytes(),
+                        devices[1].handle.as_bytes(),
                         format!("{address}#1-3").as_bytes()
                     );
                 }

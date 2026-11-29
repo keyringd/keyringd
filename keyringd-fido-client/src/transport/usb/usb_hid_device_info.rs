@@ -1,8 +1,8 @@
-use super::UsbHidDeviceId;
-/// USB backend enumeration results. Summarize the device ID for the backend and the display information of the product/manufacturer.
+use super::UsbHidDeviceHandle;
+/// USB backend enumeration result containing a backend-defined handle and display information.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UsbHidDeviceInfo {
-    pub id: UsbHidDeviceId,
+    pub handle: UsbHidDeviceHandle,
     pub vendor_id: u16,
     pub product_id: u16,
     pub manufacturer: Option<String>,

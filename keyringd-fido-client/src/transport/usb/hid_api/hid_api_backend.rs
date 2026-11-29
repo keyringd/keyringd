@@ -1,7 +1,7 @@
 use super::hid_api_runtime::HidApiRuntime;
 use super::{HidApiIoError, HidApiPacketIo};
 use crate::backend::UsbHidBackend;
-use crate::usb::{HidPacketIo, UsbHidDeviceId, UsbHidDeviceInfo, UsbHidError};
+use crate::usb::{HidPacketIo, UsbHidDeviceHandle, UsbHidDeviceInfo, UsbHidError};
 use futures_util::future::BoxFuture;
 
 /// USB backend using HiDAPI. Responsible for enumerating FIDO HID devices and opening a connection for a specified path.
@@ -21,7 +21,7 @@ impl UsbHidBackend for HidApiBackend {
                             super::is_ctap_hid_device(device.usage_page(), device.usage())
                         })
                         .map(|device| UsbHidDeviceInfo {
-                            id: UsbHidDeviceId::new(device.path().to_bytes().to_vec()),
+                            handle: UsbHidDeviceHandle::new(device.path().to_bytes().to_vec()),
                             vendor_id: device.vendor_id(),
                             product_id: device.product_id(),
                             manufacturer: device.manufacturer_string().map(str::to_owned),
@@ -37,10 +37,10 @@ impl UsbHidBackend for HidApiBackend {
 
     fn open<'a>(
         &'a self,
-        id: &'a UsbHidDeviceId,
+        handle: &'a UsbHidDeviceHandle,
     ) -> BoxFuture<'a, Result<Box<dyn HidPacketIo<Error = UsbHidError>>, UsbHidError>> {
         Box::pin(async move {
-            let path = std::ffi::CString::new(id.as_bytes()).map_err(UsbHidError::new)?;
+            let path = std::ffi::CString::new(handle.as_bytes()).map_err(UsbHidError::new)?;
             let runtime = HidApiRuntime::shared().map_err(UsbHidError::new)?;
             let io = runtime
                 .execute(move |api| HidApiPacketIo::open(api, &path, runtime))
