@@ -17,10 +17,10 @@ After setup, Keyringd starts automatically for everyday SSH use. You do not need
 |Linux desktop |systemd starts the agent when a client connects to its socket
 |Windows |The app starts when you sign in to Windows
 |WSL2 |systemd starts the WSL proxy when a client connects; the proxy starts the Windows app if it is not already running
-|macOS |launchd starts the agent when a client connects to its socket
+|macOS |The app starts when you sign in to macOS
 |===
 
-Keep automatic startup enabled on Windows for this behavior. If you disable it, launch the app before using Windows SSH clients. See link:{site-path}installation/#_optional_change_automatic_startup[Windows startup settings].
+Keep automatic startup enabled on Windows and macOS for this behavior. If you disable it, launch the app before using SSH clients. See link:{site-path}installation/#_optional_change_automatic_startup[Windows startup settings] or manage Keyringd in *System Settings → General → Login Items* on macOS.
 
 Open the app when you want to manage Profiles or change settings.
 
