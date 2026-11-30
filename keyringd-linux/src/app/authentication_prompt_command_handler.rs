@@ -9,6 +9,7 @@ use keyringd_ui_core::{ComponentModel, runtime::UiEventSender};
 use std::sync::Arc;
 
 use crate::app::ui::device_key_password_window::DeviceKeyPasswordWindow;
+use crate::app::ui::pin_prompt_window::PinPromptWindow;
 use crate::app::ui::qr_prompt_window::HybridQrView;
 use crate::app::ui::qr_prompt_window::QrPromptWindow;
 use crate::app::ui::security_key_window::SecurityKeyPromptWindow;
@@ -16,15 +17,30 @@ use keyringd_ui_core::key_operation::KeyOperationCommand;
 use keyringd_ui_core::pin_prompt_window::SecurityKeyPinPrompt;
 use keyringd_ui_core::qr_prompt_window::HybridQrPresentation;
 
+/// Owns the single non-Hybrid prompt displayed by this handler.
+enum AuthenticationPromptHandle {
+    SecurityKeyStatus(SecurityKeyPromptWindow),
+    SecurityKeyPin(PinPromptWindow),
+    DeviceKeyPassword(libadwaita::MessageDialog),
+}
+
+impl AuthenticationPromptHandle {
+    fn close(self) {
+        match self {
+            Self::SecurityKeyStatus(prompt) => prompt.close(),
+            Self::SecurityKeyPin(prompt) => prompt.close(),
+            Self::DeviceKeyPassword(prompt) => prompt.close(),
+        }
+    }
+}
+
 pub(in crate::app) struct AuthenticationPromptCommandHandler {
     application: libadwaita::Application,
     owner: Option<gtk4::Window>,
     interaction: Arc<KeyOperationCoordinator>,
     flow_id: Option<ActionId>,
     events: keyringd_ui_core::runtime::UiEventSender<(ActionId, KeyOperationEvent)>,
-    operation_status: Option<SecurityKeyPromptWindow>,
-    pin_prompt: Option<crate::app::ui::pin_prompt_window::PinPromptWindow>,
-    device_key_password_prompt: Option<libadwaita::MessageDialog>,
+    active_prompt: Option<AuthenticationPromptHandle>,
     active_hybrid: Option<(QrPromptWindow, HybridQrView)>,
 }
 
@@ -42,9 +58,7 @@ impl AuthenticationPromptCommandHandler {
             interaction,
             flow_id,
             events,
-            operation_status: None,
-            pin_prompt: None,
-            device_key_password_prompt: None,
+            active_prompt: None,
             active_hybrid: None,
         }
     }
@@ -123,7 +137,7 @@ impl AuthenticationPromptCommandHandler {
     }
 
     pub(in crate::app) fn reset(&mut self) {
-        self.close_operation_prompts();
+        self.close_active_prompt();
         self.dismiss_hybrid();
     }
     pub(in crate::app) fn accepts(&self, id: ActionId) -> bool {
@@ -195,7 +209,7 @@ impl AuthenticationPromptCommandHandler {
                 transport: _,
                 prompt_kind,
             } => self.show_security_key_prompt(operation, prompt_kind, target_flow),
-            KeyOperationCommand::CloseOperationStatus => self.close_operation_prompts(),
+            KeyOperationCommand::CloseOperationStatus => self.close_active_prompt(),
             KeyOperationCommand::RequestPin {
                 request_id,
                 reason,
@@ -204,25 +218,26 @@ impl AuthenticationPromptCommandHandler {
                 new_pin,
                 response,
             } => {
-                self.close_operation_prompts();
+                self.close_active_prompt();
                 let prompt = SecurityKeyPinPrompt {
                     reason,
                     attempts_left,
                     minimum_length,
                     new_pin,
                 };
-                self.pin_prompt =
-                    Some(crate::app::ui::pin_prompt_window::PinPromptWindow::present(
+                self.active_prompt = Some(AuthenticationPromptHandle::SecurityKeyPin(
+                    PinPromptWindow::present(
                         &self.application,
                         self.owner.as_ref(),
                         &prompt,
                         request_id,
                         response,
                         self.prompt_events(target_flow),
-                    ));
+                    ),
+                ));
             }
             KeyOperationCommand::AnswerPin { value, response } => {
-                self.close_operation_prompts();
+                self.close_active_prompt();
                 let _ = response.send(value);
             }
             KeyOperationCommand::ActivateUsb(operation_id) => {
@@ -240,28 +255,32 @@ impl AuthenticationPromptCommandHandler {
                 profile_name,
                 response,
             } => {
-                self.close_device_key_password_prompt();
-                self.device_key_password_prompt = Some(DeviceKeyPasswordWindow::request_password(
-                    &self.application,
-                    self.owner.as_ref(),
-                    &profile_name,
-                    false,
-                    response,
-                    self.prompt_events(target_flow),
+                self.close_active_prompt();
+                self.active_prompt = Some(AuthenticationPromptHandle::DeviceKeyPassword(
+                    DeviceKeyPasswordWindow::request_password(
+                        &self.application,
+                        self.owner.as_ref(),
+                        &profile_name,
+                        false,
+                        response,
+                        self.prompt_events(target_flow),
+                    ),
                 ));
             }
             KeyOperationCommand::RequestNewDeviceKeyPassword {
                 profile_name,
                 response,
             } => {
-                self.close_device_key_password_prompt();
-                self.device_key_password_prompt = Some(DeviceKeyPasswordWindow::request_password(
-                    &self.application,
-                    self.owner.as_ref(),
-                    &profile_name,
-                    true,
-                    response,
-                    self.prompt_events(target_flow),
+                self.close_active_prompt();
+                self.active_prompt = Some(AuthenticationPromptHandle::DeviceKeyPassword(
+                    DeviceKeyPasswordWindow::request_password(
+                        &self.application,
+                        self.owner.as_ref(),
+                        &profile_name,
+                        true,
+                        response,
+                        self.prompt_events(target_flow),
+                    ),
                 ));
             }
             KeyOperationCommand::RequestDeviceKeyPasswordChange {
@@ -269,23 +288,24 @@ impl AuthenticationPromptCommandHandler {
                 change,
                 response,
             } => {
-                self.close_device_key_password_prompt();
-                self.device_key_password_prompt =
-                    Some(DeviceKeyPasswordWindow::request_password_change(
+                self.close_active_prompt();
+                self.active_prompt = Some(AuthenticationPromptHandle::DeviceKeyPassword(
+                    DeviceKeyPasswordWindow::request_password_change(
                         &self.application,
                         self.owner.as_ref(),
                         &profile_name,
                         change,
                         response,
                         self.prompt_events(target_flow),
-                    ));
+                    ),
+                ));
             }
             KeyOperationCommand::AnswerDeviceKeyPassword { value, response } => {
-                self.close_device_key_password_prompt();
+                self.close_active_prompt();
                 let _ = response.send(value);
             }
             KeyOperationCommand::AnswerDeviceKeyPasswordChange { value, response } => {
-                self.close_device_key_password_prompt();
+                self.close_active_prompt();
                 let _ = response.send(value);
             }
         }
@@ -297,32 +317,20 @@ impl AuthenticationPromptCommandHandler {
         prompt_kind: AuthenticatorPromptKind,
         target_flow: ActionId,
     ) {
-        self.close_operation_prompts();
-        self.operation_status = Some(SecurityKeyPromptWindow::new(
-            &self.application,
-            self.owner.as_ref(),
-            &operation,
-            prompt_kind,
-            self.prompt_events(target_flow),
+        self.close_active_prompt();
+        self.active_prompt = Some(AuthenticationPromptHandle::SecurityKeyStatus(
+            SecurityKeyPromptWindow::new(
+                &self.application,
+                self.owner.as_ref(),
+                &operation,
+                prompt_kind,
+                self.prompt_events(target_flow),
+            ),
         ));
     }
 
-    fn close_operation_status(&mut self) {
-        if let Some(status) = self.operation_status.take() {
-            status.close();
-        }
-    }
-
-    fn close_operation_prompts(&mut self) {
-        self.close_operation_status();
-        if let Some(prompt) = self.pin_prompt.take() {
-            prompt.close();
-        }
-        self.close_device_key_password_prompt();
-    }
-
-    fn close_device_key_password_prompt(&mut self) {
-        if let Some(prompt) = self.device_key_password_prompt.take() {
+    fn close_active_prompt(&mut self) {
+        if let Some(prompt) = self.active_prompt.take() {
             prompt.close();
         }
     }
@@ -337,7 +345,7 @@ impl AuthenticationPromptCommandHandler {
 
 impl Drop for AuthenticationPromptCommandHandler {
     fn drop(&mut self) {
-        self.close_operation_prompts();
+        self.close_active_prompt();
         self.dismiss_hybrid();
     }
 }
