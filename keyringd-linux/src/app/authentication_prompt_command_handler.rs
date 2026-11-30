@@ -10,7 +10,6 @@ use std::sync::Arc;
 
 use crate::app::ui::device_key_password_window::DeviceKeyPasswordWindow;
 use crate::app::ui::pin_prompt_window::PinPromptWindow;
-use crate::app::ui::qr_prompt_window::HybridQrView;
 use crate::app::ui::qr_prompt_window::QrPromptWindow;
 use crate::app::ui::security_key_window::SecurityKeyPromptWindow;
 use keyringd_ui_core::key_operation::KeyOperationCommand;
@@ -41,7 +40,7 @@ pub(in crate::app) struct AuthenticationPromptCommandHandler {
     flow_id: Option<ActionId>,
     events: keyringd_ui_core::runtime::UiEventSender<(ActionId, KeyOperationEvent)>,
     active_prompt: Option<AuthenticationPromptHandle>,
-    active_hybrid: Option<(QrPromptWindow, HybridQrView)>,
+    active_hybrid_prompt: Option<QrPromptWindow>,
 }
 
 impl AuthenticationPromptCommandHandler {
@@ -59,7 +58,7 @@ impl AuthenticationPromptCommandHandler {
             flow_id,
             events,
             active_prompt: None,
-            active_hybrid: None,
+            active_hybrid_prompt: None,
         }
     }
 
@@ -179,21 +178,19 @@ impl AuthenticationPromptCommandHandler {
                 };
                 let presentation =
                     HybridQrPresentation::new(value, &context, security_key_available, unavailable);
-                let view = HybridQrView::new(&presentation);
                 let dialog = QrPromptWindow::present(
                     &self.application,
                     self.owner.as_ref(),
-                    &view.widget(),
                     &presentation,
                     prompt_id,
                     self.prompt_events(target_flow),
                 );
-                self.active_hybrid = Some((dialog, view));
+                self.active_hybrid_prompt = Some(dialog);
                 let _ = presented.send(());
             }
             KeyOperationCommand::UpdateHybridAvailability { reason } => {
-                if let Some((_, view)) = &self.active_hybrid {
-                    view.show_unavailable(reason);
+                if let Some(prompt) = &self.active_hybrid_prompt {
+                    prompt.show_unavailable(reason);
                 }
             }
             KeyOperationCommand::DismissHybridQr { acknowledged, .. } => {
@@ -245,9 +242,9 @@ impl AuthenticationPromptCommandHandler {
                     .interaction
                     .fido_operations
                     .activate_usb(target_flow, operation_id)
-                    && let Some((dialog, _)) = &self.active_hybrid
+                    && let Some(prompt) = &self.active_hybrid_prompt
                 {
-                    dialog.usb_selected();
+                    prompt.usb_selected();
                 }
             }
 
@@ -336,9 +333,9 @@ impl AuthenticationPromptCommandHandler {
     }
 
     fn dismiss_hybrid(&mut self) {
-        if let Some((dialog, _)) = self.active_hybrid.take() {
+        if let Some(prompt) = self.active_hybrid_prompt.take() {
             // Closing a completed presentation must not cancel its operation.
-            dialog.dismiss();
+            prompt.dismiss();
         }
     }
 }

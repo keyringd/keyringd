@@ -1,7 +1,8 @@
-use super::QrPromptCommandHandler;
+use super::{HybridQrView, QrPromptCommandHandler};
 use gtk4::glib::object::{Cast, ObjectExt};
 use gtk4::prelude::{AccessibleExtManual, BoxExt, ButtonExt, GtkWindowExt, WidgetExt};
 
+use keyringd_fido_client::HybridTransportUnavailableReason;
 use keyringd_ui_core::qr_prompt_window::HybridQrPresentation;
 
 use keyringd_ui_core::text as ui_text;
@@ -14,6 +15,7 @@ use std::{cell::RefCell, rc::Rc};
 /// Presents and dismisses Hybrid QR prompts.
 pub(in crate::app) struct QrPromptWindow {
     window: libadwaita::Window,
+    view: HybridQrView,
     state: Rc<RefCell<QrPromptState>>,
     handler: QrPromptCommandHandler,
 }
@@ -22,7 +24,6 @@ impl QrPromptWindow {
     pub(in crate::app) fn present(
         application: &libadwaita::Application,
         parent: Option<&gtk4::Window>,
-        qr_code: &gtk4::Widget,
         presentation: &HybridQrPresentation,
         prompt_id: keyringd_fido_client::InteractionId,
         events: keyringd_ui_core::runtime::UiEventSender<
@@ -30,6 +31,7 @@ impl QrPromptWindow {
         >,
     ) -> Self {
         let state = Rc::new(RefCell::new(QrPromptState::default()));
+        let view = HybridQrView::new(presentation);
         let content = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
         content.set_margin_top(24);
         content.set_margin_bottom(24);
@@ -53,7 +55,7 @@ impl QrPromptWindow {
         use_security_key.set_visible(presentation.security_key_available);
         let qr_section = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
         qr_section.set_halign(gtk4::Align::Center);
-        qr_section.append(qr_code);
+        qr_section.append(&view.widget());
         qr_section.append(&use_security_key);
         content.append(&qr_section);
         let cancel = gtk4::Button::with_label(ui_text::CANCEL);
@@ -127,9 +129,14 @@ impl QrPromptWindow {
         tracing::debug!("Hybrid QR window presented");
         Self {
             window: dialog,
+            view,
             state,
             handler,
         }
+    }
+
+    pub(in crate::app) fn show_unavailable(&self, reason: HybridTransportUnavailableReason) {
+        self.view.show_unavailable(reason);
     }
 
     pub(in crate::app) fn usb_selected(&self) {
