@@ -7,19 +7,17 @@
 
 Common questions about setting up and using Keyringd. For a walkthrough of your first connection, see link:{site-path}setup/[Set up Keyringd].
 
+== OpenSSH already supports FIDO2 security keys. How is Keyringd different?
+
+Keyringd can use passkeys stored on smartphones, as well as dedicated FIDO2 security keys.
+
+It also supports SSH certificate authentication: your passkey certifies a Device Key on your computer, which handles everyday SSH connections locally. You therefore do not need to use your phone or touch a security key for every connection.
+
 == Do I need my passkey every time I connect?
 
 No. Everyday connections using a Device Certificate or a directly registered Device Key sign with your computer's Device Key, without using your passkey. Connecting with the passkey directly requires passkey authentication for each connection.
 
 If you enable Device Key local authentication, local signing also asks for the password or platform approval you configured. See link:{site-path}usage/#_local_authentication[Local authentication].
-
-== How is this different from using a FIDO2 security key directly with SSH?
-
-With certificate authentication in Keyringd, you do not need to carry your security key or touch and authenticate with it for every SSH connection. Your computer's Device Key signs everyday connections locally.
-
-You only need your passkey when certifying a Device Key, such as when adding or replacing a computer. That passkey can be on your phone or a FIDO2 security key.
-
-See link:{site-path}how-it-works/[How it works] for the two keys' roles.
 
 == How does this relate to the passkeys I use on websites?
 
@@ -29,9 +27,9 @@ For example, registering a passkey to sign in to GitHub's website does not set u
 
 == Do I need to start the app before connecting?
 
-No, once setup is complete. Windows starts the app when you sign in; Linux and macOS start the agent when a client connects. In WSL2, a client connection starts the proxy, which starts the Windows app if needed.
+No, once setup is complete. Windows and macOS start the app when you sign in; Linux starts the agent when a client connects. In WSL2, a client connection starts the proxy, which starts the Windows app if needed.
 
-Keep automatic startup enabled for Windows SSH clients. See link:{site-path}usage/#_automatic_startup[Automatic startup] for the details.
+Keep automatic startup enabled on Windows and macOS. See link:{site-path}usage/#_automatic_startup[Automatic startup] for the details.
 
 == Do I need to install anything on my servers?
 
@@ -41,13 +39,15 @@ The server must accept the key and signature formats you use. See link:{site-pat
 
 == Does Keyringd require a CA server or online service?
 
-No. Your passkey serves as the SSH CA. Add its CA public key once to each server account's `authorized_keys`. OpenSSH verifies Device Certificates itself, so no Keyringd component is required on the server.
+No. Keyringd issues Device Certificates locally, using your passkey as the CA signing key. Add the corresponding public key once to each server account's `authorized_keys`. OpenSSH verifies Device Certificates itself, so no Keyringd component is required on the server.
 
 Keyringd does not depend on a CA server, identity provider, or cloud service. There is no additional authentication service to deploy or operate, and everyday SSH connections are not affected by outages in those systems. It can also be used as an independent recovery access path when those systems are unavailable.
 
 == What if my server doesn't support SSH certificates?
 
-Register the Device Key and Passkey public keys directly. We recommend registering both: use the Device Key for everyday connections, and the passkey after replacing your computer until you register its new Device Key.
+Keyringd can also use the Device Key and passkey as regular SSH authentication keys. Add the public-key entry for each to the server's `authorized_keys`.
+
+Use the Device Key for everyday connections. Keep the passkey entry as a fallback after replacing your computer, until you add the new Device Key.
 
 See link:{site-path}guides/public-key-registration/#direct-keys[Register keys directly].
 
@@ -72,11 +72,11 @@ Replace `PATH_TO_DOWNLOADED_PACKAGE` with the path to the downloaded package. A 
 
 == Can I import my existing SSH private key?
 
-No. Keyringd generates new Device Keys inside your computer's TPM or Secure Enclave. Importing an existing private key would not undo any copies that may already exist outside the hardware.
+No. Keyringd only supports Device Keys generated inside the TPM or Secure Enclave. This ensures that the private key has never existed outside the hardware and cannot be copied out of it. An imported private key cannot provide that guarantee.
 
 Follow link:{site-path}setup/[Set up Keyringd] to create a new Device Key and register its CA or public key on your servers.
 
-== What happens when I replace my computer?
+== What should I do when I replace my computer?
 
 Use the same passkey to certify a new Device Key on your new computer. Servers that trust the passkey as a CA keep the same configuration; servers where you registered the Device Key directly need its new public key.
 
