@@ -1,5 +1,5 @@
 use crate::{
-    AuthenticatorRequirements, ClientData, ClientDataProvider, FidoClientError, TransportSelection,
+    AuthenticatorRequirements, ClientData, ClientDataProvider, FidoClientError, FidoOperationTarget,
 };
 use keyringd_fido::EncodedCborValue;
 use keyringd_fido::ctap::{
@@ -27,13 +27,13 @@ impl PreparedMakeCredential {
         options: PublicKeyCredentialCreationOptions,
         client_data_provider: &dyn ClientDataProvider,
     ) -> Result<Self, FidoClientError> {
-        let transport = TransportSelection::from_hints(options.hints())?;
+        let target = FidoOperationTarget::from_hints(options.hints());
         options.validate().map_err(FidoClientError::protocol)?;
         if !Self::allows_cross_platform_authenticator(
             options
                 .authenticator_selection()
                 .and_then(|selection| selection.authenticator_attachment()),
-        ) && transport != Some(TransportSelection::Internal)
+        ) && target != FidoOperationTarget::Internal
         {
             return Err(FidoClientError::NoAuthenticator);
         }

@@ -3,12 +3,14 @@ use crate::execution::operation::FidoOperationTarget;
 use crate::model::passkey::{Passkey, PasskeyAttestationResponse};
 use crate::signing::ssh::{SkEcdsaSshSigner, WebAuthnSkEcdsaSshSigner};
 use crate::{application::ApplicationError, service::PasskeyService};
+use keyringd_fido::AuthenticatorTransport;
 use keyringd_fido::webauthn::LargeBlobOutput;
 use keyringd_fido::webauthn::PublicKeyCredentialRequestOptions;
 use keyringd_fido::webauthn::{
     AuthenticationExtensionsClientInputs, LargeBlobInput, PublicKeyCredentialDescriptor,
     PublicKeyCredentialType,
 };
+use keyringd_fido_client::usb::UsbHidDeviceHandle;
 use keyringd_fido_client::{ClientDataProvider, GetAssertionResult, GetAssertionsResult};
 use keyringd_ssh_agent_protocol::{SshSignature, SshSignatureAlgorithm};
 use std::sync::Arc;
@@ -19,6 +21,23 @@ pub(crate) struct PasskeyAssertionProvider<'a, F> {
     service: &'a F,
     target: &'a mut FidoOperationTarget,
 }
+
+pub(crate) fn remember_passkey_target(
+    target: &mut FidoOperationTarget,
+    transport: &AuthenticatorTransport,
+    usb_device_handle: Option<&UsbHidDeviceHandle>,
+) -> Result<(), ApplicationError> {
+    if transport != &AuthenticatorTransport::usb() && transport != &AuthenticatorTransport::hybrid()
+    {
+        return Err(ApplicationError::InvalidAuthenticatorResponse(
+            "Passkey result must use USB or Hybrid".into(),
+        ));
+    }
+    target
+        .remember(transport, usb_device_handle)
+        .map_err(|error| ApplicationError::InvalidAuthenticatorResponse(Box::new(error)))
+}
+
 impl<'a, F: PasskeyService> PasskeyAssertionProvider<'a, F> {
     pub(crate) fn new(service: &'a F, target: &'a mut FidoOperationTarget) -> Self {
         Self { service, target }
@@ -46,8 +65,7 @@ impl<'a, F: PasskeyService> PasskeyAssertionProvider<'a, F> {
                 "Passkey registration evidence was not saved to largeBlob; keeping the local copy"
             );
         }
-        self.target
-            .remember(result.transport(), result.usb_device_handle())?;
+        remember_passkey_target(self.target, result.transport(), result.usb_device_handle())?;
         Ok(result)
     }
 
@@ -122,5 +140,30 @@ impl<F: PasskeyService> FidoAssertionProvider for &mut PasskeyAssertionProvider<
         result
             .select(Some(&credential_id))
             .map_err(ApplicationError::from)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    keyringd_testkit::scenario! {
+        group "remember_passkey_target" {
+            case "Rejects non-external routes without changing the target" {
+                verify "keep passkey operations limited to USB and Hybrid" {
+                    for transport in [
+                        AuthenticatorTransport::internal(),
+                        AuthenticatorTransport::nfc(),
+                        AuthenticatorTransport::new("future"),
+                    ] {
+                        let mut target = FidoOperationTarget::Unselected;
+                        assert!(
+                            remember_passkey_target(&mut target, &transport, None).is_err()
+                        );
+                        assert_eq!(target, FidoOperationTarget::Unselected);
+                    }
+                }
+            }
+        }
     }
 }

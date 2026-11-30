@@ -550,7 +550,11 @@ mod tests {
             cancellation: Default::default(),
             handler: &(),
         };
-        let context = GetAssertionOperationContext::new(&prepared, operation, None, None);
+        let context = GetAssertionOperationContext::new(
+            &prepared,
+            operation,
+            crate::FidoOperationTarget::Unselected,
+        );
         let result =
             CtapOperationExecutor::new(channel, AuthenticatorTransport::usb(), capabilities)
                 .get_assertions(&context)
@@ -643,7 +647,11 @@ mod tests {
             cancellation: Default::default(),
             handler: &(),
         };
-        let context = GetAssertionOperationContext::new(&prepared, operation, None, None);
+        let context = GetAssertionOperationContext::new(
+            &prepared,
+            operation,
+            crate::FidoOperationTarget::Unselected,
+        );
         let result =
             CtapOperationExecutor::new(channel, AuthenticatorTransport::usb(), capabilities)
                 .get_assertions(&context)
@@ -812,7 +820,11 @@ mod tests {
                 cancellation: Default::default(),
                 handler: &(),
             };
-            let context = GetAssertionOperationContext::new(&prepared, operation, None, None);
+            let context = GetAssertionOperationContext::new(
+                &prepared,
+                operation,
+                crate::FidoOperationTarget::Unselected,
+            );
             let result =
                 CtapOperationExecutor::new(channel, AuthenticatorTransport::usb(), capabilities)
                     .get_assertions(&context)

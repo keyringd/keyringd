@@ -2,8 +2,8 @@ use super::operation_context::OperationContext;
 use crate::backend::UsbBackend;
 
 use crate::{
-    FidoClientError, GetAssertionOperationContext, GetAssertionsResult, HybridChannelConnector,
-    MakeCredentialOperationContext, MakeCredentialResult, TransportSelection,
+    FidoClientError, FidoOperationTarget, GetAssertionOperationContext, GetAssertionsResult,
+    HybridChannelConnector, MakeCredentialOperationContext, MakeCredentialResult,
 };
 
 use super::HybridOperationExecutor;
@@ -16,12 +16,12 @@ pub(crate) struct AuthenticatorBroker {
     usb: Option<UsbOperationExecutor>,
 }
 impl AuthenticatorBroker {
-    async fn select_transport(
-        selection: Option<TransportSelection>,
+    async fn select_target(
+        target: &FidoOperationTarget,
         operation: &OperationContext<'_>,
-    ) -> Result<TransportSelection, FidoClientError> {
-        if let Some(selection) = selection {
-            return Ok(selection);
+    ) -> Result<FidoOperationTarget, FidoClientError> {
+        if target != &FidoOperationTarget::Unselected {
+            return Ok(target.clone());
         }
         let request = crate::TransportInteraction::new(crate::InteractionId::new(operation.id, 0));
         let response = operation
@@ -38,13 +38,15 @@ impl AuthenticatorBroker {
         }
         match response.into_value() {
             Some(transport) if transport == keyringd_fido::AuthenticatorTransport::usb() => {
-                Ok(TransportSelection::Usb)
+                Ok(FidoOperationTarget::Usb {
+                    device_handle: None,
+                })
             }
             Some(transport) if transport == keyringd_fido::AuthenticatorTransport::hybrid() => {
-                Ok(TransportSelection::Hybrid)
+                Ok(FidoOperationTarget::Hybrid)
             }
             Some(transport) if transport == keyringd_fido::AuthenticatorTransport::internal() => {
-                Ok(TransportSelection::Internal)
+                Ok(FidoOperationTarget::Internal)
             }
             Some(_) => Err(FidoClientError::UnsupportedRequirement(
                 "select USB, Hybrid, or Internal transport".into(),
@@ -75,26 +77,28 @@ impl AuthenticatorBroker {
     // Keep transport futures on the heap for GUI worker threads.
     pub(crate) async fn make_credential<A: crate::InternalAuthenticator>(
         &self,
-        context: MakeCredentialOperationContext<'_>,
+        mut context: MakeCredentialOperationContext<'_>,
         internal: &A,
     ) -> Result<MakeCredentialResult, FidoClientError> {
         Box::pin(async {
-            match Self::select_transport(context.transport_selection, &context.operation).await? {
-                TransportSelection::Hybrid => {
+            let target = Self::select_target(&context.target, &context.operation).await?;
+            context.target = target.clone();
+            match target {
+                FidoOperationTarget::Hybrid => {
                     self.hybrid
                         .as_ref()
                         .ok_or(FidoClientError::NoAuthenticator)?
                         .make_credential(context)
                         .await
                 }
-                TransportSelection::Usb => {
+                FidoOperationTarget::Usb { .. } => {
                     self.usb
                         .as_ref()
                         .ok_or(FidoClientError::NoAuthenticator)?
                         .make_credential(context)
                         .await
                 }
-                TransportSelection::Internal => {
+                FidoOperationTarget::Internal => {
                     let mut request = context.prepared.ctap_request().clone();
                     if context.prepared.user_verification()
                         == &keyringd_fido::UserVerificationRequirement::Required
@@ -118,6 +122,9 @@ impl AuthenticatorBroker {
                         keyringd_fido::AuthenticatorTransport::internal(),
                     )
                 }
+                FidoOperationTarget::Unselected => {
+                    unreachable!("transport interaction resolves the operation target")
+                }
             }
         })
         .await
@@ -125,13 +132,13 @@ impl AuthenticatorBroker {
 
     pub(crate) async fn get_assertions<A: crate::InternalAuthenticator>(
         &self,
-        context: GetAssertionOperationContext<'_>,
+        mut context: GetAssertionOperationContext<'_>,
         internal: &A,
     ) -> Result<GetAssertionsResult, FidoClientError> {
         Box::pin(async {
-            let transport =
-                Self::select_transport(context.transport_selection, &context.operation).await?;
-            if transport != TransportSelection::Internal
+            let target = Self::select_target(&context.target, &context.operation).await?;
+            context.target = target.clone();
+            if target != FidoOperationTarget::Internal
                 && context
                     .prepared
                     .ctap_request()
@@ -142,22 +149,22 @@ impl AuthenticatorBroker {
                     "disabling user presence is supported only on the Internal route".into(),
                 ));
             }
-            match transport {
-                TransportSelection::Hybrid => {
+            match target {
+                FidoOperationTarget::Hybrid => {
                     self.hybrid
                         .as_ref()
                         .ok_or(FidoClientError::NoAuthenticator)?
                         .get_assertions(context)
                         .await
                 }
-                TransportSelection::Usb => {
+                FidoOperationTarget::Usb { .. } => {
                     self.usb
                         .as_ref()
                         .ok_or(FidoClientError::NoAuthenticator)?
                         .get_assertions(context)
                         .await
                 }
-                TransportSelection::Internal => {
+                FidoOperationTarget::Internal => {
                     let mut request = context.prepared.ctap_request().clone();
                     if context.prepared.user_verification()
                         == &keyringd_fido::UserVerificationRequirement::Required
@@ -182,6 +189,9 @@ impl AuthenticatorBroker {
                         keyringd_fido::AuthenticatorTransport::internal(),
                         request.allow_list(),
                     )
+                }
+                FidoOperationTarget::Unselected => {
+                    unreachable!("transport interaction resolves the operation target")
                 }
             }
         })
@@ -846,7 +856,7 @@ mod tests {
     }
 
     keyringd_testkit::scenario! {
-        group "AuthenticatorBroker::select_transport" {
+        group "AuthenticatorBroker::select_target" {
             case "Unspecified and multiple hints use the handlers transport choice" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
@@ -860,16 +870,22 @@ mod tests {
                         ],
                     ] {
                         for (transport, expected) in [
-                            (AuthenticatorTransport::usb(), TransportSelection::Usb),
-                            (AuthenticatorTransport::hybrid(), TransportSelection::Hybrid),
+                            (
+                                AuthenticatorTransport::usb(),
+                                FidoOperationTarget::Usb { device_handle: None },
+                            ),
+                            (
+                                AuthenticatorTransport::hybrid(),
+                                FidoOperationTarget::Hybrid,
+                            ),
                         ] {
                             let handler = RecordingHandler {
                                 transport_response: Some(transport),
                                 ..RecordingHandler::default()
                             };
                             let operation = test_context(&handler, OperationId::new(60));
-                            let selected = AuthenticatorBroker::select_transport(
-                                TransportSelection::from_hints(&hints).unwrap(),
+                            let selected = AuthenticatorBroker::select_target(
+                                &FidoOperationTarget::from_hints(&hints),
                                 &operation,
                             )
                             .await
@@ -888,7 +904,7 @@ mod tests {
         }
     }
     keyringd_testkit::scenario! {
-        group "AuthenticatorBroker::select_transport" {
+        group "AuthenticatorBroker::select_target" {
             case "Cancelling transport selection finishes without starting a transport" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
@@ -896,7 +912,11 @@ mod tests {
                     let handler = RecordingHandler::default();
                     let operation = test_context(&handler, OperationId::new(60));
                     assert_fido_error!(
-                        AuthenticatorBroker::select_transport(None, &operation).await,
+                        AuthenticatorBroker::select_target(
+                            &FidoOperationTarget::Unselected,
+                            &operation,
+                        )
+                        .await,
                         FidoClientError::Cancelled
                     );
                     assert!(handler.qr_uris.lock().unwrap().is_empty());
@@ -905,7 +925,7 @@ mod tests {
         }
     }
     keyringd_testkit::scenario! {
-        group "AuthenticatorBroker::select_transport" {
+        group "AuthenticatorBroker::select_target" {
             case "Transport selection wait obeys cancellation and deadline" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
@@ -917,13 +937,21 @@ mod tests {
                     let mut operation = test_context(&handler, OperationId::new(60));
                     operation.cancellation.cancel();
                     assert_fido_error!(
-                        AuthenticatorBroker::select_transport(None, &operation).await,
+                        AuthenticatorBroker::select_target(
+                            &FidoOperationTarget::Unselected,
+                            &operation,
+                        )
+                        .await,
                         FidoClientError::Cancelled
                     );
                     operation.cancellation = tokio_util::sync::CancellationToken::new();
                     operation.deadline = Instant::now() + Duration::from_millis(10);
                     assert_fido_error!(
-                        AuthenticatorBroker::select_transport(None, &operation).await,
+                        AuthenticatorBroker::select_target(
+                            &FidoOperationTarget::Unselected,
+                            &operation,
+                        )
+                        .await,
                         FidoClientError::TimedOut
                     );
                 }

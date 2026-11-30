@@ -25,7 +25,9 @@ use crate::service::DeviceKeyGenerationReason;
 use crate::service::DeviceKeyGenerationRequest;
 use crate::service::DeviceKeyMaterial;
 use crate::service::{DeviceKeyService, PasskeyService, SerializedPasskeyService};
-use crate::signing::fido::{PasskeyAssertionProvider, passkey_assertion_options};
+use crate::signing::fido::{
+    PasskeyAssertionProvider, passkey_assertion_options, remember_passkey_target,
+};
 use crate::util::crypto;
 use keyringd_fido::webauthn::AuthenticationExtensionsClientInputs;
 use keyringd_fido::webauthn::CoseAlgorithmIdentifier;
@@ -197,7 +199,8 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                         "authenticator result does not match the requested client data".into(),
                     ));
                 }
-                fido_target.remember(
+                remember_passkey_target(
+                    fido_target,
                     credential
                         .response()
                         .transports()

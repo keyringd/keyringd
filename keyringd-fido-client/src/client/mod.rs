@@ -17,7 +17,6 @@ mod make_credential_result;
 pub(crate) mod operation;
 mod prepared_assertion;
 mod prepared_make_credential;
-mod transport_selection;
 pub use client_data::ClientData;
 pub use client_data_provider::ClientDataProvider;
 pub use client_data_provider_error::ClientDataProviderError;
@@ -33,8 +32,9 @@ pub(crate) use operation::{
     AuthenticatorBroker, GetAssertionOperationContext, MakeCredentialOperationContext,
     OperationManager,
 };
-pub use operation::{OperationId, ResponseValidationError};
-pub(crate) use transport_selection::TransportSelection;
+pub use operation::{
+    FidoOperationTarget, FidoOperationTargetError, OperationId, ResponseValidationError,
+};
 mod fido_client;
 #[cfg(test)]
 pub(crate) mod test_support;
