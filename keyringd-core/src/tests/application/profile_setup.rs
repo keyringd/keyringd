@@ -7,6 +7,58 @@ use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
 keyringd_testkit::scenario! {
     group "KeyringdApplication::setup_profile" {
+        case "Requests persistent user verification when the authenticator supports it" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+
+            given "a Passkey service that records the credential creation options" {
+                use crate::test_support::MockPasskeyService;
+                use keyringd_fido::webauthn::CredentialProtectionPolicy;
+
+                let model = Arc::new(TestPasskeyService::new());
+                let make_model = Arc::clone(&model);
+                let assertion_model = Arc::clone(&model);
+                let mut fido = MockPasskeyService::new();
+                fido.expect_make_credential().once().return_once(move |options, provider| {
+                    let extensions = options.extensions().expect("credential protection extensions");
+                    assert_eq!(
+                        extensions.credential_protection_policy(),
+                        Some(&CredentialProtectionPolicy::UserVerificationRequired)
+                    );
+                    assert_eq!(
+                        extensions.enforce_credential_protection_policy(),
+                        Some(false)
+                    );
+                    Box::pin(async move { make_model.make_credential(options, provider).await })
+                });
+                fido.expect_get_assertions().returning(move |options, device, provider| {
+                    let model = Arc::clone(&assertion_model);
+                    Box::pin(async move { model.get_assertions(options, device, provider).await })
+                });
+                let application = KeyringdApplication::new(
+                    crate::test_support::successful_device_keys(),
+                    fido,
+                    Arc::new(MemoryRepository::default()),
+                )
+                .unwrap();
+            }
+            when "a new profile is created" {
+                let result = application
+                    .setup_profile(
+                        &Default::default(),
+                        &Default::default(),
+                        ProfileSetupRequest::new("Protected".into(), PasskeyChoice::CreateNew),
+                        |_| {},
+                        crate::test_support::reject_credential_selection,
+                    )
+                    .await;
+            }
+            then "credential protection remains optional and the profile is published" {
+                assert!(result.is_ok());
+                assert_eq!(application.profiles().len(), 1);
+            }
+        }
+
         case "Rejects mismatched registration client data before provisioning or publishing a profile" {
             async: tokio;
             timeout: std::time::Duration::from_secs(10);

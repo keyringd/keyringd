@@ -2078,7 +2078,7 @@ requirements:
       url: https://fidoalliance.org/specs/fido-v2.2-ps-20250714/fido-client-to-authenticator-protocol-v2.2-ps-20250714.html#mandatory-features
     text: MUST support the credProtect extension if some form of user verification is supported, unless all credentials are implicitly created at credProtect level three.
     scope: other-component
-    reason: This is an authenticator requirement; keyringd does not currently request credProtect and relies on authenticator enforcement.
+    reason: This is an authenticator requirement. Keyringd requests credProtect level three when the extension is advertised, but does not reject authenticators that omit it because they may enforce level three implicitly.
 
   - source:
       title: CTAP 2.2 — 9 Mandatory features / pinUvAuthToken

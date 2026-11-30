@@ -3,7 +3,9 @@ use keyringd_fido::ctap::{
     AuthenticatorGetAssertionRequest, AuthenticatorGetInfoResponse,
     AuthenticatorMakeCredentialRequest, CtapVersion,
 };
-use keyringd_fido::webauthn::{CoseAlgorithmIdentifier, PublicKeyCredentialType};
+use keyringd_fido::webauthn::{
+    AuthenticationExtensionsAuthenticatorInputs, CoseAlgorithmIdentifier, PublicKeyCredentialType,
+};
 
 const DEFAULT_MAX_MESSAGE_SIZE: usize = 1024;
 
@@ -96,17 +98,35 @@ impl AuthenticatorCapabilities {
     }
     pub(crate) fn constrain_make_credential_request(
         &self,
-        request: AuthenticatorMakeCredentialRequest,
+        mut request: AuthenticatorMakeCredentialRequest,
     ) -> Result<AuthenticatorMakeCredentialRequest, AuthenticatorCapabilityError> {
-        let Some(exclude_list) = request.exclude_list() else {
-            return Ok(request);
-        };
-        let mut filtered = exclude_list.to_vec();
-        if let Some(maximum) = self.maximum_credential_id_length() {
-            filtered.retain(|credential| credential.id().len() <= maximum);
+        if let Some(exclude_list) = request.exclude_list() {
+            let mut filtered = exclude_list.to_vec();
+            if let Some(maximum) = self.maximum_credential_id_length() {
+                filtered.retain(|credential| credential.id().len() <= maximum);
+            }
+            self.ensure_credential_list_size(filtered.len())?;
+            request = request.with_exclude_list(filtered);
         }
-        self.ensure_credential_list_size(filtered.len())?;
-        Ok(request.with_exclude_list(filtered))
+        if let Some(requested) = request.extensions() {
+            let supported = self.info.extensions();
+            let filtered = requested.values().iter().fold(
+                AuthenticationExtensionsAuthenticatorInputs::default(),
+                |extensions, (identifier, value)| {
+                    if supported.is_some_and(|values| values.contains(identifier)) {
+                        extensions.with_value(identifier, value.clone())
+                    } else {
+                        extensions
+                    }
+                },
+            );
+            request = if filtered.is_empty() {
+                request.without_extensions()
+            } else {
+                request.with_extensions(filtered)
+            };
+        }
+        Ok(request)
     }
 
     pub(crate) fn constrain_get_assertion_request(

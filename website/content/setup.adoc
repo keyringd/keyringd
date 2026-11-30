@@ -15,6 +15,8 @@ After installing Keyringd, create a Profile, register its public key or certific
 
 Using a phone passkey requires Bluetooth Low Energy (BLE) support and network access on both the computer and the phone.
 
+When supported by the authenticator, Keyringd configures new Passkeys to require user verification whenever they are used.
+
 == 1. Create a Profile
 
 . Add a Profile and give it a name you will recognize, such as `Personal` or `Work`.
