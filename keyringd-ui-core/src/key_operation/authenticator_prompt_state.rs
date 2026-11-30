@@ -2,12 +2,21 @@ use crate::key_operation::AuthenticatorPromptKind;
 use keyringd_fido::AuthenticatorTransport;
 use keyringd_fido_client::{HybridTransportUnavailableReason, InteractionId};
 
+#[derive(Default)]
+enum HybridPromptState {
+    #[default]
+    Inactive,
+    Active {
+        id: InteractionId,
+        input_enabled: bool,
+    },
+}
+
 /// Presentation decisions shared by native authenticator prompt adapters.
 #[derive(Default)]
 pub(super) struct AuthenticatorPromptState {
     operation_active: bool,
-    active_hybrid_id: Option<InteractionId>,
-    hybrid_input_enabled: bool,
+    hybrid_prompt: HybridPromptState,
     hybrid_unavailable: Option<HybridTransportUnavailableReason>,
     prompt_requests: Vec<(AuthenticatorTransport, AuthenticatorPromptKind)>,
 }
@@ -18,19 +27,37 @@ impl AuthenticatorPromptState {
     }
 
     pub fn hybrid_visible(&self) -> bool {
-        self.active_hybrid_id.is_some()
+        matches!(self.hybrid_prompt, HybridPromptState::Active { .. })
     }
 
     pub fn accepts_hybrid_input(&self, id: InteractionId) -> bool {
-        self.active_hybrid_id == Some(id) && self.hybrid_input_enabled
+        matches!(
+            self.hybrid_prompt,
+            HybridPromptState::Active {
+                id: active_id,
+                input_enabled: true,
+            } if active_id == id
+        )
     }
 
     pub fn hybrid_input_id(&self) -> Option<InteractionId> {
-        self.active_hybrid_id.filter(|_| self.hybrid_input_enabled)
+        match self.hybrid_prompt {
+            HybridPromptState::Active {
+                id,
+                input_enabled: true,
+            } => Some(id),
+            HybridPromptState::Inactive
+            | HybridPromptState::Active {
+                input_enabled: false,
+                ..
+            } => None,
+        }
     }
 
     pub fn finish_hybrid_input(&mut self) {
-        self.hybrid_input_enabled = false;
+        if let HybridPromptState::Active { input_enabled, .. } = &mut self.hybrid_prompt {
+            *input_enabled = false;
+        }
     }
 
     /// Transport candidates must not replace an active hybrid prompt.
@@ -46,17 +73,24 @@ impl AuthenticatorPromptState {
     /// Returns whether the host must replace an existing hybrid view.
     pub fn hybrid_requested(&mut self, id: InteractionId) -> bool {
         self.operation_active = true;
-        self.hybrid_input_enabled = true;
         self.prompt_requests.clear();
-        self.active_hybrid_id.replace(id).is_some()
+        let replace_active = self.hybrid_visible();
+        self.hybrid_prompt = HybridPromptState::Active {
+            id,
+            input_enabled: true,
+        };
+        replace_active
     }
 
     /// A stale dismissal must only be acknowledged, without closing the view.
     pub fn hybrid_dismissed(&mut self, id: InteractionId) -> bool {
-        if self.active_hybrid_id != Some(id) {
+        if !matches!(
+            self.hybrid_prompt,
+            HybridPromptState::Active { id: active_id, .. } if active_id == id
+        ) {
             return false;
         }
-        self.active_hybrid_id = None;
+        self.hybrid_prompt = HybridPromptState::Inactive;
         true
     }
 
@@ -120,6 +154,34 @@ mod tests {
                     assert!(state.hybrid_dismissed(id(2)));
                     assert!(!state.hybrid_dismissed(id(2)));
                     assert!(state.operation_started());
+                }
+            }
+        }
+    }
+
+    keyringd_testkit::scenario! {
+        group "AuthenticatorPromptState::finish_hybrid_input" {
+            case "Finished input remains visible until the prompt is dismissed" {
+                verify "retain the active prompt identity without accepting another action" {
+                    let mut state = AuthenticatorPromptState::default();
+                    state.hybrid_requested(id(1));
+                    assert!(state.accepts_hybrid_input(id(1)));
+
+                    state.finish_hybrid_input();
+
+                    assert!(state.hybrid_visible());
+                    assert!(!state.accepts_hybrid_input(id(1)));
+                    assert_eq!(state.hybrid_input_id(), None);
+                    assert!(matches!(
+                        &state.hybrid_prompt,
+                        HybridPromptState::Active {
+                            id: active_id,
+                            input_enabled: false,
+                        } if *active_id == id(1)
+                    ));
+
+                    assert!(state.hybrid_dismissed(id(1)));
+                    assert!(matches!(state.hybrid_prompt, HybridPromptState::Inactive));
                 }
             }
         }
