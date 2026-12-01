@@ -1,3 +1,4 @@
+use super::AuthenticatorPromptStage;
 use crate::key_operation::AuthenticatorPromptKind;
 use crate::key_operation::AuthenticatorPromptPurpose;
 use crate::pin_prompt_window::SecurityKeyPinPrompt;
@@ -81,41 +82,40 @@ pub fn pin_instruction(
 }
 
 pub fn waiting(
-    transport: Option<&keyringd_fido::AuthenticatorTransport>,
-    prompt_kind: Option<AuthenticatorPromptKind>,
-    pin_requested: bool,
+    transport: &keyringd_fido::AuthenticatorTransport,
+    stage: AuthenticatorPromptStage,
     context: Option<&AuthenticatorPromptPurpose>,
 ) -> (&'static str, String) {
-    let (title, explanation) = match transport.map(|t| t.as_str()) {
-        Some("usb") => match prompt_kind {
-            Some(AuthenticatorPromptKind::BuiltInUserVerification) => (
+    let (title, explanation) = match transport.as_str() {
+        "usb" => match stage {
+            AuthenticatorPromptStage::Prompt(AuthenticatorPromptKind::BuiltInUserVerification) => (
                 text::SECURITY_KEY_VERIFICATION_HEADING,
                 security_key_uv_instruction(context),
             ),
-            Some(AuthenticatorPromptKind::AuthenticatorSelection) => (
+            AuthenticatorPromptStage::Prompt(AuthenticatorPromptKind::AuthenticatorSelection) => (
                 text::SECURITY_KEY_SELECTION_HEADING,
                 text::SECURITY_KEY_SELECTION_DESCRIPTION.to_owned(),
             ),
-            Some(AuthenticatorPromptKind::UserPresence) => (
+            AuthenticatorPromptStage::Prompt(AuthenticatorPromptKind::UserPresence) => (
                 approval_title(context),
-                security_key_touch_instruction(context, pin_requested),
+                security_key_touch_instruction(context, false),
             ),
-            None => (
+            AuthenticatorPromptStage::UserPresenceAfterPin => (
+                approval_title(context),
+                security_key_touch_instruction(context, true),
+            ),
+            AuthenticatorPromptStage::Waiting => (
                 text::SECURITY_KEY_DEFAULT_HEADING,
                 text::SECURITY_KEY_DEFAULT_DESCRIPTION.to_owned(),
             ),
         },
-        Some("hybrid") => (
+        "hybrid" => (
             text::AUTHENTICATOR_PHONE_HEADING,
             text::AUTHENTICATOR_PHONE_DESCRIPTION.to_owned(),
         ),
-        Some(_) => (
+        _ => (
             text::PROFILE_SETUP_CONFIRM_OPERATION,
             text::AUTHENTICATOR_DEFAULT_DESCRIPTION.to_owned(),
-        ),
-        None => (
-            text::PROFILE_SETUP_PREPARING,
-            text::PROFILE_SETUP_PREPARING_NEXT.to_owned(),
         ),
     };
     (title, explanation)
@@ -137,7 +137,7 @@ fn approval_title(context: Option<&AuthenticatorPromptPurpose>) -> &'static str 
 }
 fn security_key_touch_instruction(
     context: Option<&AuthenticatorPromptPurpose>,
-    pin_requested: bool,
+    after_pin: bool,
 ) -> String {
     let instruction = match context {
         Some(AuthenticatorPromptPurpose::CreatePasskey) => text::SECURITY_KEY_CREATE_TOUCH,
@@ -153,7 +153,7 @@ fn security_key_touch_instruction(
         }
         _ => text::SECURITY_KEY_DEFAULT_TOUCH,
     };
-    if pin_requested {
+    if after_pin {
         format!("The PIN was accepted. {instruction}")
     } else {
         instruction.to_owned()

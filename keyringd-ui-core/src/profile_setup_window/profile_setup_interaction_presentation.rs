@@ -1,6 +1,7 @@
 use super::HybridPrompt;
-use crate::key_operation::{AuthenticatorPromptKind, AuthenticatorPromptPurpose};
+use crate::key_operation::AuthenticatorPromptPurpose;
 use crate::pin_prompt_window::SecurityKeyPinPrompt;
+use crate::security_key_window::AuthenticatorPromptStage;
 use crate::text;
 use keyringd_fido::AuthenticatorTransport;
 use keyringd_fido_client::InteractionId;
@@ -15,6 +16,10 @@ pub enum ProfileSetupInteractionPresentation {
     Preparing {
         status: &'static str,
     },
+    WaitingForAuthenticator {
+        purpose: Option<AuthenticatorPromptPurpose>,
+        status: &'static str,
+    },
     HybridQr(HybridPrompt),
     SecurityKeyPin {
         request_id: InteractionId,
@@ -23,9 +28,8 @@ pub enum ProfileSetupInteractionPresentation {
         status: &'static str,
     },
     AuthenticatorPrompt {
-        transport: Option<AuthenticatorTransport>,
-        prompt_kind: Option<AuthenticatorPromptKind>,
-        pin_requested: bool,
+        transport: AuthenticatorTransport,
+        stage: AuthenticatorPromptStage,
         purpose: Option<AuthenticatorPromptPurpose>,
         status: &'static str,
     },
@@ -54,9 +58,9 @@ impl ProfileSetupInteractionPresentation {
 
     pub fn purpose(&self) -> Option<&AuthenticatorPromptPurpose> {
         match self {
-            Self::SecurityKeyPin { purpose, .. } | Self::AuthenticatorPrompt { purpose, .. } => {
-                purpose.as_ref()
-            }
+            Self::WaitingForAuthenticator { purpose, .. }
+            | Self::SecurityKeyPin { purpose, .. }
+            | Self::AuthenticatorPrompt { purpose, .. } => purpose.as_ref(),
             Self::HybridQr(prompt) => Some(&prompt.context),
             Self::Hidden | Self::Preparing { .. } | Self::Cancelling => None,
         }
@@ -80,6 +84,7 @@ impl ProfileSetupInteractionPresentation {
             Self::HybridQr(prompt) => crate::qr_prompt_window::heading(&prompt.context).into(),
             Self::Cancelling => text::PROFILE_SETUP_CANCELLING.into(),
             Self::Preparing { .. } => text::PROFILE_SETUP_PREPARING_NEXT.into(),
+            Self::WaitingForAuthenticator { .. } => text::PROFILE_SETUP_PREPARING.into(),
             _ => self.security_key_text().0.into(),
         }
     }
@@ -88,6 +93,7 @@ impl ProfileSetupInteractionPresentation {
         match self {
             Self::HybridQr(prompt) => crate::qr_prompt_window::description(&prompt.context),
             Self::Preparing { .. } | Self::Cancelling => self.status().into(),
+            Self::WaitingForAuthenticator { .. } => text::PROFILE_SETUP_PREPARING_NEXT.into(),
             _ => self.security_key_text().1,
         }
     }
@@ -107,6 +113,7 @@ impl ProfileSetupInteractionPresentation {
     fn status(&self) -> &'static str {
         match self {
             Self::Preparing { status, .. }
+            | Self::WaitingForAuthenticator { status, .. }
             | Self::SecurityKeyPin { status, .. }
             | Self::AuthenticatorPrompt { status, .. } => status,
             Self::Cancelling => text::PROFILE_SETUP_CANCELLING_DESCRIPTION,
@@ -122,17 +129,14 @@ impl ProfileSetupInteractionPresentation {
             } => security_key_window::pin(request, purpose.as_ref()),
             Self::AuthenticatorPrompt {
                 transport,
-                prompt_kind,
-                pin_requested,
+                stage,
                 purpose,
                 ..
-            } => security_key_window::waiting(
-                transport.as_ref(),
-                *prompt_kind,
-                *pin_requested,
-                purpose.as_ref(),
+            } => security_key_window::waiting(transport, *stage, purpose.as_ref()),
+            _ => (
+                text::PROFILE_SETUP_PREPARING,
+                text::PROFILE_SETUP_PREPARING_NEXT.to_owned(),
             ),
-            _ => security_key_window::waiting(None, None, false, self.purpose()),
         }
     }
 }

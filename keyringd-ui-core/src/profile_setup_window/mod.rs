@@ -14,7 +14,6 @@ mod profile_setup_step;
 mod profile_setup_window_command;
 mod profile_setup_window_event;
 mod profile_setup_window_state;
-mod transport_prompts;
 
 pub use editing_page::EditingPage;
 pub use hybrid_prompt::HybridPrompt;
@@ -32,4 +31,3 @@ pub use profile_setup_step::ProfileSetupStep;
 pub use profile_setup_window_command::ProfileSetupWindowCommand;
 pub use profile_setup_window_event::ProfileSetupWindowEvent;
 pub use profile_setup_window_state::ProfileSetupWindowState;
-pub use transport_prompts::TransportPrompts;
