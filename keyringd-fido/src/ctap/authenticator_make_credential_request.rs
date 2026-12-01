@@ -54,6 +54,10 @@ impl AuthenticatorMakeCredentialRequest {
         self.extensions = Some(value);
         self
     }
+    pub fn without_extensions(mut self) -> Self {
+        self.extensions = None;
+        self
+    }
     pub fn with_options(mut self, value: BTreeMap<String, bool>) -> Self {
         self.options = Some(value);
         self

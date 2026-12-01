@@ -693,6 +693,52 @@ let mut authenticator = CtapUserVerification::new(&mut verification_client, &ver
             }
     }
     group "MakeCredential credential-protection requirements" {
+        case "Sends an optional credential-protection policy only to supporting authenticators" {
+            spec "https://fidoalliance.org/specs/fido-v2.2-ps-20250714/fido-client-to-authenticator-protocol-v2.2-ps-20250714.html#sctn-credProtect-extension"
+
+            given "a level-three relying-party policy without enforcement" {
+                let options = make_options(UserVerificationRequirement::Required, 1);
+                let prepared = PreparedMakeCredential::new(
+                    options.options.with_extensions(
+                        AuthenticationExtensionsClientInputs::default()
+                            .with_credential_protection_policy(
+                                CredentialProtectionPolicy::UserVerificationRequired,
+                            )
+                            .with_enforce_credential_protection_policy(false),
+                    ),
+                    (std::sync::Arc::new(|_: &[u8]| {
+                        Ok(ClientData::from_bytes(vec![1]))
+                    }))
+                    .as_ref(),
+                )
+                .unwrap();
+                let supporting = AuthenticatorCapabilities::from_get_info(
+                    model_capabilities()
+                        .info()
+                        .clone()
+                        .with_extensions(vec!["credProtect".to_owned()]),
+                );
+                let unsupported = AuthenticatorCapabilities::from_get_info(
+                    model_capabilities().info().clone().with_extensions(vec![]),
+                );
+            }
+            when "the request is constrained using each authenticator's GetInfo response" {
+                let supported = supporting
+                    .constrain_make_credential_request(prepared.ctap_request().clone())
+                    .unwrap();
+                let unsupported = unsupported
+                    .constrain_make_credential_request(prepared.ctap_request().clone())
+                    .unwrap();
+            }
+            then "credProtect 3 is sent when advertised and omitted otherwise" {
+                assert!(prepared.authenticator_requirements().required_extensions.is_empty());
+                assert_eq!(
+                    supported.extensions().unwrap().values()["credProtect"].as_bytes(),
+                    [3]
+                );
+                assert!(unsupported.extensions().is_none());
+            }
+        }
         case "Preserves an enforced relying-party credential-protection policy" {
             spec "https://fidoalliance.org/specs/fido-v2.2-ps-20250714/fido-client-to-authenticator-protocol-v2.2-ps-20250714.html#userverificationoptional"
 

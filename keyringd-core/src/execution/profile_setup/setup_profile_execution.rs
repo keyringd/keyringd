@@ -33,7 +33,7 @@ use keyringd_fido::webauthn::AuthenticationExtensionsClientInputs;
 use keyringd_fido::webauthn::CoseAlgorithmIdentifier;
 use keyringd_fido::webauthn::LargeBlobOutput;
 use keyringd_fido::webauthn::{
-    AuthenticatorSelectionCriteria, LargeBlobInput, LargeBlobSupport,
+    AuthenticatorSelectionCriteria, CredentialProtectionPolicy, LargeBlobInput, LargeBlobSupport,
     PublicKeyCredentialCreationOptions, PublicKeyCredentialParameters, PublicKeyCredentialRpEntity,
     PublicKeyCredentialType, PublicKeyCredentialUserEntity,
 };
@@ -178,9 +178,14 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                             )],
                         )
                         .with_extensions(
-                            AuthenticationExtensionsClientInputs::default().with_large_blob(
-                                LargeBlobInput::request_support(LargeBlobSupport::Preferred),
-                            ),
+                            AuthenticationExtensionsClientInputs::default()
+                                .with_large_blob(LargeBlobInput::request_support(
+                                    LargeBlobSupport::Preferred,
+                                ))
+                                .with_credential_protection_policy(
+                                    CredentialProtectionPolicy::UserVerificationRequired,
+                                )
+                                .with_enforce_credential_protection_policy(false),
                         )
                         .with_timeout(300_000)
                         .with_authenticator_selection(
