@@ -45,17 +45,35 @@ Once authorized, a computer uses its Device Key for everyday SSH authentication.
 
 Device Key and Passkey public keys can also be registered directly on the server for authentication, rather than as CA keys. In this configuration, authenticating with a Passkey requires using it each time. See link:{site-path}guides/public-key-registration/[Public key registration] for details. The rest of this document focuses on using the Passkey as a CA.
 
-== Assumptions
+=== Why Keyringd does not enforce Passkey separation across SSH roles
 
-The analysis relies on the following assumptions. This document does not cover attacks that break these underlying protections.
+Keyringd allows the Passkey in a Profile to issue Device Certificates, authenticate directly when its public key is registered, and produce SSHSIG signatures such as Git signatures. Not requiring a different Passkey for each role is a deliberate choice that avoids creating and recovering multiple Passkeys, maintaining separate public-key registrations, and setting up each role again when adding or replacing a computer.
+
+Keyringd does not pass SSH Agent signing requests to the Passkey as arbitrary data. It parses the data to be signed and accepts only payloads that match the SSH user authentication or SSHSIG format, rejecting all other signing payloads. Device Certificates are issued through a separate operation, and Keyringd asks the Passkey to sign only certificates it constructs. Validating the signing format and request path for each role limits how signing capabilities can be repurposed unexpectedly while allowing the Passkey to be shared.
+
+Users who want to separate keys by purpose can create separate Profiles with different Passkeys and register each public key only for its intended role.
+
+== Threat model
+
+This section defines the scope and trust boundaries used by the threat analysis below.
+
+=== Scope
+
+The threat analysis examines whether an attacker can steal or misuse an existing authentication key, or get a new key authorized. It compares private key files, security keys, and Keyringd where their security properties overlap.
+
+It does not assess attacks that break the trust assumptions below. The listed attacker capabilities are evaluated separately; no attacker is assumed to have all of them at once.
+
+=== Trust assumptions
+
+The threat analysis treats the following properties as trusted:
 
 * The cryptographic algorithms, random number generation, and cryptographic implementations are secure.
 * TPMs, Secure Enclaves, their key management infrastructure, and security keys prevent extraction of the private keys they protect.
 * The SSH client correctly verifies the server's identity, and the server correctly enforces its configured authentication requirements.
 
-== Attacker capabilities
+=== Attacker capabilities
 
-The analysis considers attackers with the following capabilities. Each threat is evaluated separately; no attacker is assumed to have all of these capabilities at once.
+The threat analysis considers attackers with the following capabilities:
 
 * Steal a computer.
 * Run malware on a computer to steal accessible files, memory contents, or user input, or to request signatures.
