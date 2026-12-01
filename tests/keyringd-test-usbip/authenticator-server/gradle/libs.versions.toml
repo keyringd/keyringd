@@ -1,6 +1,6 @@
 [versions]
 kotlin = "2.4.21"
-ktor = "3.6.1"
+ktor = "3.6.2"
 webauthn4jCtap = "910e290407cffb227d5eb847e63fa09593034ced"
 coroutines = "1.11.0"
 slf4j = "2.0.20"
