@@ -23,7 +23,7 @@ impl PinPromptWindow {
     ) -> Self {
         let dialog = crate::app::ui::message_dialog_builder()
             .heading(keyringd_ui_core::pin_prompt_window::pin_heading(
-                prompt.new_pin,
+                prompt.is_new(),
             ))
             .close_response("cancel")
             .default_response("continue")
@@ -116,11 +116,9 @@ mod tests {
                         let dialog = PinPromptWindow::present(
                             &app,
                             None,
-                            &SecurityKeyPinPrompt {
+                            &SecurityKeyPinPrompt::New {
                                 reason: String::new(),
-                                attempts_left: None,
-                                minimum_length: Some(6),
-                                new_pin: true,
+                                minimum_length: 6,
                             },
                             keyringd_fido_client::InteractionId::new(
                                 keyringd_fido_client::OperationId::new(1),
@@ -166,11 +164,9 @@ mod tests {
                         let prompt = PinPromptWindow::present(
                             &app,
                             None,
-                            &SecurityKeyPinPrompt {
+                            &SecurityKeyPinPrompt::Existing {
                                 reason: String::new(),
                                 attempts_left: None,
-                                minimum_length: None,
-                                new_pin: false,
                             },
                             keyringd_fido_client::InteractionId::new(
                                 keyringd_fido_client::OperationId::new(2),

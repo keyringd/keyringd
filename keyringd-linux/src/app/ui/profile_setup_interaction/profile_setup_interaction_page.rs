@@ -180,11 +180,9 @@ mod tests {
                         };
                         let pin_presentation = |request_id| ProfileSetupInteractionPresentation::SecurityKeyPin {
                             request_id,
-                            request: SecurityKeyPinPrompt {
+                            request: SecurityKeyPinPrompt::Existing {
                                 reason: String::new(),
                                 attempts_left: None,
-                                minimum_length: Some(6),
-                                new_pin: false,
                             },
                             purpose: None,
                             status: "",

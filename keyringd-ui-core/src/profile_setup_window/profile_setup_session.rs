@@ -4,7 +4,7 @@ use crate::{
     key_operation::{
         KeyOperationCommand, KeyOperationCoordinator, KeyOperationEvent, KeyOperationState,
     },
-    pin_prompt_window::{PinPromptCommand, SecurityKeyPinPrompt},
+    pin_prompt_window::PinPromptCommand,
     runtime::{UiEventReceiver, UiEventSender},
 };
 use keyringd_core::application::ActionId;
@@ -181,10 +181,7 @@ impl ProfileSetupSession {
         match command {
             KeyOperationCommand::RequestPin {
                 request_id,
-                reason,
-                attempts_left,
-                minimum_length,
-                new_pin,
+                prompt,
                 response,
             } => {
                 authentication.pin = Some(PendingPin {
@@ -192,15 +189,7 @@ impl ProfileSetupSession {
                     id: request_id,
                     response,
                 });
-                Some(ProfileSetupWindowEvent::PinRequested {
-                    request_id,
-                    prompt: SecurityKeyPinPrompt {
-                        reason,
-                        attempts_left,
-                        minimum_length,
-                        new_pin,
-                    },
-                })
+                Some(ProfileSetupWindowEvent::PinRequested { request_id, prompt })
             }
             KeyOperationCommand::CloseOperationStatus => {
                 authentication.cancel_pin();
@@ -263,6 +252,7 @@ impl Drop for ProfileSetupSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pin_prompt_window::SecurityKeyPinPrompt;
     use keyringd_fido_client::OperationId;
 
     keyringd_testkit::scenario! {
@@ -299,10 +289,10 @@ mod tests {
                     keyringd_fido_client::OperationId::new(operation),
                     1,
                 ),
-                reason: "PIN".into(),
-                attempts_left: Some(3),
-                minimum_length: Some(4),
-                new_pin: false,
+                prompt: SecurityKeyPinPrompt::Existing {
+                    reason: "PIN".into(),
+                    attempts_left: Some(3),
+                },
                 response,
             })
         else {
@@ -387,10 +377,10 @@ mod tests {
                                         keyringd_fido_client::OperationId::new(1),
                                         2
                                     ),
-                                    reason: String::new(),
-                                    attempts_left: None,
-                                    minimum_length: None,
-                                    new_pin: false,
+                                    prompt: SecurityKeyPinPrompt::Existing {
+                                        reason: String::new(),
+                                        attempts_left: None,
+                                    },
                                     response,
                                 }
                             )
@@ -441,10 +431,10 @@ mod tests {
                         action_id,
                         KeyOperationEvent::PinRequested {
                             request_id,
-                            reason: "Unlock the security key".into(),
-                            attempts_left: Some(2),
-                            minimum_length: Some(6),
-                            new_pin: false,
+                            prompt: SecurityKeyPinPrompt::Existing {
+                                reason: "Unlock the security key".into(),
+                                attempts_left: Some(2),
+                            },
                             response,
                         },
                     ));
@@ -463,11 +453,9 @@ mod tests {
                     assert_eq!(delivered, request_id);
                     assert_eq!(
                         prompt,
-                        SecurityKeyPinPrompt {
+                        SecurityKeyPinPrompt::Existing {
                             reason: "Unlock the security key".into(),
                             attempts_left: Some(2),
-                            minimum_length: Some(6),
-                            new_pin: false,
                         }
                     );
                     assert!(receiver.receive().await.is_none());

@@ -1,6 +1,7 @@
 use super::DeviceKeyPasswordChangeInput;
 use super::{AuthenticatorPromptPurpose, KeyOperationKind};
 use crate::key_operation::AuthenticatorPromptKind;
+use crate::pin_prompt_window::SecurityKeyPinPrompt;
 use keyringd_core::service::DeviceKeyProtectionChange;
 use keyringd_fido::AuthenticatorTransport;
 use keyringd_fido_client::{HybridTransportUnavailableReason, InteractionId};
@@ -39,10 +40,7 @@ pub enum KeyOperationEvent {
     PromptDismissalRequested,
     PinRequested {
         request_id: keyringd_fido_client::InteractionId,
-        reason: String,
-        attempts_left: Option<u32>,
-        minimum_length: Option<u32>,
-        new_pin: bool,
+        prompt: SecurityKeyPinPrompt,
         response: tokio::sync::oneshot::Sender<Option<String>>,
     },
     PinAnswered {
@@ -129,10 +127,10 @@ mod tests {
                                     keyringd_fido_client::OperationId::new(1),
                                     2,
                                 ),
-                                reason: "test".into(),
-                                attempts_left: None,
-                                minimum_length: None,
-                                new_pin: false,
+                                prompt: SecurityKeyPinPrompt::Existing {
+                                    reason: "test".into(),
+                                    attempts_left: None,
+                                },
                                 response,
                             },
                             1 => KeyOperationEvent::PinAnswered {

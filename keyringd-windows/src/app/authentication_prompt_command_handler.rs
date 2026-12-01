@@ -4,7 +4,6 @@ use crate::app::ui::qr_prompt_window::QrPromptWindow;
 use keyringd_core::application::ActionId;
 use keyringd_fido_client::OperationId;
 use keyringd_ui_core::key_operation::{KeyOperationCommand, KeyOperationCoordinator};
-use keyringd_ui_core::pin_prompt_window::SecurityKeyPinPrompt;
 use keyringd_ui_core::qr_prompt_window::HybridQrPresentation;
 use std::sync::Arc;
 use windows_reactor::UiMarshaller;
@@ -101,18 +100,9 @@ impl AuthenticationPromptCommandHandler {
             }
             KeyOperationCommand::RequestPin {
                 request_id,
-                reason,
-                attempts_left,
-                minimum_length,
-                new_pin,
+                prompt,
                 response,
             } => {
-                let prompt = SecurityKeyPinPrompt {
-                    reason,
-                    attempts_left,
-                    minimum_length,
-                    new_pin,
-                };
                 session.show_prompt(request_id);
                 let runtime = self.runtime.clone();
                 let Some(events) = self.coordinator.event_sender(flow) else {

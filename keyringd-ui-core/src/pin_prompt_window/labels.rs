@@ -18,8 +18,8 @@ pub fn new_pin_reason(minimum_length: u64, rejected: bool) -> String {
 }
 pub fn pin_explanation(
     reason: &str,
-    minimum_length: Option<u32>,
-    attempts_left: Option<u32>,
+    minimum_length: Option<u64>,
+    attempts_left: Option<u64>,
 ) -> String {
     let mut explanation = reason.to_owned();
     if let Some(minimum) = minimum_length {

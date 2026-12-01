@@ -105,9 +105,14 @@ impl ProfileSetupInteractionPresentation {
         else {
             return None;
         };
-        let mut prompt = request.clone();
-        prompt.reason = crate::security_key_window::pin_instruction(request, purpose.as_ref());
-        Some(prompt)
+        Some(
+            request
+                .clone()
+                .with_reason(crate::security_key_window::pin_instruction(
+                    request,
+                    purpose.as_ref(),
+                )),
+        )
     }
 
     fn status(&self) -> &'static str {
@@ -161,11 +166,9 @@ mod tests {
         group "ProfileSetupInteractionPresentation::pin_prompt" {
             case "Pin prompt uses the setup step and preserves input constraints" {
                 verify "render the setup-specific PIN reason with the authenticator's input constraints" {
-                    let request = SecurityKeyPinPrompt {
+                    let request = SecurityKeyPinPrompt::Existing {
                         reason: "Backend instruction".into(),
                         attempts_left: Some(2),
-                        minimum_length: Some(6),
-                        new_pin: false,
                     };
                     let creation = pin_presentation(
                         &request,
@@ -179,12 +182,12 @@ mod tests {
                     )
                     .pin_prompt()
                     .unwrap();
-                    assert!(creation.reason.contains("create the Passkey"));
-                    assert!(authorization.reason.contains("authorize this computer"));
+                    assert!(creation.reason().contains("create the Passkey"));
+                    assert!(authorization.reason().contains("authorize this computer"));
                     for prompt in [creation, authorization] {
-                        assert_eq!(prompt.attempts_left, request.attempts_left);
-                        assert_eq!(prompt.minimum_length, request.minimum_length);
-                        assert_eq!(prompt.new_pin, request.new_pin);
+                        assert_eq!(prompt.attempts_left(), Some(2));
+                        assert_eq!(prompt.minimum_length(), None);
+                        assert!(!prompt.is_new());
                     }
                 }
             }

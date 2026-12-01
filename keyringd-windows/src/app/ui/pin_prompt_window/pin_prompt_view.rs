@@ -56,11 +56,11 @@ impl PinPromptView {
         let enter_completion = completion.clone();
         let escape_set_state = set_state;
         let escape_completion = completion;
-        let heading = keyringd_ui_core::pin_prompt_window::pin_heading(kind.new_pin);
+        let heading = keyringd_ui_core::pin_prompt_window::pin_heading(kind.is_new());
         let explanation = keyringd_ui_core::pin_prompt_window::pin_explanation(
-            &kind.reason,
-            kind.minimum_length,
-            kind.attempts_left,
+            kind.reason(),
+            kind.minimum_length(),
+            kind.attempts_left(),
         );
         let mut content: Vec<Element> = vec![
             text_block(heading).font_size(24.0).semibold().into(),

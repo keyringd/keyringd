@@ -13,7 +13,6 @@ use crate::app::ui::pin_prompt_window::PinPromptWindow;
 use crate::app::ui::qr_prompt_window::QrPromptWindow;
 use crate::app::ui::security_key_window::SecurityKeyPromptWindow;
 use keyringd_ui_core::key_operation::KeyOperationCommand;
-use keyringd_ui_core::pin_prompt_window::SecurityKeyPinPrompt;
 use keyringd_ui_core::qr_prompt_window::HybridQrPresentation;
 
 /// Owns the single non-Hybrid prompt displayed by this handler.
@@ -209,19 +208,10 @@ impl AuthenticationPromptCommandHandler {
             KeyOperationCommand::CloseOperationStatus => self.close_active_prompt(),
             KeyOperationCommand::RequestPin {
                 request_id,
-                reason,
-                attempts_left,
-                minimum_length,
-                new_pin,
+                prompt,
                 response,
             } => {
                 self.close_active_prompt();
-                let prompt = SecurityKeyPinPrompt {
-                    reason,
-                    attempts_left,
-                    minimum_length,
-                    new_pin,
-                };
                 self.active_prompt = Some(AuthenticationPromptHandle::SecurityKeyPin(
                     PinPromptWindow::present(
                         &self.application,

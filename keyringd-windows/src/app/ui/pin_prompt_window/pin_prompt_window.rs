@@ -33,7 +33,7 @@ impl PinPromptWindow {
             keyringd_ui_core::key_operation::KeyOperationEvent,
         >,
     ) -> Result<(), crate::app::ui::PromptWindowError> {
-        let initial_height = if request.new_pin { 390.0 } else { 300.0 };
+        let initial_height = if request.is_new() { 390.0 } else { 300.0 };
         let locator = CreatedReactorWindowLocator::begin()?;
         let window_handle = Rc::new(Cell::new(0usize));
         let window = Self {
@@ -46,7 +46,7 @@ impl PinPromptWindow {
         };
         ReactorWindow::new()
             .title(keyringd_ui_core::pin_prompt_window::pin_heading(
-                request.new_pin,
+                request.is_new(),
             ))
             .inner_size(420.0, initial_height)
             .backdrop(Backdrop::Mica)
@@ -209,11 +209,9 @@ mod tests {
         group "PinPromptWindow::complete" {
             case "New pin confirmation must match before native response is sent" {
                 verify "block native submission until the new PIN and confirmation agree" {
-                    let prompt = keyringd_ui_core::pin_prompt_window::SecurityKeyPinPrompt {
+                    let prompt = keyringd_ui_core::pin_prompt_window::SecurityKeyPinPrompt::New {
                         reason: String::new(),
-                        attempts_left: None,
-                        minimum_length: Some(4),
-                        new_pin: true,
+                        minimum_length: 4,
                     };
                     let mut cx = RenderCx::new(Rc::new(|| {}));
                     let (_, updater) = cx.use_reducer(PinPromptState::for_prompt(&prompt));

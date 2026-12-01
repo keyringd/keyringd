@@ -1,6 +1,7 @@
 use crate::text;
 use keyringd_core::application::ActionId;
 
+use crate::pin_prompt_window::SecurityKeyPinPrompt;
 use crate::runtime::{UiEventSendError, UiEventSender};
 
 use super::KeyOperationEvent;
@@ -268,12 +269,10 @@ impl FidoInteractionHandler for KeyOperationCoordinator {
                 .request_session_pin(
                     action_id,
                     request.id(),
-                    reason,
-                    request
-                        .attempts_remaining()
-                        .and_then(|v| u32::try_from(v).ok()),
-                    None,
-                    false,
+                    SecurityKeyPinPrompt::Existing {
+                        reason: reason.into(),
+                        attempts_left: request.attempts_remaining(),
+                    },
                 )
                 .await?
                 .map(|value| Pin::from_text(&value))
@@ -304,10 +303,10 @@ impl FidoInteractionHandler for KeyOperationCoordinator {
                 .request_session_pin(
                     action_id,
                     request.id(),
-                    &reason,
-                    None,
-                    u32::try_from(minimum_length).ok(),
-                    true,
+                    SecurityKeyPinPrompt::New {
+                        reason,
+                        minimum_length,
+                    },
                 )
                 .await?
                 .map(|value| Pin::from_text_with_minimum(&value, minimum_length))
@@ -464,20 +463,14 @@ impl KeyOperationCoordinator {
         &self,
         session_id: ActionId,
         request_id: InteractionId,
-        reason: &str,
-        attempts_left: Option<u32>,
-        minimum_length: Option<u32>,
-        new_pin: bool,
+        prompt: SecurityKeyPinPrompt,
     ) -> Result<Option<String>, FidoInteractionHandlerError> {
         let (response, receiver) = tokio::sync::oneshot::channel();
         self.event_sender(session_id)
             .ok_or_else(handler_inactive_error)?
             .try_send(KeyOperationEvent::PinRequested {
                 request_id,
-                reason: reason.to_owned(),
-                attempts_left,
-                minimum_length,
-                new_pin,
+                prompt,
                 response,
             })
             .map_err(handler_channel_error)?;
@@ -782,10 +775,10 @@ mod tests {
                                     keyringd_fido_client::OperationId::new(1),
                                     1,
                                 ),
-                                "first",
-                                None,
-                                None,
-                                false,
+                                SecurityKeyPinPrompt::Existing {
+                                    reason: "first".into(),
+                                    attempts_left: None,
+                                },
                             )
                             .await
                     });
@@ -798,34 +791,34 @@ mod tests {
                                     keyringd_fido_client::OperationId::new(2),
                                     1,
                                 ),
-                                "second",
-                                None,
-                                None,
-                                false,
+                                SecurityKeyPinPrompt::Existing {
+                                    reason: "second".into(),
+                                    attempts_left: None,
+                                },
                             )
                             .await
                     });
                     let Some(KeyOperationEvent::PinRequested {
-                        reason, response, ..
+                        prompt, response, ..
                     }) = first_events.receive().await.map(|(_, event)| event)
                     else {
                         panic!("first action did not receive its PIN prompt");
                     };
                 }
                 then "A PIN request for each Action arrives" {
-                    assert_eq!(reason, "first");
+                    assert_eq!(prompt.reason(), "first");
                 }
                 when "Return a PIN to the requested action" {
                     response.send(Some("1111".to_owned())).unwrap();
                     let Some(KeyOperationEvent::PinRequested {
-                        reason, response, ..
+                        prompt, response, ..
                     }) = second_events.receive().await.map(|(_, event)| event)
                     else {
                         panic!("second action did not receive its PIN prompt");
                     };
                 }
                 then "A PIN request for each Action arrives" {
-                    assert_eq!(reason, "second");
+                    assert_eq!(prompt.reason(), "second");
                 }
                 when "Return a PIN to the requested action" {
                     response.send(Some("2222".to_owned())).unwrap();
@@ -1018,14 +1011,22 @@ mod tests {
                                 let mut events = action.take_events();
                                 let _cancellation = action.cancellation_token();
                                 let task = tokio::spawn(async move {
+                                    let prompt = if new_pin {
+                                        SecurityKeyPinPrompt::New {
+                                            reason: "PIN".into(),
+                                            minimum_length: 4,
+                                        }
+                                    } else {
+                                        SecurityKeyPinPrompt::Existing {
+                                            reason: "PIN".into(),
+                                            attempts_left: None,
+                                        }
+                                    };
                                     handle
                                         .request_session_pin(
                                             id,
                                             InteractionId::new(OperationId::new(1), 1),
-                                            "PIN",
-                                            None,
-                                            None,
-                                            new_pin,
+                                            prompt,
                                         )
                                         .await
                                 });
@@ -1060,10 +1061,10 @@ mod tests {
                                 .request_session_pin(
                                     id,
                                     InteractionId::new(OperationId::new(1), 1),
-                                    "PIN",
-                                    None,
-                                    None,
-                                    false
+                                    SecurityKeyPinPrompt::Existing {
+                                        reason: "PIN".into(),
+                                        attempts_left: None,
+                                    },
                                 )
                                 .await
                                 .is_err()
@@ -1089,10 +1090,10 @@ mod tests {
                                 .request_session_pin(
                                     id,
                                     InteractionId::new(OperationId::new(1), 1),
-                                    "PIN",
-                                    None,
-                                    None,
-                                    false,
+                                    SecurityKeyPinPrompt::Existing {
+                                        reason: "PIN".into(),
+                                        attempts_left: None,
+                                    },
                                 )
                                 .await
                         });
