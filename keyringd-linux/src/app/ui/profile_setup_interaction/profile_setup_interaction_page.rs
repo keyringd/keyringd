@@ -1,9 +1,7 @@
 use super::{ProfileSetupPinView, ProfileSetupQrView, ProfileSetupWaitingView};
 use gtk4::prelude::{AccessibleExtManual, ButtonExt, WidgetExt};
 use keyringd_ui_core::profile_setup_window::ProfileSetupEvent;
-use keyringd_ui_core::profile_setup_window::{
-    ProfileSetupInteractionPresentation, ProfileSetupInteractionScreen,
-};
+use keyringd_ui_core::profile_setup_window::ProfileSetupInteractionPresentation;
 use keyringd_ui_core::runtime::UiEventTarget;
 #[cfg(test)]
 use keyringd_ui_core::text as ui_text;
@@ -56,26 +54,24 @@ impl ProfileSetupInteractionPage {
     pub(in crate::app::ui) fn widget(&self) -> &gtk4::Stack {
         &self.root
     }
-    pub(in crate::app::ui) fn render(
-        &self,
-        presentation: &ProfileSetupInteractionPresentation,
-        request_id: Option<keyringd_fido_client::InteractionId>,
-    ) {
-        self.operation_id.set(presentation.operation_id);
-        self.waiting.cancel.set_sensitive(!matches!(
-            presentation.screen,
-            ProfileSetupInteractionScreen::Cancelling
-        ));
-        if !matches!(presentation.screen, ProfileSetupInteractionScreen::Pin(_)) {
+    pub(in crate::app::ui) fn render(&self, presentation: &ProfileSetupInteractionPresentation) {
+        use ProfileSetupInteractionPresentation as Presentation;
+        self.operation_id.set(match presentation {
+            Presentation::HybridQr(prompt) => Some(prompt.operation_id),
+            _ => None,
+        });
+        self.waiting
+            .cancel
+            .set_sensitive(!presentation.is_cancelling());
+        if !presentation.is_security_key_pin() {
             self.pin.clear_request();
         }
-        match &presentation.screen {
-            ProfileSetupInteractionScreen::Hidden => {
+        match presentation {
+            Presentation::Hidden => {
                 self.waiting.stop();
                 self.pin.cancel_pending();
             }
-            ProfileSetupInteractionScreen::Preparing
-            | ProfileSetupInteractionScreen::Cancelling => {
+            Presentation::Preparing { .. } | Presentation::Cancelling => {
                 self.pin.cancel_pending();
                 self.waiting.render(presentation);
                 self.waiting.header.heading.set_label(&presentation.title());
@@ -85,19 +81,19 @@ impl ProfileSetupInteractionPage {
                     .set_label(&presentation.description());
                 self.root.set_visible_child(self.waiting.widget());
             }
-            ProfileSetupInteractionScreen::Qr(qr) => {
+            Presentation::HybridQr(qr) => {
                 self.waiting.stop();
                 self.qr.render(qr);
                 self.qr.header.heading.set_label(&presentation.title());
                 self.qr.header.body.set_label(&presentation.description());
                 self.root.set_visible_child(self.qr.widget());
             }
-            ProfileSetupInteractionScreen::Pin(_) => {
+            Presentation::SecurityKeyPin { request_id, .. } => {
                 self.waiting.stop();
                 let prompt = presentation
                     .pin_prompt()
                     .expect("PIN screen carries a PIN prompt");
-                self.pin.render(&prompt, request_id);
+                self.pin.render(&prompt, Some(*request_id));
                 self.pin
                     .header
                     .heading
@@ -109,7 +105,7 @@ impl ProfileSetupInteractionPage {
                 self.root.set_visible_child(self.pin.widget());
                 self.pin.focus();
             }
-            ProfileSetupInteractionScreen::Waiting { .. } => {
+            Presentation::AuthenticatorPrompt { .. } => {
                 self.pin.cancel_pending();
                 self.waiting.render(presentation);
                 self.waiting
@@ -175,25 +171,25 @@ mod tests {
                         let view = ProfileSetupInteractionPage::new(UiEventTarget::new(move |event| {
                             output.borrow_mut().push(event)
                         }));
-                        let presentation = ProfileSetupInteractionPresentation {
-                            screen: ProfileSetupInteractionScreen::Pin(SecurityKeyPinPrompt {
-                                reason: String::new(),
-                                attempts_left: None,
-                                minimum_length: Some(6),
-                                new_pin: false,
-                            }),
-                            context: None,
-                            stage: None,
-                            operation_id: None,
-                            status: "",
-                        };
                         let request = |sequence| {
                             keyringd_fido_client::InteractionId::new(
                                 keyringd_fido_client::OperationId::new(1),
                                 sequence,
                             )
                         };
-                        view.render(&presentation, Some(request(1)));
+                        let pin_presentation = |request_id| ProfileSetupInteractionPresentation::SecurityKeyPin {
+                            request_id,
+                            request: SecurityKeyPinPrompt {
+                                reason: String::new(),
+                                attempts_left: None,
+                                minimum_length: Some(6),
+                                new_pin: false,
+                            },
+                            purpose: None,
+                            status: "",
+                        };
+                        let presentation = pin_presentation(request(1));
+                        view.render(&presentation);
                         assert_eq!(view.root.visible_child().as_ref(), Some(view.pin.widget()));
                         let pin = pin_row(view.pin.widget()).unwrap();
                         pin.set_text("123456");
@@ -204,7 +200,8 @@ mod tests {
                         assert!(
                             matches!(&events.borrow()[0], ProfileSetupEvent::PinCompleted { request_id, command: PinPromptCommand::Submit(pin) } if *request_id == request(1) && pin == "123456")
                         );
-                        view.render(&presentation, Some(request(2)));
+                        let presentation = pin_presentation(request(2));
+                        view.render(&presentation);
                         assert!(pin_row(view.pin.widget()).unwrap().text().is_empty());
                         view.pin.cancel_pending();
                         assert!(matches!(

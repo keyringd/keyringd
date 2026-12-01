@@ -1,6 +1,4 @@
-use keyringd_ui_core::profile_setup_window::{
-    ProfileSetupInteractionScreen, ProfileSetupWindowState,
-};
+use keyringd_ui_core::profile_setup_window::ProfileSetupWindowState;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
@@ -237,7 +235,7 @@ impl ProfileSetupWizardView {
     pub(crate) fn render(&self, state: &ProfileSetupWindowState) {
         let screen = state.screen();
         let presentation = state.interaction_presentation();
-        let entering_pin = matches!(presentation.screen, ProfileSetupInteractionScreen::Pin(_));
+        let entering_pin = presentation.is_security_key_pin();
         let show_back = state.can_go_back() && !entering_pin;
         let align = if entering_pin {
             NSTextAlignment::Center
@@ -252,8 +250,7 @@ impl ProfileSetupWizardView {
             self.form.view().setHidden(true);
             self.not_found.view().setHidden(true);
             self.selection.view().setHidden(true);
-            self.interaction
-                .render(&presentation, state.pin_request_id());
+            self.interaction.render(&presentation);
             self.header(ui_text::PROFILE_SETUP_CANCELLING, "");
             self.hide_actions();
             self.body_minimum_height
@@ -270,8 +267,7 @@ impl ProfileSetupWizardView {
         self.selection
             .view()
             .setHidden(screen != ProfileSetupScreen::Credentials);
-        self.interaction
-            .render(&presentation, state.pin_request_id());
+        self.interaction.render(&presentation);
 
         self.hide_actions();
         self.back.setHidden(!show_back);

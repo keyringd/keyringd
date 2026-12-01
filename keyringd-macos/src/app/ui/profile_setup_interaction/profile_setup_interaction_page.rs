@@ -1,6 +1,4 @@
-use keyringd_ui_core::profile_setup_window::{
-    ProfileSetupInteractionPresentation, ProfileSetupInteractionScreen,
-};
+use keyringd_ui_core::profile_setup_window::ProfileSetupInteractionPresentation;
 use keyringd_ui_core::runtime::UiEventTarget;
 use keyringd_ui_core::text as ui_text;
 use objc2::rc::Retained;
@@ -186,20 +184,13 @@ impl ProfileSetupInteractionPage {
         &self.pin_submit
     }
 
-    pub(crate) fn render(
-        &self,
-        presentation: &ProfileSetupInteractionPresentation,
-        request_id: Option<keyringd_fido_client::InteractionId>,
-    ) {
-        let request_id = if matches!(presentation.screen, ProfileSetupInteractionScreen::Pin(_)) {
-            request_id
-        } else {
-            None
-        };
+    pub(crate) fn render(&self, presentation: &ProfileSetupInteractionPresentation) {
+        use ProfileSetupInteractionPresentation as Presentation;
+        let request_id = presentation.pin_request_id();
         if self.pin_request.replace(request_id) != request_id {
             self.pin.reset();
         }
-        let visible = !matches!(presentation.screen, ProfileSetupInteractionScreen::Hidden);
+        let visible = !presentation.is_hidden();
         self.root.setHidden(!visible);
         self.pin_submit.setHidden(true);
         self.pin_submit.setKeyEquivalent(&NSString::new());
@@ -209,16 +200,12 @@ impl ProfileSetupInteractionPage {
             self.pin.render(None);
             return;
         }
-        if matches!(
-            presentation.screen,
-            ProfileSetupInteractionScreen::Cancelling
-        ) {
+        if presentation.is_cancelling() {
             self.render_cancelling(presentation);
             return;
         }
-        let screen = &presentation.screen;
-        let on_qr = matches!(screen, ProfileSetupInteractionScreen::Qr(_));
-        let on_pin = matches!(screen, ProfileSetupInteractionScreen::Pin(_));
+        let on_qr = matches!(presentation, Presentation::HybridQr(_));
+        let on_pin = presentation.is_security_key_pin();
         self.qr_page.setHidden(!on_qr);
         self.key_page.setHidden(on_qr);
         self.title.setHidden(on_pin);
@@ -228,13 +215,14 @@ impl ProfileSetupInteractionPage {
         if on_pin {
             self.pin_submit.setKeyEquivalent(&NSString::from_str("\r"));
         }
-        self.use_security_key_target.set_event(
-            presentation
-                .operation_id
-                .map(ProfileSetupEvent::UseSecurityKeyRequested),
-        );
-        match screen {
-            ProfileSetupInteractionScreen::Qr(hybrid) => {
+        self.use_security_key_target.set_event(match presentation {
+            Presentation::HybridQr(prompt) => Some(ProfileSetupEvent::UseSecurityKeyRequested(
+                prompt.operation_id,
+            )),
+            _ => None,
+        });
+        match presentation {
+            Presentation::HybridQr(hybrid) => {
                 let presentation = HybridQrPresentation::new(
                     &hybrid.value,
                     &hybrid.context,
@@ -260,18 +248,18 @@ impl ProfileSetupInteractionPage {
                     qr.render(&presentation);
                 }
             }
-            ProfileSetupInteractionScreen::Pin(_) => {
+            Presentation::SecurityKeyPin { .. } => {
                 self.render_copy(presentation);
             }
-            ProfileSetupInteractionScreen::Waiting { .. } => {
-                self.render_copy(presentation);
-                unsafe { self.spinner.startAnimation(None) };
-            }
-            ProfileSetupInteractionScreen::Preparing => {
+            Presentation::AuthenticatorPrompt { .. } => {
                 self.render_copy(presentation);
                 unsafe { self.spinner.startAnimation(None) };
             }
-            ProfileSetupInteractionScreen::Hidden | ProfileSetupInteractionScreen::Cancelling => {
+            Presentation::Preparing { .. } => {
+                self.render_copy(presentation);
+                unsafe { self.spinner.startAnimation(None) };
+            }
+            Presentation::Hidden | Presentation::Cancelling => {
                 unreachable!("non-interactive presentations were handled above")
             }
         }

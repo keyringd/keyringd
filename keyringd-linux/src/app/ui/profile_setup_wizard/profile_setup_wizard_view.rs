@@ -168,8 +168,7 @@ impl ProfileSetupWizardView {
             .set_active(state.passkey() == PasskeyChoice::Existing);
         self.rendering.set(false);
         let presentation = state.interaction_presentation();
-        self.interaction
-            .render(&presentation, state.pin_request_id());
+        self.interaction.render(&presentation);
         if matches!(
             state.screen(),
             keyringd_ui_core::profile_setup_window::ProfileSetupScreen::Credentials
@@ -185,10 +184,7 @@ impl ProfileSetupWizardView {
                 .body
                 .set_label(ui_text::PROFILE_SETUP_CHOOSE_PASSKEY_DESCRIPTION);
             self.show_page(self.selection.widget());
-        } else if !matches!(
-            presentation.screen,
-            keyringd_ui_core::profile_setup_window::ProfileSetupInteractionScreen::Hidden
-        ) {
+        } else if !presentation.is_hidden() {
             self.show_page(self.interaction.widget().upcast_ref());
         } else if let Some(EditingPage::PasskeyNotFound(choice)) = state.editing_page() {
             self.not_found.render_choice(choice);
@@ -267,9 +263,7 @@ mod tests {
     };
     use keyringd_ui_core::key_operation::AuthenticatorPromptPurpose;
     use keyringd_ui_core::profile_setup_window::HybridPrompt;
-    use keyringd_ui_core::profile_setup_window::{
-        ProfileSetupInteractionPresentation, ProfileSetupInteractionScreen,
-    };
+    use keyringd_ui_core::profile_setup_window::ProfileSetupInteractionPresentation;
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
@@ -312,20 +306,13 @@ mod tests {
                         view.form.name.set_text("recovered-phone-pc");
                         view.render(&ProfileSetupWindowState::editing());
                         view.interaction.render(
-                            &ProfileSetupInteractionPresentation {
-                                screen: ProfileSetupInteractionScreen::Qr(HybridPrompt {
-                                    operation_id: keyringd_fido_client::OperationId::new(1),
-                                    value: "FIDO:/123456789".into(),
-                                    context: AuthenticatorPromptPurpose::AuthorizeWithExistingPasskey,
-                                    unavailable: None,
-                                    security_key_available: false,
-                                }),
-                                context: Some(AuthenticatorPromptPurpose::AuthorizeWithExistingPasskey),
-                                stage: None,
-                                operation_id: None,
-                                status: "",
-                            },
-                            None,
+                            &ProfileSetupInteractionPresentation::HybridQr(HybridPrompt {
+                                operation_id: keyringd_fido_client::OperationId::new(1),
+                                value: "FIDO:/123456789".into(),
+                                context: AuthenticatorPromptPurpose::AuthorizeWithExistingPasskey,
+                                unavailable: None,
+                                security_key_available: false,
+                            }),
                         );
                         view.show_page(view.interaction.widget().upcast_ref());
                         let window = libadwaita::Window::builder()

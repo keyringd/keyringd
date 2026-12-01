@@ -1,3 +1,4 @@
+#[cfg(test)]
 use crate::text;
 use keyringd_core::application::ProfileSetupFailure;
 use keyringd_core::application::ProfileSetupRequest;
@@ -7,9 +8,8 @@ use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
 use super::{
     EditingPage, HybridPrompt, PasskeyCredentialSelection, PasskeyNotFoundChoice,
-    ProfileSetupEvent, ProfileSetupInteractionPresentation, ProfileSetupInteractionScreen,
-    ProfileSetupNotice, ProfileSetupPrompt, ProfileSetupScreen, ProfileSetupWindowCommand,
-    ProfileSetupWindowEvent, TransportPrompts,
+    ProfileSetupEvent, ProfileSetupInteractionPresentation, ProfileSetupNotice, ProfileSetupPrompt,
+    ProfileSetupScreen, ProfileSetupWindowCommand, ProfileSetupWindowEvent, TransportPrompts,
 };
 use crate::ComponentModel;
 use crate::key_operation::AuthenticatorPromptKind;
@@ -262,48 +262,6 @@ impl ProfileSetupWindowState {
         }
     }
 
-    fn interaction_screen(&self) -> ProfileSetupInteractionScreen {
-        use ProfileSetupInteractionScreen as Screen;
-        let Self::Running { prompt, .. } = self else {
-            return Screen::Hidden;
-        };
-        match prompt {
-            ProfileSetupPrompt::Hidden => Screen::Preparing,
-            ProfileSetupPrompt::CredentialSelection(_) => Screen::Hidden,
-            ProfileSetupPrompt::Cancelling { .. } => Screen::Cancelling,
-            ProfileSetupPrompt::Pin { request, .. } => Screen::Pin(request.clone()),
-            ProfileSetupPrompt::Preparing => Screen::Waiting {
-                transport: None,
-                prompt_kind: None,
-                pin_requested: false,
-            },
-            ProfileSetupPrompt::Transports(prompts) => {
-                // Once USB has been chosen, a still-active Hybrid QR must not
-                // obscure its authenticator prompt.
-                if prompts.usb_requested
-                    || prompts
-                        .selected_transport
-                        .as_ref()
-                        .is_some_and(|value| value.as_str() == "usb")
-                {
-                    return Screen::Waiting {
-                        transport: Some(AuthenticatorTransport::usb()),
-                        prompt_kind: prompts.prompt_kind,
-                        pin_requested: prompts.pin_requested,
-                    };
-                }
-                if let Some(hybrid) = &prompts.hybrid {
-                    return Screen::Qr(hybrid.clone());
-                }
-                Screen::Waiting {
-                    transport: prompts.prompted_transports.first().cloned(),
-                    prompt_kind: prompts.prompt_kind,
-                    pin_requested: prompts.pin_requested,
-                }
-            }
-        }
-    }
-
     pub fn credential_selection(&self) -> Option<&PasskeyCredentialSelection> {
         match self {
             Self::Running {
@@ -327,38 +285,64 @@ impl ProfileSetupWindowState {
     }
 
     pub fn interaction_presentation(&self) -> ProfileSetupInteractionPresentation {
-        use crate::profile_setup_window::ProfileSetupStep;
-        let screen = self.interaction_screen();
-        let context = match &screen {
-            ProfileSetupInteractionScreen::Qr(qr) => Some(qr.context.clone()),
-            _ => self.operation_purpose(),
+        use ProfileSetupInteractionPresentation as Presentation;
+        let Self::Running {
+            prompt,
+            progress,
+            passkey,
+            ..
+        } = self
+        else {
+            return Presentation::Hidden;
         };
-        let operation_id = match &screen {
-            ProfileSetupInteractionScreen::Qr(qr) => Some(qr.operation_id),
-            ProfileSetupInteractionScreen::Pin(_) => {
-                self.pin_request_id().map(InteractionId::operation_id)
+        let purpose = AuthenticatorPromptPurpose::for_profile_setup(*progress, *passkey);
+        let status = crate::profile_setup_window::progress_message(*progress);
+        let authenticator_prompt =
+            |transport, prompt_kind, pin_requested| Presentation::AuthenticatorPrompt {
+                transport,
+                prompt_kind,
+                pin_requested,
+                purpose: purpose.clone(),
+                status,
+            };
+        match prompt {
+            ProfileSetupPrompt::Hidden => Presentation::Preparing { status },
+            ProfileSetupPrompt::CredentialSelection(_) => Presentation::Hidden,
+            ProfileSetupPrompt::Cancelling { .. } => Presentation::Cancelling,
+            ProfileSetupPrompt::Pin {
+                request_id,
+                request,
+            } => Presentation::SecurityKeyPin {
+                request_id: *request_id,
+                request: request.clone(),
+                purpose: purpose.clone(),
+                status,
+            },
+            ProfileSetupPrompt::Preparing => authenticator_prompt(None, None, false),
+            ProfileSetupPrompt::Transports(prompts) => {
+                // Once USB has been chosen, a still-active Hybrid QR must not
+                // obscure its authenticator prompt.
+                if prompts.usb_requested
+                    || prompts
+                        .selected_transport
+                        .as_ref()
+                        .is_some_and(|value| value.as_str() == "usb")
+                {
+                    return authenticator_prompt(
+                        Some(AuthenticatorTransport::usb()),
+                        prompts.prompt_kind,
+                        prompts.pin_requested,
+                    );
+                }
+                if let Some(hybrid) = &prompts.hybrid {
+                    return Presentation::HybridQr(hybrid.clone());
+                }
+                authenticator_prompt(
+                    prompts.prompted_transports.first().cloned(),
+                    prompts.prompt_kind,
+                    prompts.pin_requested,
+                )
             }
-            _ => None,
-        };
-        let stage = context
-            .as_ref()
-            .and_then(ProfileSetupStep::for_purpose)
-            .or_else(|| {
-                self.progress()
-                    .map(|progress| ProfileSetupStep::for_progress(progress, self.passkey()))
-            });
-        let status = if matches!(screen, ProfileSetupInteractionScreen::Cancelling) {
-            text::PROFILE_SETUP_CANCELLING_DESCRIPTION
-        } else {
-            self.progress_message()
-                .unwrap_or(text::PROFILE_SETUP_PREPARING)
-        };
-        ProfileSetupInteractionPresentation {
-            screen,
-            context,
-            stage,
-            operation_id,
-            status,
         }
     }
 
@@ -615,7 +599,9 @@ impl ProfileSetupWindowState {
                 });
             }
             Event::UseSecurityKeyRequested(operation_id) => {
-                let ProfileSetupInteractionScreen::Qr(qr) = self.interaction_screen() else {
+                let ProfileSetupInteractionPresentation::HybridQr(qr) =
+                    self.interaction_presentation()
+                else {
                     return None;
                 };
                 if qr.operation_id != operation_id
@@ -845,10 +831,8 @@ impl ProfileSetupWindowState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        key_operation::KeyOperationKind, pin_prompt_window::SecurityKeyPinPrompt,
-        profile_setup_window::ProfileSetupInteractionScreen,
-    };
+    use crate::{key_operation::KeyOperationKind, pin_prompt_window::SecurityKeyPinPrompt};
+    use ProfileSetupInteractionPresentation as Presentation;
     use keyringd_fido_client::{HybridTransportUnavailableReason, OperationId};
     use std::sync::Arc;
 
@@ -856,11 +840,10 @@ mod tests {
         group "ProfileSetupWindowState::update" {
             case "Interaction snapshot follows prompt changes and hides during selection" {
                 verify "expose the current prompt in the snapshot and hide it during candidate selection" {
-                    use crate::profile_setup_window::ProfileSetupInteractionScreen as Screen;
                     let mut state = ProfileSetupWindowState::editing();
                     assert!(matches!(
-                        state.interaction_presentation().screen,
-                        Screen::Hidden
+                        state.interaction_presentation(),
+                        Presentation::Hidden
                     ));
                     state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
@@ -875,11 +858,11 @@ mod tests {
                         }));
                     let presentation = state.interaction_presentation();
                     assert_eq!(
-                        presentation.stage,
-                        Some(crate::profile_setup_window::ProfileSetupStep::Create)
+                        presentation.purpose(),
+                        Some(&AuthenticatorPromptPurpose::CreatePasskey)
                     );
                     assert!(
-                        matches!(presentation.screen, Screen::Qr(qr) if qr.value == "FIDO:/test" && qr.security_key_available)
+                        matches!(presentation, Presentation::HybridQr(qr) if qr.value == "FIDO:/test" && qr.security_key_available)
                     );
                     state.update(ProfileSetupWindowEvent::PinRequested { request_id: request_id(1), prompt: crate::pin_prompt_window::SecurityKeyPinPrompt {
                             reason: "Enter PIN".into(),
@@ -888,20 +871,20 @@ mod tests {
                             new_pin: false,
                         } });
                     assert!(
-                        matches!(state.interaction_presentation().screen, Screen::Pin(pin) if pin.minimum_length == Some(6) && pin.attempts_left == Some(2))
+                        matches!(state.interaction_presentation(), Presentation::SecurityKeyPin { request: pin, .. } if pin.minimum_length == Some(6) && pin.attempts_left == Some(2))
                     );
                     state.update(ProfileSetupWindowEvent::CredentialSelectionRequested(Vec::new()));
                     assert!(matches!(
-                        state.interaction_presentation().screen,
-                        Screen::Hidden
+                        state.interaction_presentation(),
+                        Presentation::Hidden
                     ));
                     state.update(ProfileSetupEvent::BackRequested.into());
                     assert!(matches!(
-                        state.interaction_presentation().screen,
-                        Screen::Cancelling
+                        state.interaction_presentation(),
+                        Presentation::Cancelling
                     ));
                     assert_eq!(
-                        state.interaction_presentation().status,
+                        state.interaction_presentation().description(),
                         text::PROFILE_SETUP_CANCELLING_DESCRIPTION
                     );
                 }
@@ -1020,8 +1003,8 @@ mod tests {
                         }) if prompted_transports == &[AuthenticatorTransport::usb()]
                     ));
                     assert!(matches!(
-                        state.interaction_presentation().screen,
-                        ProfileSetupInteractionScreen::Waiting { transport: Some(transport), pin_requested: true, .. }
+                        state.interaction_presentation(),
+                        Presentation::AuthenticatorPrompt { transport: Some(transport), pin_requested: true, .. }
                             if transport.as_str() == "usb"
                     ));
                 }
@@ -1042,7 +1025,7 @@ mod tests {
                             unavailable: None,
                             security_key_available: true,
                         }));
-                    assert!(matches!(state.interaction_presentation().screen, ProfileSetupInteractionScreen::Qr(_)));
+                    assert!(matches!(state.interaction_presentation(), Presentation::HybridQr(_)));
 
                     assert!(matches!(
                         state.update(ProfileSetupEvent::UseSecurityKeyRequested(
@@ -1051,13 +1034,13 @@ mod tests {
                         Some(ProfileSetupWindowCommand::UseUsb(operation_id)) if operation_id == keyringd_fido_client::OperationId::new(1)
                     ));
                     assert!(matches!(
-                        state.interaction_presentation().screen,
-                        ProfileSetupInteractionScreen::Waiting { transport: Some(transport), .. }
+                        state.interaction_presentation(),
+                        Presentation::AuthenticatorPrompt { transport: Some(transport), .. }
                             if transport.as_str() == "usb"
                     ));
 
                     state.update(ProfileSetupWindowEvent::SecurityKeyActivationRejected);
-                    assert!(matches!(state.interaction_presentation().screen, ProfileSetupInteractionScreen::Qr(_)));
+                    assert!(matches!(state.interaction_presentation(), Presentation::HybridQr(_)));
                 }
             }
         }
@@ -1079,7 +1062,7 @@ mod tests {
                             unavailable: None,
                             security_key_available: true,
                         }));
-                    assert!(matches!(state.interaction_presentation().screen, ProfileSetupInteractionScreen::Qr(_)));
+                    assert!(matches!(state.interaction_presentation(), Presentation::HybridQr(_)));
                     assert!(
                         state
                             .update(ProfileSetupEvent::UseSecurityKeyRequested(
@@ -1087,7 +1070,7 @@ mod tests {
                             ).into())
                             .is_none()
                     );
-                    assert!(matches!(state.interaction_presentation().screen, ProfileSetupInteractionScreen::Qr(_)));
+                    assert!(matches!(state.interaction_presentation(), Presentation::HybridQr(_)));
                 }
             }
         }
@@ -1492,8 +1475,8 @@ mod tests {
                         ))
                     ));
                     assert!(matches!(
-                        state.interaction_presentation().screen,
-                        ProfileSetupInteractionScreen::Cancelling
+                        state.interaction_presentation(),
+                        Presentation::Cancelling
                     ));
                     assert!(state.update(submit(request_id(1))).is_none());
                     assert!(matches!(
@@ -1558,8 +1541,8 @@ mod tests {
                     ));
                     assert!(state.update(submit(request_id(2))).is_none());
                     assert!(!matches!(
-                        state.interaction_presentation().screen,
-                        ProfileSetupInteractionScreen::Pin(_)
+                        state.interaction_presentation(),
+                        Presentation::SecurityKeyPin { .. }
                     ));
                     state.update(finished());
                     state.update(pin(request_id(3)));
@@ -1589,10 +1572,8 @@ mod tests {
                         replace_active: false,
                         unavailable: None,
                     }));
-                    assert_eq!(state.interaction_presentation().context,
-                        Some(AuthenticatorPromptPurpose::AuthorizeWithExistingPasskey));
-                    assert_eq!(state.interaction_presentation().stage,
-                        Some(crate::profile_setup_window::ProfileSetupStep::AuthorizeExisting));
+                    assert_eq!(state.interaction_presentation().purpose(),
+                        Some(&AuthenticatorPromptPurpose::AuthorizeWithExistingPasskey));
                 }
             }
             case "Qr acknowledgement follows the shared presentation and keeps pin visible" {
@@ -1611,8 +1592,8 @@ mod tests {
                         unavailable: None,
                     }));
                     assert!(matches!(
-                        state.interaction_presentation().screen,
-                        ProfileSetupInteractionScreen::Qr(_)
+                        state.interaction_presentation(),
+                        Presentation::HybridQr(_)
                     ));
                     let Some(ProfileSetupWindowCommand::Acknowledge(presented)) = command else {
                         panic!("QR acknowledgement");
@@ -1631,8 +1612,8 @@ mod tests {
                         reason: HybridTransportUnavailableReason::BluetoothDisabled,
                     }));
                     assert!(matches!(
-                        state.interaction_presentation().screen,
-                        ProfileSetupInteractionScreen::Pin(_)
+                        state.interaction_presentation(),
+                        Presentation::SecurityKeyPin { .. }
                     ));
                     let (acknowledged, closed) = tokio::sync::oneshot::channel();
                     let Some(ProfileSetupWindowCommand::Acknowledge(acknowledged)) =
@@ -1646,8 +1627,8 @@ mod tests {
                     acknowledged.send(()).unwrap();
                     closed.await.unwrap();
                     assert!(matches!(
-                        state.interaction_presentation().screen,
-                        ProfileSetupInteractionScreen::Pin(_)
+                        state.interaction_presentation(),
+                        Presentation::SecurityKeyPin { .. }
                     ));
                 }
             }
@@ -1717,8 +1698,8 @@ mod tests {
                     );
                     assert_eq!(state.pin_request_id(), Some(request_id(2)));
                     assert!(matches!(
-                        state.interaction_presentation().screen,
-                        ProfileSetupInteractionScreen::Pin(_)
+                        state.interaction_presentation(),
+                        Presentation::SecurityKeyPin { .. }
                     ));
                 }
             }
@@ -1733,7 +1714,10 @@ mod tests {
                     state.update(pin(request_id(1)));
                     state.update(ProfileSetupWindowEvent::Progressed(ProfileSetupProgress::ProvisioningDeviceKey));
                     assert!(state.pin_request_id().is_none());
-                    assert!(state.interaction_presentation().operation_id.is_none());
+                    assert!(matches!(
+                        state.interaction_presentation(),
+                        Presentation::AuthenticatorPrompt { .. }
+                    ));
                     assert!(state.update(submit(request_id(1))).is_none());
                     state.update(finished());
                     state.update(key(KeyOperationCommand::UpdateHybridAvailability {

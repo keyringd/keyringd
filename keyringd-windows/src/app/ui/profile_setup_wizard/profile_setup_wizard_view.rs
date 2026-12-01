@@ -18,7 +18,6 @@ impl ProfileSetupWizardView {
         cx: &mut RenderCx,
         state: &ProfileSetupWindowState,
         interaction: &keyringd_ui_core::profile_setup_window::ProfileSetupInteractionPresentation,
-        pin_request_id: Option<keyringd_fido_client::InteractionId>,
         events: UiEventTarget<ProfileSetupEvent>,
     ) -> Element {
         let input = cx.use_element_ref::<TextBoxHandle>();
@@ -167,8 +166,7 @@ impl ProfileSetupWizardView {
         } else if state.is_running() {
             let cancel_events = events.clone();
             let back_events = events.clone();
-            let body =
-                ProfileSetupInteractionPage::render(interaction, pin_request_id, events.clone());
+            let body = ProfileSetupInteractionPage::render(interaction, events.clone());
             Self::layout(
                 ui_text::PROFILE_SETUP_TITLE,
                 body,
