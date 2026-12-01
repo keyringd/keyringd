@@ -251,7 +251,8 @@ impl ProfileSetupInteractionPage {
             Presentation::SecurityKeyPin { .. } => {
                 self.render_copy(presentation);
             }
-            Presentation::AuthenticatorPrompt { .. } => {
+            Presentation::WaitingForAuthenticator { .. }
+            | Presentation::AuthenticatorPrompt { .. } => {
                 self.render_copy(presentation);
                 unsafe { self.spinner.startAnimation(None) };
             }

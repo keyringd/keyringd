@@ -59,7 +59,8 @@ impl ProfileSetupInteractionPage {
                     }),
                 )
             }
-            Presentation::AuthenticatorPrompt { .. } => vstack((
+            Presentation::WaitingForAuthenticator { .. }
+            | Presentation::AuthenticatorPrompt { .. } => vstack((
                 text_block(interaction.title()).semibold().wrap(),
                 text_block(interaction.description()).wrap(),
             ))

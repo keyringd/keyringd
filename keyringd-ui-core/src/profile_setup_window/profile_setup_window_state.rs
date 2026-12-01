@@ -9,30 +9,17 @@ use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 use super::{
     EditingPage, HybridPrompt, PasskeyCredentialSelection, PasskeyNotFoundChoice,
     ProfileSetupEvent, ProfileSetupInteractionPresentation, ProfileSetupNotice, ProfileSetupPrompt,
-    ProfileSetupScreen, ProfileSetupWindowCommand, ProfileSetupWindowEvent, TransportPrompts,
+    ProfileSetupScreen, ProfileSetupWindowCommand, ProfileSetupWindowEvent,
 };
 use crate::ComponentModel;
 use crate::key_operation::AuthenticatorPromptKind;
 use crate::key_operation::AuthenticatorPromptPurpose;
 use crate::key_operation::KeyOperationCommand;
 use crate::pin_prompt_window::PinPromptCommand;
+use crate::security_key_window::AuthenticatorPromptStage;
 use keyringd_core::application::ApplicationError;
 use keyringd_fido::AuthenticatorTransport;
 use keyringd_fido_client::InteractionId;
-
-fn transport_prompts(prompt: &mut ProfileSetupPrompt) -> &mut TransportPrompts {
-    if !matches!(prompt, ProfileSetupPrompt::Transports(_)) {
-        let pin_requested = matches!(prompt, ProfileSetupPrompt::Pin { .. });
-        *prompt = ProfileSetupPrompt::Transports(TransportPrompts {
-            pin_requested,
-            ..Default::default()
-        });
-    }
-    match prompt {
-        ProfileSetupPrompt::Transports(prompts) => prompts,
-        _ => unreachable!(),
-    }
-}
 
 /// Owns the setup window's form, running interaction, and completion state.
 #[derive(Clone)]
@@ -297,14 +284,12 @@ impl ProfileSetupWindowState {
         };
         let purpose = AuthenticatorPromptPurpose::for_profile_setup(*progress, *passkey);
         let status = crate::profile_setup_window::progress_message(*progress);
-        let authenticator_prompt =
-            |transport, prompt_kind, pin_requested| Presentation::AuthenticatorPrompt {
-                transport,
-                prompt_kind,
-                pin_requested,
-                purpose: purpose.clone(),
-                status,
-            };
+        let authenticator_prompt = |transport, stage| Presentation::AuthenticatorPrompt {
+            transport,
+            stage,
+            purpose: purpose.clone(),
+            status,
+        };
         match prompt {
             ProfileSetupPrompt::Hidden => Presentation::Preparing { status },
             ProfileSetupPrompt::CredentialSelection(_) => Presentation::Hidden,
@@ -318,30 +303,16 @@ impl ProfileSetupWindowState {
                 purpose: purpose.clone(),
                 status,
             },
-            ProfileSetupPrompt::Preparing => authenticator_prompt(None, None, false),
-            ProfileSetupPrompt::Transports(prompts) => {
-                // Once USB has been chosen, a still-active Hybrid QR must not
-                // obscure its authenticator prompt.
-                if prompts.usb_requested
-                    || prompts
-                        .selected_transport
-                        .as_ref()
-                        .is_some_and(|value| value.as_str() == "usb")
-                {
-                    return authenticator_prompt(
-                        Some(AuthenticatorTransport::usb()),
-                        prompts.prompt_kind,
-                        prompts.pin_requested,
-                    );
-                }
-                if let Some(hybrid) = &prompts.hybrid {
-                    return Presentation::HybridQr(hybrid.clone());
-                }
-                authenticator_prompt(
-                    prompts.prompted_transports.first().cloned(),
-                    prompts.prompt_kind,
-                    prompts.pin_requested,
-                )
+            ProfileSetupPrompt::Preparing => {
+                Presentation::WaitingForAuthenticator { purpose, status }
+            }
+            ProfileSetupPrompt::Hybrid(prompt) => Presentation::HybridQr(prompt.clone()),
+            ProfileSetupPrompt::SecurityKeyActivationPending { .. } => authenticator_prompt(
+                AuthenticatorTransport::usb(),
+                AuthenticatorPromptStage::Waiting,
+            ),
+            ProfileSetupPrompt::Authenticator { transport, stage } => {
+                authenticator_prompt(transport.clone(), *stage)
             }
         }
     }
@@ -401,12 +372,10 @@ impl ComponentModel for ProfileSetupWindowState {
                 None
             }
             Event::SecurityKeyActivationRejected => {
-                if let Self::Running {
-                    prompt: ProfileSetupPrompt::Transports(prompts),
-                    ..
-                } = self
+                if let Self::Running { prompt, .. } = self
+                    && let ProfileSetupPrompt::SecurityKeyActivationPending { fallback } = prompt
                 {
-                    prompts.usb_requested = false;
+                    *prompt = ProfileSetupPrompt::Hybrid(fallback.clone());
                 }
                 None
             }
@@ -583,12 +552,10 @@ impl ProfileSetupWindowState {
                 }
                 if let Self::Running { prompt, .. } = self {
                     *prompt = if matches!(command, PinPromptCommand::Submit(_)) {
-                        ProfileSetupPrompt::Transports(TransportPrompts {
-                            prompted_transports: vec![AuthenticatorTransport::usb()],
-                            prompt_kind: Some(AuthenticatorPromptKind::UserPresence),
-                            pin_requested: true,
-                            ..Default::default()
-                        })
+                        ProfileSetupPrompt::Authenticator {
+                            transport: AuthenticatorTransport::usb(),
+                            stage: AuthenticatorPromptStage::UserPresenceAfterPin,
+                        }
                     } else {
                         ProfileSetupPrompt::Preparing
                     };
@@ -599,9 +566,10 @@ impl ProfileSetupWindowState {
                 });
             }
             Event::UseSecurityKeyRequested(operation_id) => {
-                let ProfileSetupInteractionPresentation::HybridQr(qr) =
-                    self.interaction_presentation()
-                else {
+                let Self::Running { prompt, .. } = self else {
+                    return None;
+                };
+                let ProfileSetupPrompt::Hybrid(qr) = prompt else {
                     return None;
                 };
                 if qr.operation_id != operation_id
@@ -610,14 +578,9 @@ impl ProfileSetupWindowState {
                 {
                     return None;
                 }
-                if let Self::Running {
-                    prompt: ProfileSetupPrompt::Transports(prompts),
-                    ..
-                } = self
-                {
-                    prompts.usb_requested = true;
-                    return Some(Command::UseUsb(operation_id));
-                }
+                let fallback = qr.clone();
+                *prompt = ProfileSetupPrompt::SecurityKeyActivationPending { fallback };
+                return Some(Command::UseUsb(operation_id));
             }
         }
         None
@@ -766,9 +729,10 @@ impl ProfileSetupWindowState {
         }
         match command {
             Command::UpdateOperation { transport } => {
-                let prompts = transport_prompts(prompt);
-                prompts.selected_transport = Some(transport);
-                prompts.pin_requested = false;
+                *prompt = ProfileSetupPrompt::Authenticator {
+                    transport,
+                    stage: AuthenticatorPromptStage::Waiting,
+                };
             }
             Command::PresentHybridQr {
                 prompt_id,
@@ -782,7 +746,7 @@ impl ProfileSetupWindowState {
                 // Recovery can skip public-key confirmation when largeBlob supplies it.
                 // The prompt purpose follows progress rather than the QR request count.
                 let context = super::ProfileSetupStep::for_progress(*progress, *passkey).purpose();
-                transport_prompts(prompt).hybrid = Some(HybridPrompt {
+                *prompt = ProfileSetupPrompt::Hybrid(HybridPrompt {
                     operation_id: prompt_id.operation_id(),
                     value,
                     context,
@@ -792,11 +756,12 @@ impl ProfileSetupWindowState {
                 return Some(ProfileSetupWindowCommand::Acknowledge(presented));
             }
             Command::UpdateHybridAvailability { reason } => {
-                if let ProfileSetupPrompt::Transports(TransportPrompts {
-                    hybrid: Some(hybrid),
-                    ..
-                }) = prompt
-                {
+                let hybrid = match prompt {
+                    ProfileSetupPrompt::Hybrid(hybrid) => Some(hybrid),
+                    ProfileSetupPrompt::SecurityKeyActivationPending { fallback } => Some(fallback),
+                    _ => None,
+                };
+                if let Some(hybrid) = hybrid {
                     hybrid.unavailable = Some(reason);
                 }
             }
@@ -805,16 +770,30 @@ impl ProfileSetupWindowState {
                 prompt_kind,
                 ..
             } => {
-                let prompts = transport_prompts(prompt);
-                if transport.as_str() == "usb" {
-                    prompts.prompt_kind = Some(prompt_kind);
-                }
-                if !prompts.prompted_transports.contains(&transport) {
-                    prompts.prompted_transports.push(transport);
-                }
+                let after_pin = matches!(
+                    prompt,
+                    ProfileSetupPrompt::Pin { .. }
+                        | ProfileSetupPrompt::Authenticator {
+                            stage: AuthenticatorPromptStage::UserPresenceAfterPin,
+                            ..
+                        }
+                ) && transport.as_str() == "usb"
+                    && prompt_kind == AuthenticatorPromptKind::UserPresence;
+                *prompt = ProfileSetupPrompt::Authenticator {
+                    transport,
+                    stage: if after_pin {
+                        AuthenticatorPromptStage::UserPresenceAfterPin
+                    } else {
+                        AuthenticatorPromptStage::Prompt(prompt_kind)
+                    },
+                };
             }
             Command::DismissHybridQr { acknowledged, .. } => {
-                if !matches!(prompt, ProfileSetupPrompt::Pin { .. }) {
+                if matches!(
+                    prompt,
+                    ProfileSetupPrompt::Hybrid(_)
+                        | ProfileSetupPrompt::SecurityKeyActivationPending { .. }
+                ) {
                     *prompt = ProfileSetupPrompt::Preparing;
                 }
                 return Some(ProfileSetupWindowCommand::Acknowledge(acknowledged));
@@ -970,8 +949,10 @@ mod tests {
 
                     assert!(matches!(
                         state.prompt(),
-                        ProfileSetupPrompt::Transports(TransportPrompts { prompted_transports, pin_requested: true, .. })
-                            if prompted_transports == &[AuthenticatorTransport::usb()]
+                        ProfileSetupPrompt::Authenticator {
+                            transport,
+                            stage: AuthenticatorPromptStage::UserPresenceAfterPin,
+                        } if transport.as_str() == "usb"
                     ));
                 }
             }
@@ -994,17 +975,28 @@ mod tests {
 
                     state.update(ProfileSetupEvent::PinCompleted { request_id: request_id(1), command: PinPromptCommand::Submit("1234".into()) }.into());
 
+                    state.update(key(KeyOperationCommand::ShowAuthenticatorPrompt {
+                        operation: KeyOperationKind::ProfileSetup {
+                            passkey: PasskeyChoice::CreateNew,
+                        },
+                        transport: AuthenticatorTransport::usb(),
+                        prompt_kind: AuthenticatorPromptKind::UserPresence,
+                    }));
+
                     assert!(matches!(
                         state.prompt(),
-                        ProfileSetupPrompt::Transports(TransportPrompts {
-                            prompted_transports,
-                            pin_requested: true,
-                            ..
-                        }) if prompted_transports == &[AuthenticatorTransport::usb()]
+                        ProfileSetupPrompt::Authenticator {
+                            transport,
+                            stage: AuthenticatorPromptStage::UserPresenceAfterPin,
+                        } if transport.as_str() == "usb"
                     ));
                     assert!(matches!(
                         state.interaction_presentation(),
-                        Presentation::AuthenticatorPrompt { transport: Some(transport), pin_requested: true, .. }
+                        Presentation::AuthenticatorPrompt {
+                            transport,
+                            stage: AuthenticatorPromptStage::UserPresenceAfterPin,
+                            ..
+                        }
                             if transport.as_str() == "usb"
                     ));
                 }
@@ -1035,9 +1027,20 @@ mod tests {
                     ));
                     assert!(matches!(
                         state.interaction_presentation(),
-                        Presentation::AuthenticatorPrompt { transport: Some(transport), .. }
+                        Presentation::AuthenticatorPrompt {
+                            transport,
+                            stage: AuthenticatorPromptStage::Waiting,
+                            ..
+                        }
                             if transport.as_str() == "usb"
                     ));
+                    assert!(
+                        state
+                            .update(ProfileSetupEvent::UseSecurityKeyRequested(
+                                keyringd_fido_client::OperationId::new(1)
+                            ).into())
+                            .is_none()
+                    );
 
                     state.update(ProfileSetupWindowEvent::SecurityKeyActivationRejected);
                     assert!(matches!(state.interaction_presentation(), Presentation::HybridQr(_)));
@@ -1364,45 +1367,60 @@ mod tests {
                             security_key_available: true,
                         }));
                 }
-                then "The display of Hybrid QR and USB operation waiting is updated." {
-                    assert!(
-                        matches!(state.prompt(), ProfileSetupPrompt::Transports(TransportPrompts {
-                                                                                hybrid: Some(HybridPrompt { value, unavailable: None, .. }),
-                                                                                ..
-                                                                            }) if value == "FIDO:/test")
-                    );
+                then "The Hybrid QR is displayed." {
+                    assert!(matches!(
+                        state.prompt(),
+                        ProfileSetupPrompt::Hybrid(HybridPrompt {
+                            value,
+                            unavailable: None,
+                            ..
+                        }) if value == "FIDO:/test"
+                    ));
                 }
                 when "Get notifications that Bluetooth is disabled" {
                     state.update(key(KeyOperationCommand::UpdateHybridAvailability { reason: keyringd_fido_client::HybridTransportUnavailableReason::BluetoothDisabled }));
                 }
-                then "The display of Hybrid QR and USB operation waiting is updated." {
+                then "The Hybrid QR availability is updated." {
                     assert!(matches!(
                         state.prompt(),
-                        ProfileSetupPrompt::Transports(TransportPrompts {
-                            hybrid: Some(HybridPrompt {
-                                unavailable: Some(
-                                    keyringd_fido_client::HybridTransportUnavailableReason::BluetoothDisabled
-                                ),
-                                ..
-                            }),
+                        ProfileSetupPrompt::Hybrid(HybridPrompt {
+                            unavailable: Some(
+                                keyringd_fido_client::HybridTransportUnavailableReason::BluetoothDisabled
+                            ),
                             ..
                         })
                     ));
                 }
-                when "Receive a USB key operation waiting notification" {
+                when "Switch from Hybrid to the security key" {
+                    assert!(matches!(
+                        state.update(ProfileSetupEvent::UseSecurityKeyRequested(OperationId::new(1)).into()),
+                        Some(ProfileSetupWindowCommand::UseUsb(operation)) if operation == OperationId::new(1)
+                    ));
+                    assert!(matches!(
+                        state.prompt(),
+                        ProfileSetupPrompt::SecurityKeyActivationPending { .. }
+                    ));
+                    state.update(key(KeyOperationCommand::DismissHybridQr {
+                        prompt_id: request_id(1),
+                        acknowledged: tokio::sync::oneshot::channel().0,
+                    }));
+                    state.update(key(KeyOperationCommand::UpdateOperation {
+                        transport: AuthenticatorTransport::usb(),
+                    }));
                     state.update(key(KeyOperationCommand::ShowAuthenticatorPrompt { operation: KeyOperationKind::ProfileSetup { passkey: PasskeyChoice::CreateNew },
                             transport: AuthenticatorTransport::usb(),
                             prompt_kind: AuthenticatorPromptKind::UserPresence,
                         }));
                 }
-                then "The display of Hybrid QR and USB operation waiting is updated." {
+                then "The security-key prompt replaces the Hybrid QR." {
                     assert!(matches!(
                         state.prompt(),
-                        ProfileSetupPrompt::Transports(TransportPrompts {
-                            hybrid: Some(_),
-                            prompted_transports,
-                            ..
-                        }) if prompted_transports == &[AuthenticatorTransport::usb()]
+                        ProfileSetupPrompt::Authenticator {
+                            transport,
+                            stage: AuthenticatorPromptStage::Prompt(
+                                AuthenticatorPromptKind::UserPresence
+                            ),
+                        } if transport.as_str() == "usb"
                     ));
                 }
                 then "After the authentication is finished, return to the ready display for the next process." {
@@ -1716,7 +1734,7 @@ mod tests {
                     assert!(state.pin_request_id().is_none());
                     assert!(matches!(
                         state.interaction_presentation(),
-                        Presentation::AuthenticatorPrompt { .. }
+                        Presentation::WaitingForAuthenticator { .. }
                     ));
                     assert!(state.update(submit(request_id(1))).is_none());
                     state.update(finished());

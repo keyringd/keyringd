@@ -105,7 +105,8 @@ impl ProfileSetupInteractionPage {
                 self.root.set_visible_child(self.pin.widget());
                 self.pin.focus();
             }
-            Presentation::AuthenticatorPrompt { .. } => {
+            Presentation::WaitingForAuthenticator { .. }
+            | Presentation::AuthenticatorPrompt { .. } => {
                 self.pin.cancel_pending();
                 self.waiting.render(presentation);
                 self.waiting
