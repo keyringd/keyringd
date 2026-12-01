@@ -30,8 +30,8 @@ impl PinPromptState {
 
     pub fn for_prompt(prompt: &SecurityKeyPinPrompt) -> Self {
         Self {
-            new_pin: prompt.new_pin,
-            ..Self::new(u64::from(prompt.minimum_length.unwrap_or(4)))
+            new_pin: prompt.is_new(),
+            ..Self::new(prompt.minimum_length().unwrap_or(4))
         }
     }
 
@@ -136,11 +136,9 @@ mod tests {
         group "PinPromptState::update" {
             case "New pin cannot submit until confirmation matches the current pin" {
                 verify "enable new PIN submission after both fields match" {
-                    let mut state = PinPromptState::for_prompt(&SecurityKeyPinPrompt {
+                    let mut state = PinPromptState::for_prompt(&SecurityKeyPinPrompt::New {
                         reason: String::new(),
-                        attempts_left: None,
-                        minimum_length: Some(6),
-                        new_pin: true,
+                        minimum_length: 6,
                     });
                     assert!(state.requires_confirmation());
                     state.update(PinPromptEvent::PinChanged("123456".into()));

@@ -92,22 +92,9 @@ impl AuthenticationPromptCommandHandler {
             }
             KeyOperationCommand::RequestPin {
                 request_id,
-                reason,
-                attempts_left,
-                minimum_length,
-                new_pin,
+                prompt,
                 response,
-            } => self.request_pin(
-                request_id,
-                keyringd_ui_core::pin_prompt_window::SecurityKeyPinPrompt {
-                    reason,
-                    attempts_left,
-                    minimum_length,
-                    new_pin,
-                },
-                response,
-                source_flow,
-            ),
+            } => self.request_pin(request_id, prompt, response, source_flow),
             KeyOperationCommand::AnswerPin { value, response } => {
                 let _ = response.send(value);
             }

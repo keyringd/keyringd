@@ -87,9 +87,9 @@ impl PinPromptView {
         }
         self.explanation
             .set_label(&keyringd_ui_core::pin_prompt_window::pin_explanation(
-                &prompt.reason,
-                prompt.minimum_length,
-                prompt.attempts_left,
+                prompt.reason(),
+                prompt.minimum_length(),
+                prompt.attempts_left(),
             ));
         let pin = libadwaita::PasswordEntryRow::builder()
             .title(ui_text::PIN_PROMPT_PIN_LABEL)
@@ -107,7 +107,7 @@ impl PinPromptView {
             }
         });
         self.connect_activation(&pin);
-        if prompt.new_pin {
+        if prompt.is_new() {
             let confirmation = libadwaita::PasswordEntryRow::builder()
                 .title(ui_text::PIN_PROMPT_CONFIRM_PIN_LABEL)
                 .activates_default(true)
@@ -174,11 +174,9 @@ mod tests {
                             UiEventTarget::new(move |command| output.borrow_mut().push(command)),
                             UiEventTarget::new(move |value| valid.set(value)),
                         );
-                        let prompt = SecurityKeyPinPrompt {
+                        let prompt = SecurityKeyPinPrompt::New {
                             reason: String::new(),
-                            attempts_left: None,
-                            minimum_length: Some(6),
-                            new_pin: true,
+                            minimum_length: 6,
                         };
                         view.render(&prompt);
                         let pin = view.pin.borrow().as_ref().unwrap().clone();

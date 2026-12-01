@@ -864,14 +864,12 @@ mod tests {
                     assert!(
                         matches!(presentation, Presentation::HybridQr(qr) if qr.value == "FIDO:/test" && qr.security_key_available)
                     );
-                    state.update(ProfileSetupWindowEvent::PinRequested { request_id: request_id(1), prompt: crate::pin_prompt_window::SecurityKeyPinPrompt {
+                    state.update(ProfileSetupWindowEvent::PinRequested { request_id: request_id(1), prompt: crate::pin_prompt_window::SecurityKeyPinPrompt::Existing {
                             reason: "Enter PIN".into(),
                             attempts_left: Some(2),
-                            minimum_length: Some(6),
-                            new_pin: false,
                         } });
                     assert!(
-                        matches!(state.interaction_presentation(), Presentation::SecurityKeyPin { request: pin, .. } if pin.minimum_length == Some(6) && pin.attempts_left == Some(2))
+                        matches!(state.interaction_presentation(), Presentation::SecurityKeyPin { request: SecurityKeyPinPrompt::Existing { attempts_left: Some(2), .. }, .. })
                     );
                     state.update(ProfileSetupWindowEvent::CredentialSelectionRequested(Vec::new()));
                     assert!(matches!(
@@ -956,11 +954,9 @@ mod tests {
                     let mut state = ProfileSetupWindowState::editing();
                     state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
-                    state.update(ProfileSetupWindowEvent::PinRequested { request_id: request_id(1), prompt: SecurityKeyPinPrompt {
+                    state.update(ProfileSetupWindowEvent::PinRequested { request_id: request_id(1), prompt: SecurityKeyPinPrompt::Existing {
                             reason: "Enter PIN".to_owned(),
                             attempts_left: Some(8),
-                            minimum_length: None,
-                            new_pin: false,
                         } });
 
                     state.update(key(KeyOperationCommand::ShowAuthenticatorPrompt { operation: KeyOperationKind::ProfileSetup { passkey: PasskeyChoice::CreateNew },
@@ -985,11 +981,9 @@ mod tests {
                     let mut state = ProfileSetupWindowState::editing();
                     state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
-                    state.update(ProfileSetupWindowEvent::PinRequested { request_id: request_id(1), prompt: SecurityKeyPinPrompt {
+                    state.update(ProfileSetupWindowEvent::PinRequested { request_id: request_id(1), prompt: SecurityKeyPinPrompt::Existing {
                             reason: "Enter PIN".to_owned(),
                             attempts_left: Some(8),
-                            minimum_length: None,
-                            new_pin: false,
                         } });
 
                     state.update(ProfileSetupEvent::PinCompleted { request_id: request_id(1), command: PinPromptCommand::Submit("1234".into()) }.into());
@@ -1437,11 +1431,9 @@ mod tests {
     fn pin(request_id: keyringd_fido_client::InteractionId) -> ProfileSetupWindowEvent {
         ProfileSetupWindowEvent::PinRequested {
             request_id,
-            prompt: SecurityKeyPinPrompt {
+            prompt: SecurityKeyPinPrompt::Existing {
                 reason: "Enter PIN".into(),
                 attempts_left: Some(3),
-                minimum_length: Some(4),
-                new_pin: false,
             },
         }
     }

@@ -103,10 +103,7 @@ impl ComponentModel for KeyOperationState {
             }
             KeyOperationEvent::PinRequested {
                 request_id,
-                reason,
-                attempts_left,
-                minimum_length,
-                new_pin,
+                prompt,
                 response,
             } => {
                 self.pin_request = Some(request_id);
@@ -114,10 +111,7 @@ impl ComponentModel for KeyOperationState {
                 self.prompts.pin_requested();
                 KeyOperationCommand::RequestPin {
                     request_id,
-                    reason,
-                    attempts_left,
-                    minimum_length,
-                    new_pin,
+                    prompt,
                     response,
                 }
             }
@@ -197,10 +191,10 @@ mod tests {
             ..
         }) = state.update(KeyOperationEvent::PinRequested {
             request_id,
-            reason: "PIN".into(),
-            attempts_left: None,
-            minimum_length: None,
-            new_pin: false,
+            prompt: crate::pin_prompt_window::SecurityKeyPinPrompt::Existing {
+                reason: "PIN".into(),
+                attempts_left: None,
+            },
             response,
         })
         else {
@@ -629,10 +623,10 @@ mod tests {
                                 keyringd_fido_client::OperationId::new(1),
                                 2
                             ),
-                            reason: "PIN".into(),
-                            attempts_left: None,
-                            minimum_length: None,
-                            new_pin: false,
+                            prompt: crate::pin_prompt_window::SecurityKeyPinPrompt::Existing {
+                                reason: "PIN".into(),
+                                attempts_left: None,
+                            },
                             response,
                         }),
                         Some(KeyOperationCommand::RequestPin { .. })

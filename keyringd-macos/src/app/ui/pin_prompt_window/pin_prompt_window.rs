@@ -31,13 +31,13 @@ impl PinPromptWindow {
     ) -> Rc<Self> {
         let alert = NSAlert::new(mtm);
         alert.setMessageText(&NSString::from_str(
-            keyringd_ui_core::pin_prompt_window::pin_heading(prompt.new_pin),
+            keyringd_ui_core::pin_prompt_window::pin_heading(prompt.is_new()),
         ));
         alert.setInformativeText(&NSString::from_str(
             &keyringd_ui_core::pin_prompt_window::pin_explanation(
-                &prompt.reason,
-                prompt.minimum_length,
-                prompt.attempts_left,
+                prompt.reason(),
+                prompt.minimum_length(),
+                prompt.attempts_left(),
             ),
         ));
         let submit = alert.addButtonWithTitle(&NSString::from_str(ui_text::CONTINUE));
@@ -58,7 +58,7 @@ impl PinPromptWindow {
                 NSView::alloc(mtm),
                 NSRect::new(
                     NSPoint::new(0.0, 0.0),
-                    NSSize::new(336.0, if prompt.new_pin { 124.0 } else { 84.0 }),
+                    NSSize::new(336.0, if prompt.is_new() { 124.0 } else { 84.0 }),
                 ),
             );
             accessory.addSubview(view.view());

@@ -46,11 +46,11 @@ pub fn pin(
 ) -> (&'static str, String) {
     let explanation = crate::pin_prompt_window::pin_explanation(
         &pin_instruction(request, context),
-        request.minimum_length,
-        request.attempts_left,
+        request.minimum_length(),
+        request.attempts_left(),
     );
     (
-        crate::pin_prompt_window::pin_heading(request.new_pin),
+        crate::pin_prompt_window::pin_heading(request.is_new()),
         explanation,
     )
 }
@@ -59,8 +59,8 @@ pub fn pin_instruction(
     request: &SecurityKeyPinPrompt,
     context: Option<&AuthenticatorPromptPurpose>,
 ) -> String {
-    if request.new_pin {
-        request.reason.clone()
+    if request.is_new() {
+        request.reason().to_owned()
     } else {
         match context {
             Some(AuthenticatorPromptPurpose::CreatePasskey) => text::SECURITY_KEY_CREATE_PIN,
@@ -74,7 +74,7 @@ pub fn pin_instruction(
             Some(AuthenticatorPromptPurpose::AuthorizeWithExistingPasskey) => {
                 text::SECURITY_KEY_AUTHORIZE_EXISTING_PIN
             }
-            _ => &request.reason,
+            _ => request.reason(),
         }
         .to_owned()
     }
@@ -218,21 +218,27 @@ mod tests {
 
     keyringd_testkit::scenario! {
         group "pin" {
-            case "Pin copy retains minimum and attempts for the current step" {
-                verify "include the setup purpose, PIN length, and attempts left in the prompt" {
-                    let request = SecurityKeyPinPrompt {
+            case "Pin copy reflects the requested PIN interaction" {
+                verify "show attempts only for an existing PIN and minimum length only for a new PIN" {
+                    let existing = SecurityKeyPinPrompt::Existing {
                         reason: "Enter PIN".into(),
                         attempts_left: Some(2),
-                        minimum_length: Some(6),
-                        new_pin: false,
                     };
-                    let (_, explanation) = pin(
-                        &request,
+                    let (_, existing_explanation) = pin(
+                        &existing,
                         Some(&AuthenticatorPromptPurpose::AuthorizeWithExistingPasskey),
                     );
-                    assert!(explanation.contains("one last time"));
-                    assert!(explanation.contains("at least 6 characters"));
-                    assert!(explanation.contains("2 attempts remaining"));
+                    assert!(existing_explanation.contains("one last time"));
+                    assert!(existing_explanation.contains("2 attempts remaining"));
+                    assert!(!existing_explanation.contains("at least"));
+
+                    let new = SecurityKeyPinPrompt::New {
+                        reason: "Choose a PIN".into(),
+                        minimum_length: 6,
+                    };
+                    let (_, new_explanation) = pin(&new, None);
+                    assert!(new_explanation.contains("at least 6 characters"));
+                    assert!(!new_explanation.contains("attempts remaining"));
                 }
             }
         }
