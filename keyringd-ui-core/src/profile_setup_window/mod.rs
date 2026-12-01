@@ -6,7 +6,6 @@ mod passkey_credential_selection_interaction;
 mod passkey_not_found_choice;
 mod profile_setup_event;
 mod profile_setup_interaction_presentation;
-mod profile_setup_interaction_screen;
 mod profile_setup_notice;
 mod profile_setup_prompt;
 mod profile_setup_screen;
@@ -25,7 +24,6 @@ use passkey_credential_selection_interaction::PasskeyCredentialSelectionInteract
 pub use passkey_not_found_choice::PasskeyNotFoundChoice;
 pub use profile_setup_event::ProfileSetupEvent;
 pub use profile_setup_interaction_presentation::ProfileSetupInteractionPresentation;
-pub use profile_setup_interaction_screen::ProfileSetupInteractionScreen;
 pub use profile_setup_notice::ProfileSetupNotice;
 pub use profile_setup_prompt::ProfileSetupPrompt;
 pub use profile_setup_screen::ProfileSetupScreen;

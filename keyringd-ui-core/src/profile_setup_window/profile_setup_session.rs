@@ -484,7 +484,7 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "acknowledge the old QR ID while preserving its replacement" {
-                    use crate::profile_setup_window::ProfileSetupInteractionScreen;
+                    use crate::profile_setup_window::ProfileSetupInteractionPresentation;
                     use crate::profile_setup_window::{ProfileSetupWindowCommand, ProfileSetupWindowState};
                     use crate::profile_setup_window::ProfileSetupEvent;
                     let session = session();
@@ -526,7 +526,7 @@ mod tests {
                     acknowledged.send(()).unwrap();
                     completed.await.unwrap();
                     assert!(
-                        matches!(state.interaction_presentation().screen, ProfileSetupInteractionScreen::Qr(prompt) if prompt.value == "QR2")
+                        matches!(state.interaction_presentation(), ProfileSetupInteractionPresentation::HybridQr(prompt) if prompt.value == "QR2")
                     );
                 }
             }

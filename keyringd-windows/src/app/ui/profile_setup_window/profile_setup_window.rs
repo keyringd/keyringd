@@ -83,9 +83,8 @@ impl ProfileSetupWindow {
         };
         Self::resize(cx, self.window_handle.clone(), height);
         let interaction = state.interaction_presentation();
-        let source_pin = state.pin_request_id();
         let view_events = events.target().map(ProfileSetupWindowEvent::from);
-        ProfileSetupWizardView::render(cx, &state, &interaction, source_pin, view_events)
+        ProfileSetupWizardView::render(cx, &state, &interaction, view_events)
     }
 
     fn dispatch(
