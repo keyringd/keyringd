@@ -1,5 +1,9 @@
-name: Bump version after release
-description: Advance master to the next patch after successful release publication.
+name: Open next-version pull request
+description: Open a pull request that advances master to the next patch after a release.
+inputs:
+  released-tag:
+    description: Published release tag that prompted the version bump.
+    required: true
 runs:
   using: composite
   steps:
@@ -8,12 +12,29 @@ runs:
       uses: ./.github/actions/update-product-version
       with:
         operation: bump
-    - name: Commit next version
+    - name: Commit and open pull request
       shell: bash
       env:
+        GH_TOKEN: ${{ github.token }}
         NEXT_VERSION: ${{ steps.next.outputs.version }}
+        RELEASED_TAG: ${{ inputs.released-tag }}
       run: |
         set -euo pipefail
+        branch="start-development-$NEXT_VERSION"
+        existing_pr="$(
+          gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --base master \
+            --head "$branch" \
+            --state all \
+            --json state,mergedAt,url \
+            --jq 'map(select(.state == "OPEN" or .mergedAt != null)) | first | .url // ""'
+        )"
+        if [[ -n "$existing_pr" ]]; then
+          echo "Version bump pull request already exists: $existing_pr"
+          exit 0
+        fi
+
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
         git add \
@@ -21,4 +42,20 @@ runs:
           Cargo.lock
         git commit -m "Start development of $NEXT_VERSION"
         git pull --rebase origin master
-        git push origin HEAD:refs/heads/master
+
+        remote_branch_sha="$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)"
+        if [[ -n "$remote_branch_sha" ]]; then
+          git push \
+            --force-with-lease="refs/heads/$branch:$remote_branch_sha" \
+            origin \
+            "HEAD:refs/heads/$branch"
+        else
+          git push origin "HEAD:refs/heads/$branch"
+        fi
+
+        gh pr create \
+          --repo "$GITHUB_REPOSITORY" \
+          --base master \
+          --head "$branch" \
+          --title "Start development of $NEXT_VERSION" \
+          --body "Advances the workspace version to $NEXT_VERSION after publishing $RELEASED_TAG."

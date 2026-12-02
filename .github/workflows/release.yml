@@ -52,5 +52,22 @@ jobs:
         with:
           tag: ${{ needs.build_release_assets.outputs.tag }}
           commit: ${{ needs.build_release_assets.outputs.commit }}
-      - name: Bump patch version after publication
+
+  open_next_version_pr:
+    name: Open next-version PR
+    needs: [build_release_assets, publish]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      # Also requires the repository setting that allows Actions to create PRs.
+      pull-requests: write
+    steps:
+      - name: Checkout released source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build_release_assets.outputs.commit }}
+          fetch-depth: 0
+      - name: Open next-version PR
         uses: ./.github/actions/bump-release-version
+        with:
+          released-tag: ${{ needs.build_release_assets.outputs.tag }}
