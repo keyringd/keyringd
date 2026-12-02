@@ -49,9 +49,6 @@ pub(crate) fn create_notarized_archive(
         "invalid temporary keychain password"
     );
     tools.mask(&password);
-    if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
-        println!("::add-mask::{password}");
-    }
     let application_name = prepare_identity(
         directory,
         &credentials.certificate,
