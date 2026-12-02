@@ -1,4 +1,4 @@
-use super::signing_profile;
+use super::authorize_signing_request;
 use crate::application::{ApplicationError, ProfileStore};
 use crate::execution::ExecutionScope;
 use crate::model::{ProfileId, ProfileSshIdentityKind};
@@ -47,7 +47,7 @@ where
         use crate::signing::ssh::{
             EcdsaSshSigner, SkEcdsaSshSigner, SshSigner, WebAuthnSkEcdsaSshSigner,
         };
-        let profile = signing_profile(
+        let profile = authorize_signing_request(
             self.profiles,
             profile_id,
             request,
