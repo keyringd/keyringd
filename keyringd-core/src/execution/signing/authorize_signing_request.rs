@@ -2,7 +2,7 @@ use crate::application::{ApplicationError, OperationRejectionReason, ProfileStor
 use crate::model::{Profile, ProfileId, ProfileSshIdentity, ProfileSshIdentityKind};
 use keyringd_ssh_agent_protocol::{SshAgentSignRequest, SshSigningPayload};
 
-pub(in crate::execution) fn signing_profile(
+pub(in crate::execution) fn authorize_signing_request(
     profiles: &ProfileStore,
     profile_id: &ProfileId,
     request: &SshAgentSignRequest,

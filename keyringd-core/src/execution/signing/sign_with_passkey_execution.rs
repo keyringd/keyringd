@@ -1,4 +1,4 @@
-use super::signing_profile;
+use super::authorize_signing_request;
 use crate::application::{ApplicationError, ProfileStore};
 use crate::execution::ExecutionScope;
 use crate::model::{ProfileId, ProfileSshIdentityKind};
@@ -46,7 +46,7 @@ where
     ) -> Result<keyringd_ssh_agent_protocol::SshSignature, ApplicationError> {
         self.passkey_service
             .run(|passkey_service| async move {
-                let profile = signing_profile(
+                let profile = authorize_signing_request(
                     self.profiles,
                     profile_id,
                     request,
