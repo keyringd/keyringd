@@ -121,7 +121,7 @@ impl Passkey {
 
     /// Encode the public key and RP ID in SSH security-key public-key format.
     pub fn to_ssh_public_key(&self) -> SshPublicKey {
-        SshPublicKey::from_sk_ecdsa_pubkey(&self.public_key, Self::RP_ID)
+        SshPublicKey::from_sk_ecdsa_p256_pubkey(&self.public_key, Self::RP_ID)
             .expect("Passkey guarantees a valid ECDSA P-256 public key")
     }
 
@@ -237,7 +237,7 @@ mod tests {
                             format.clone(),
                             CredentialId::new(vec![1]),
                             vec![7; 32],
-                            ModelProfileFixture::public_key(7),
+                            ModelProfileFixture::p256_public_key(7),
                         );
                         let allowed = matches!(format, SshSignatureAlgorithm::SkEcdsaSha2NistP256 | SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256);
                         assert_eq!(result.is_ok(), allowed);
@@ -261,7 +261,7 @@ mod tests {
                             SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                             CredentialId::new(vec![1]),
                             vec![7; length],
-                            ModelProfileFixture::public_key(7),
+                            ModelProfileFixture::p256_public_key(7),
                         );
                         assert_eq!(result.is_ok(), length == 32);
                         if let Err(error) = result {
@@ -288,8 +288,8 @@ mod tests {
             case "Uses the Passkey RP and public key for both supported signature formats" {
                 verify "derive both SSH public keys with the same relying-party ID and curve point" {
                     use crate::test_support::ModelProfileFixture;
-                    let bytes = ModelProfileFixture::public_key(7);
-                    let expected = SshPublicKey::from_sk_ecdsa_pubkey(&bytes, "ssh:keyringd").unwrap();
+                    let bytes = ModelProfileFixture::p256_public_key(7);
+                    let expected = SshPublicKey::from_sk_ecdsa_p256_pubkey(&bytes, "ssh:keyringd").unwrap();
                     for format in [
                         SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                         SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256,

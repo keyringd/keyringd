@@ -8,7 +8,6 @@ use crate::execution::util::DeviceKeyCertificateIssuer;
 use crate::execution::util::delete_key_best_effort;
 use crate::model::ProfileId;
 use crate::model::device_key::DeviceKey;
-use crate::model::device_key::DeviceKeyAlgorithm;
 use crate::service::DeviceKeyProtectionChange;
 use crate::service::DeviceKeyProtectionChangeRequest;
 use crate::service::DeviceKeyService;
@@ -73,7 +72,7 @@ where
                     profile_name: profile.display_name(),
                     handle: profile.device_key().handle(),
                     change,
-                    algorithm: DeviceKeyAlgorithm::EcdsaP256,
+                    algorithm: profile.device_key().algorithm(),
                 },
             )
             .await

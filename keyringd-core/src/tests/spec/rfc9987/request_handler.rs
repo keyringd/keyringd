@@ -97,7 +97,7 @@ keyringd_testkit::scenario! {
             }
             when "the agent receives a valid SSHSIG signing request for the unrelated public key" {
                 let response = handler.handle(SshAgentRequest::Sign(SshAgentSignRequest::new(
-                    SshPublicKey::from_ecdsa_pubkey(
+                    SshPublicKey::from_ecdsa_p256_pubkey(
                         p256::SecretKey::from_slice(&[9; 32]).unwrap().public_key().to_sec1_point(false).as_bytes(),
                     ).unwrap().into_key_blob(),
                     data,

@@ -113,7 +113,7 @@ impl<D: DeviceKeyService> InternalAuthenticator for DeviceKeyFidoAuthenticator<'
                 .raw()
                 .to_vec();
             signing_data.extend_from_slice(request.client_data_hash().as_bytes());
-            Sha256::digest(signing_data).into()
+            Sha256::digest(signing_data).to_vec()
         };
         let signed = self
             .device_key_service
