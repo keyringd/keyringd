@@ -18,16 +18,10 @@ pub struct SshCommandResult {
 
 impl SshCommandResult {
     pub fn assert_success(&self) {
-        assert!(
-            self.status.success(),
-            "SSH failed: {}\nsshd: {}",
-            self.stderr,
-            self.server_log
-        );
+        assert!(self.status.success(), "SSH command failed");
         assert!(
             self.server_log.contains("Accepted publickey"),
-            "{}",
-            self.server_log
+            "sshd did not report accepted publickey"
         );
     }
 
@@ -37,12 +31,7 @@ impl SshCommandResult {
             .stderr
             .lines()
             .find(|line| line.contains("Server accepts key:"))
-            .unwrap_or_else(|| {
-                panic!(
-                    "OpenSSH did not report an accepted identity: {}",
-                    self.stderr
-                )
-            });
+            .unwrap_or_else(|| panic!("OpenSSH did not report an accepted identity"));
         Self::assert_accepted_identity(accepted, identity, self.identity_file.as_deref());
     }
 
@@ -57,12 +46,14 @@ impl SshCommandResult {
         let fingerprint = fingerprint_and_source.split_whitespace().next().unwrap();
         let expected_kind = match identity.algorithm.as_str() {
             "ecdsa-sha2-nistp256" => "ECDSA",
+            "ecdsa-sha2-nistp384" => "ECDSA",
             "ecdsa-sha2-nistp256-cert-v01@openssh.com" => "ECDSA-CERT",
+            "ecdsa-sha2-nistp384-cert-v01@openssh.com" => "ECDSA-CERT",
             "sk-ecdsa-sha2-nistp256@openssh.com" => "ECDSA-SK",
             "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com" => "ECDSA-SK-CERT",
-            other => panic!("unsupported SSH identity algorithm: {other}"),
+            _ => panic!("unsupported SSH identity algorithm"),
         };
-        assert_eq!(kind, expected_kind, "wrong accepted key type: {accepted}");
+        assert!(kind == expected_kind, "wrong accepted key type");
         // OpenSSH fingerprints a certificate's subject key, excluding its nonce,
         // signature, principals and other certificate metadata.
         let fingerprint_key = if identity.algorithm.contains("-cert-v01@") {
@@ -74,9 +65,9 @@ impl SshCommandResult {
         };
         let expected_fingerprint =
             STANDARD_NO_PAD.encode(Sha256::digest(fingerprint_key.to_bytes()));
-        assert_eq!(
-            fingerprint, expected_fingerprint,
-            "wrong accepted public key: {accepted}"
+        assert!(
+            fingerprint == expected_fingerprint,
+            "wrong accepted public key"
         );
         if let Some(path) = identity_file {
             let path = path.to_string_lossy();
@@ -84,13 +75,10 @@ impl SshCommandResult {
                 label == path
                     || label == path.replace('\\', "\\\\")
                     || label == path.replace('\\', "/"),
-                "the accepted key was not the explicitly selected public identity: {accepted}"
+                "the accepted key was not the explicitly selected public identity"
             );
         } else {
-            assert_eq!(
-                label, identity.comment,
-                "wrong accepted identity: {accepted}"
-            );
+            assert!(label == identity.comment, "wrong accepted identity");
         }
     }
 }
@@ -130,11 +118,16 @@ mod tests {
                         ] {
                             result(0, stdout, "Accepted publickey").assert_success();
                         }
-                        for output in [
-                            result(256, "keyringd-ssh-ok\n", "Accepted publickey"),
-                            result(0, "keyringd-ssh-ok\n", "Failed publickey"),
+                        for (mut output, expected_message) in [
+                            (result(256, "keyringd-ssh-ok\n", "Accepted publickey"), "SSH command failed"),
+                            (result(0, "keyringd-ssh-ok\n", "Failed publickey"), "sshd did not report accepted publickey"),
                         ] {
-                            assert!(std::panic::catch_unwind(|| output.assert_success()).is_err());
+                            output.stderr = "sensitive client diagnostic".into();
+                            let panic = std::panic::catch_unwind(|| output.assert_success()).unwrap_err();
+                            let message = panic.downcast_ref::<String>().map(String::as_str)
+                                .or_else(|| panic.downcast_ref::<&str>().copied())
+                                .unwrap();
+                            assert_eq!(message, expected_message);
                         }
                     })
                     .join()
