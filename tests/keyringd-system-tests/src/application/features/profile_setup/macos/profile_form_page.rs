@@ -28,6 +28,9 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
             })?;
         Ok(())
     }
+    fn select_p384_signature_format(&self) -> Result<()> {
+        self.driver.press("profile-setup.ecdsa-p384-format")
+    }
     fn content(&mut self) -> Result<super::super::ProfileSetupForm> {
         let create = self.driver.wait_for(CREATE)?;
         let existing = self.driver.wait_for(USE_EXISTING_PASSKEY)?.value;

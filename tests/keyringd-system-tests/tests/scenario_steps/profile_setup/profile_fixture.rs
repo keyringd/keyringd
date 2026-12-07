@@ -15,6 +15,20 @@ pub fn create<D>(names: &[&str]) -> Result<(D, UsbSecurityKey)>
 where
     D: SystemTestEnvironment,
 {
+    create_with_format(names, false)
+}
+
+pub fn create_p384<D>(name: &str) -> Result<(D, UsbSecurityKey)>
+where
+    D: SystemTestEnvironment,
+{
+    create_with_format(&[name], true)
+}
+
+fn create_with_format<D>(names: &[&str], p384: bool) -> Result<(D, UsbSecurityKey)>
+where
+    D: SystemTestEnvironment,
+{
     let mut environment = D::new()?;
     let key = environment
         .authenticators()
@@ -30,7 +44,11 @@ where
         if index != 0 {
             environment.application().profile_setup_window().open()?;
         }
-        super::form::submit_creation(&mut environment, name)?;
+        if p384 {
+            super::form::submit_p384_creation(&mut environment, name)?;
+        } else {
+            super::form::submit_creation(&mut environment, name)?;
+        }
         environment
             .application()
             .profile_setup_window()

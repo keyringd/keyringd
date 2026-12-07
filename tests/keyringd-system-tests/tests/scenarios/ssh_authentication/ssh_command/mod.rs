@@ -5,5 +5,6 @@ mod device_key_password;
 mod git_for_windows;
 mod hybrid_passkey;
 mod multiple_profiles;
+mod p384_device_key;
 mod passkey;
 mod security_key_pin;

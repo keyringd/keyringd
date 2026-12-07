@@ -64,6 +64,13 @@ impl super::super::ProfileFormPageDriver for LinuxProfileFormPage<'_> {
         })
     }
 
+    fn select_p384_signature_format(&self) -> Result<()> {
+        self.runtime.block_on(
+            self.session
+                .select_radio_button("ecdsa-sha2-nistp384", ELEMENT_TIMEOUT),
+        )
+    }
+
     fn select_new_passkey(&self) -> Result<()> {
         self.runtime.block_on(
             self.session
