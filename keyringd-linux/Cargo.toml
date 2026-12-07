@@ -50,6 +50,7 @@ krates.workspace = true
 toml-span.workspace = true
 
 [dev-dependencies]
+p384 = { workspace = true, features = ["ecdsa"] }
 tokio = { workspace = true, features = ["macros", "rt", "time"] }
 base64.workspace = true
 keyringd-core = { path = "../keyringd-core", features = ["test-support"] }
