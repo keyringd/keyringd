@@ -26,6 +26,10 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
         self.driver
             .wait_visible(&self.window, "profile-setup-signature-format")
     }
+    fn select_p384_signature_format(&self) -> Result<()> {
+        self.driver
+            .select_option(&self.window, "profile-setup-signature-format", 1)
+    }
     fn select_new_passkey(&self) -> Result<()> {
         self.driver
             .select_option(&self.window, "profile-setup-passkey-choice", 0)

@@ -107,6 +107,20 @@ pub fn submit_creation(
     page.submit()
 }
 
+pub fn submit_p384_creation(
+    environment: &mut impl SystemTestEnvironment,
+    profile_name: &str,
+) -> Result<()> {
+    let mut window = environment.application().profile_setup_window();
+    let mut setup = window.wizard()?;
+    let mut page = setup.profile_form_page()?;
+    page.enter_profile_name(profile_name)?;
+    page.select_new_passkey()?;
+    page.show_advanced_settings()?;
+    page.select_p384_signature_format()?;
+    page.submit()
+}
+
 pub fn submit_recovery(
     environment: &mut impl SystemTestEnvironment,
     profile_name: &str,
