@@ -2,7 +2,6 @@ use crate::app::service::DeviceKeyInteraction;
 use keyringd_core::service::DeviceKeyMaterial;
 use keyringd_core::service::DeviceKeyProtectionChangeResult;
 use keyringd_ui_core::key_operation::DeviceKeyPasswordChangeInput;
-use p256::Sec1Point;
 use std::sync::Arc;
 use tss_esapi::{
     Context, TctiNameConf,
@@ -130,22 +129,35 @@ fn tcti_environment_is_configured() -> bool {
 
 const EC_UNCOMPRESSED_PREFIX: u8 = 0x04;
 const P256_COORD_LEN: usize = 32;
-const P256_UNCOMPRESSED_POINT_LEN: usize = 1 + P256_COORD_LEN * 2;
-const P256_RAW_SIG_LEN: usize = P256_COORD_LEN * 2;
+const P384_COORD_LEN: usize = 48;
 
-fn extract_ec_point(public: &Public) -> Result<Sec1Point, EsapiError> {
+fn extract_ec_point(public: &Public) -> Result<DevicePublicKey, EsapiError> {
     match public {
-        Public::Ecc { unique, .. } => {
+        Public::Ecc {
+            parameters, unique, ..
+        } => {
+            let coordinate_size = match parameters.ecc_curve() {
+                EccCurve::NistP256 => P256_COORD_LEN,
+                EccCurve::NistP384 => P384_COORD_LEN,
+                _ => return Err(EsapiError::InvalidEcPoint(None)),
+            };
             let x = unique.x().as_slice();
             let y = unique.y().as_slice();
-            let mut uncompressed = [0u8; P256_UNCOMPRESSED_POINT_LEN];
+            if x.len() > coordinate_size || y.len() > coordinate_size {
+                return Err(EsapiError::InvalidEcPoint(None));
+            }
+            let mut uncompressed = vec![0u8; 1 + coordinate_size * 2];
             uncompressed[0] = EC_UNCOMPRESSED_PREFIX;
-            uncompressed[1 + (P256_COORD_LEN - x.len())..1 + P256_COORD_LEN].copy_from_slice(x);
+            uncompressed[1 + (coordinate_size - x.len())..1 + coordinate_size].copy_from_slice(x);
             uncompressed
-                [1 + P256_COORD_LEN + (P256_COORD_LEN - y.len())..P256_UNCOMPRESSED_POINT_LEN]
+                [1 + coordinate_size + (coordinate_size - y.len())..1 + coordinate_size * 2]
                 .copy_from_slice(y);
-            Sec1Point::from_bytes(uncompressed)
-                .map_err(|error| EsapiError::InvalidEcPoint(Some(error.into())))
+            let result = match parameters.ecc_curve() {
+                EccCurve::NistP256 => DevicePublicKey::from_ecdsa_p256(&uncompressed),
+                EccCurve::NistP384 => DevicePublicKey::from_ecdsa_p384(&uncompressed),
+                _ => unreachable!("curve checked before converting the point"),
+            };
+            result.map_err(|error| EsapiError::InvalidEcPoint(Some(Box::new(error))))
         }
         _ => Err(EsapiError::InvalidEcPoint(None)),
     }
@@ -157,9 +169,11 @@ impl EsapiDeviceKeyService {
         algorithm: DeviceKeyAlgorithm,
         password: Option<Zeroizing<String>>,
     ) -> Result<DeviceKeyMaterial, EsapiError> {
-        if !matches!(algorithm, DeviceKeyAlgorithm::EcdsaP256) {
-            return Err(EsapiError::UnsupportedAlgorithm(algorithm));
-        }
+        let (hash_algorithm, curve) = match algorithm {
+            DeviceKeyAlgorithm::EcdsaP256 => (HashingAlgorithm::Sha256, EccCurve::NistP256),
+            DeviceKeyAlgorithm::EcdsaP384 => (HashingAlgorithm::Sha384, EccCurve::NistP384),
+            _ => return Err(EsapiError::UnsupportedAlgorithm(algorithm)),
+        };
 
         let mut ctx = self.create_context()?;
         ctx.set_sessions((Some(AuthSession::Password), None, None));
@@ -167,7 +181,7 @@ impl EsapiDeviceKeyService {
 
         let signing_public = PublicBuilder::new()
             .with_public_algorithm(PublicAlgorithm::Ecc)
-            .with_name_hashing_algorithm(HashingAlgorithm::Sha256)
+            .with_name_hashing_algorithm(hash_algorithm)
             .with_object_attributes(
                 ObjectAttributesBuilder::new()
                     .with_fixed_tpm(true)
@@ -181,10 +195,10 @@ impl EsapiDeviceKeyService {
                 PublicEccParametersBuilder::new()
                     .with_ecc_scheme(EccScheme::create(
                         EccSchemeAlgorithm::EcDsa,
-                        Some(HashingAlgorithm::Sha256),
+                        Some(hash_algorithm),
                         None,
                     )?)
-                    .with_curve(EccCurve::NistP256)
+                    .with_curve(curve)
                     .with_is_signing_key(true)
                     .with_is_decryption_key(false)
                     .with_restricted(false)
@@ -205,7 +219,7 @@ impl EsapiDeviceKeyService {
             _ => None,
         };
         let result = ctx.create(primary_handle, signing_public, auth_value, None, None, None)?;
-        let ec_point = extract_ec_point(&result.out_public)?;
+        let public_key = extract_ec_point(&result.out_public)?;
 
         let key_handle_data = KeyHandleData {
             private: result.out_private,
@@ -214,8 +228,6 @@ impl EsapiDeviceKeyService {
         };
 
         let handle = DevicePrivateKeyHandle::new(key_handle_data.serialize()?);
-        let public_key = DevicePublicKey::from_ecdsa_p256(ec_point.as_bytes())
-            .map_err(|error| EsapiError::InvalidEcPoint(Some(Box::new(error))))?;
         Ok(DeviceKeyMaterial { handle, public_key })
     }
 
@@ -228,6 +240,11 @@ impl EsapiDeviceKeyService {
         let mut ctx = self.create_context()?;
         ctx.set_sessions((Some(AuthSession::Password), None, None));
         let primary_handle = self.create_primary_key(&mut ctx)?;
+        let coordinate_size = match extract_ec_point(&key_data.public)?.algorithm() {
+            DeviceKeyAlgorithm::EcdsaP256 => P256_COORD_LEN,
+            DeviceKeyAlgorithm::EcdsaP384 => P384_COORD_LEN,
+            _ => return Err(EsapiError::InvalidEcPoint(None)),
+        };
         let loaded = ctx.load(primary_handle, key_data.private, key_data.public)?;
         if let Some(salt) = key_data.auth_salt {
             let password = password.ok_or(EsapiError::PasswordCancelled)?;
@@ -254,10 +271,15 @@ impl EsapiDeviceKeyService {
             TpmSignature::EcDsa(sig) => {
                 let r = sig.signature_r().as_slice();
                 let s = sig.signature_s().as_slice();
-                let mut fixed = [0u8; P256_RAW_SIG_LEN];
-                fixed[P256_COORD_LEN - r.len()..P256_COORD_LEN].copy_from_slice(r);
-                fixed[P256_RAW_SIG_LEN - s.len()..P256_RAW_SIG_LEN].copy_from_slice(s);
-                Ok(fixed.to_vec())
+                if r.len() > coordinate_size || s.len() > coordinate_size {
+                    return Err(EsapiError::InvalidKeyHandle(
+                        "oversized TPM ECDSA signature".into(),
+                    ));
+                }
+                let mut fixed = vec![0u8; coordinate_size * 2];
+                fixed[coordinate_size - r.len()..coordinate_size].copy_from_slice(r);
+                fixed[coordinate_size * 2 - s.len()..coordinate_size * 2].copy_from_slice(s);
+                Ok(fixed)
             }
             _ => Err(EsapiError::InvalidKeyHandle(
                 "unexpected TPM signature type".into(),
@@ -300,8 +322,7 @@ impl EsapiDeviceKeyService {
         };
         Ok(DeviceKeyMaterial {
             handle: DevicePrivateKeyHandle::new(updated.serialize()?),
-            public_key: DevicePublicKey::from_ecdsa_p256(public_key.as_bytes())
-                .map_err(|error| EsapiError::InvalidEcPoint(Some(Box::new(error))))?,
+            public_key,
         })
     }
 }
@@ -514,6 +535,29 @@ mod tests {
                     assert_eq!(pubkey.public_key_bytes().len(), 65);
                     assert_eq!(pubkey.public_key_bytes()[0], 0x04);
                     assert!(!handle.as_ref().is_empty());
+                }
+            }
+        }
+    }
+
+    keyringd_testkit::scenario! {
+        group "EsapiDeviceKeyService::generate_key_sync / sign_sync" {
+            case "Creates a P-384 key and signs a SHA-384 digest with swtpm" {
+                verify "the 96-byte TPM signature verifies with the exported P-384 public key" {
+                    use ecdsa::signature::hazmat::PrehashVerifier;
+                    use sha2::{Digest, Sha384};
+                    let _lock = TPM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                    let store = require_swtpm();
+                    let DeviceKeyMaterial { handle, public_key } = store
+                        .generate_key_sync(DeviceKeyAlgorithm::EcdsaP384, None).unwrap();
+                    assert_eq!(public_key.public_key_bytes().len(), 97);
+                    let digest = Sha384::digest(b"keyringd TPM P-384 test");
+                    let signature = store.sign_sync(signing_key(&handle), &digest, None).unwrap();
+                    assert_eq!(signature.len(), 96);
+                    p384::ecdsa::VerifyingKey::from_sec1_bytes(public_key.public_key_bytes())
+                        .unwrap()
+                        .verify_prehash(&digest, &p384::ecdsa::Signature::from_slice(&signature).unwrap())
+                        .unwrap();
                 }
             }
         }
@@ -733,7 +777,7 @@ mod tests {
                     let result = store.sign(&(), keyringd_core::service::DeviceKeySigningRequest {
                         handle: &handle,
                         profile_name: "test",
-                        digest: &|_| [0; 32],
+                        digest: &|_| vec![0; 32],
                     }).await;
                 }
                 then "Returns an ERROR without generating a signature" {
