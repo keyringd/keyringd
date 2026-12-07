@@ -117,7 +117,9 @@ impl<'a, F: PasskeyService> PasskeyAssertionProvider<'a, F> {
                     .sign_with_options(options)
                     .await
             }
-            SshSignatureAlgorithm::EcdsaSha2NistP256 | SshSignatureAlgorithm::Unsupported(_) => {
+            SshSignatureAlgorithm::EcdsaSha2NistP256
+            | SshSignatureAlgorithm::EcdsaSha2NistP384
+            | SshSignatureAlgorithm::Unsupported(_) => {
                 unreachable!("Passkey guarantees an SK-ECDSA or WebAuthn algorithm")
             }
         }

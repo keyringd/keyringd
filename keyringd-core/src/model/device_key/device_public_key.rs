@@ -1,14 +1,18 @@
 use super::DeviceKeyAlgorithm;
-use keyringd_ssh_agent_protocol::{EcdsaP256PublicKey, SshAgentCodecError, SshPublicKey};
+use keyringd_ssh_agent_protocol::{
+    EcdsaPublicKey, SshAgentCodecError, SshEllipticCurve, SshPublicKey,
+};
 
 #[derive(Clone, Debug)]
-pub enum DevicePublicKey {
-    EcdsaP256(EcdsaP256PublicKey),
-}
+pub struct DevicePublicKey(EcdsaPublicKey);
 
 impl DevicePublicKey {
     pub fn from_ecdsa_p256(q: &[u8]) -> Result<Self, SshAgentCodecError> {
-        EcdsaP256PublicKey::new(q).map(Self::EcdsaP256)
+        EcdsaPublicKey::new(SshEllipticCurve::NistP256, q).map(Self)
+    }
+
+    pub fn from_ecdsa_p384(q: &[u8]) -> Result<Self, SshAgentCodecError> {
+        EcdsaPublicKey::new(SshEllipticCurve::NistP384, q).map(Self)
     }
 
     /// `Some(application)` produces an SK key; `None` produces an ordinary key.
@@ -16,24 +20,26 @@ impl DevicePublicKey {
         &self,
         application: Option<&str>,
     ) -> Result<SshPublicKey, SshAgentCodecError> {
-        match (self, application) {
-            (Self::EcdsaP256(key), None) => Ok(SshPublicKey::EcdsaP256(key.clone())),
-            (Self::EcdsaP256(key), Some(application)) => {
-                SshPublicKey::from_sk_ecdsa_pubkey(key.q(), application)
+        match (self.0.curve(), application) {
+            (_, None) => Ok(SshPublicKey::Ecdsa(self.0.clone())),
+            (SshEllipticCurve::NistP256, Some(application)) => {
+                SshPublicKey::from_sk_ecdsa_p256_pubkey(self.0.q(), application)
             }
+            (SshEllipticCurve::NistP384, Some(_)) => Err(SshAgentCodecError::Unsupported {
+                field: "P-384 security key algorithm",
+            }),
         }
     }
 
     pub fn algorithm(&self) -> DeviceKeyAlgorithm {
-        match self {
-            Self::EcdsaP256(_) => DeviceKeyAlgorithm::EcdsaP256,
+        match self.0.curve() {
+            SshEllipticCurve::NistP256 => DeviceKeyAlgorithm::EcdsaP256,
+            SshEllipticCurve::NistP384 => DeviceKeyAlgorithm::EcdsaP384,
         }
     }
 
     pub fn public_key_bytes(&self) -> &[u8] {
-        match self {
-            Self::EcdsaP256(key) => key.q(),
-        }
+        self.0.q()
     }
 }
 
@@ -47,14 +53,14 @@ mod tests {
         group "DevicePublicKey::to_ssh_public_key" {
             case "Encodes ordinary keys or security keys with the supplied application" {
                 verify "an application selects SK encoding and is preserved exactly" {
-                    let bytes = ModelProfileFixture::public_key(11);
+                    let bytes = ModelProfileFixture::p256_public_key(11);
                     let key = DevicePublicKey::from_ecdsa_p256(&bytes).unwrap();
                     let plain = key.to_ssh_public_key(None).unwrap();
                     assert_eq!(
                         plain.algorithm(),
                         SshKeyAlgorithm::EcdsaSha2NistP256
                     );
-                    assert_eq!(plain, SshPublicKey::from_ecdsa_pubkey(&bytes).unwrap());
+                    assert_eq!(plain, SshPublicKey::from_ecdsa_p256_pubkey(&bytes).unwrap());
                     for application in ["ssh:keyringd", "ssh:other"] {
                         let blob = key.to_ssh_public_key(Some(application)).unwrap();
                         assert_eq!(
@@ -63,7 +69,7 @@ mod tests {
                         );
                         assert_eq!(
                             blob,
-                            SshPublicKey::from_sk_ecdsa_pubkey(&bytes, application).unwrap()
+                            SshPublicKey::from_sk_ecdsa_p256_pubkey(&bytes, application).unwrap()
                         );
                     }
                 }
@@ -79,7 +85,7 @@ mod tests {
         group "DevicePublicKey accessors" {
             case "Derives the algorithm from the variant and preserves the public key bytes" {
                 verify "the variant determines the algorithm and the payload retains Q" {
-                    let bytes = ModelProfileFixture::public_key(11);
+                    let bytes = ModelProfileFixture::p256_public_key(11);
                     let key = DevicePublicKey::from_ecdsa_p256(&bytes).unwrap();
                     assert!(matches!(key.algorithm(), DeviceKeyAlgorithm::EcdsaP256));
                     assert_eq!(key.public_key_bytes(), bytes);

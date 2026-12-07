@@ -7,7 +7,6 @@ use crate::execution::util::DeviceKeyCertificateIssuer;
 use crate::execution::util::delete_key_best_effort;
 use crate::model::ProfileId;
 use crate::model::device_key::DeviceKey;
-use crate::model::device_key::DeviceKeyAlgorithm;
 use crate::service::DeviceKeyGenerationReason;
 use crate::service::DeviceKeyGenerationRequest;
 use crate::service::DeviceKeyService;
@@ -64,7 +63,7 @@ where
                 DeviceKeyGenerationRequest {
                     profile_name: profile.display_name(),
                     reason: DeviceKeyGenerationReason::Replacement,
-                    algorithm: DeviceKeyAlgorithm::EcdsaP256,
+                    algorithm: profile.device_key().algorithm(),
                     local_authentication: profile.device_key().local_authentication(),
                 },
             )

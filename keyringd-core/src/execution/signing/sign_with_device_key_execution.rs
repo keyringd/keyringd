@@ -60,12 +60,14 @@ where
         let profile_name = profile.display_name();
         let data = request.data();
         match device_key.signature_algorithm() {
-            keyringd_ssh_agent_protocol::SshSignatureAlgorithm::EcdsaSha2NistP256 => {
+            keyringd_ssh_agent_protocol::SshSignatureAlgorithm::EcdsaSha2NistP256
+            | keyringd_ssh_agent_protocol::SshSignatureAlgorithm::EcdsaSha2NistP384 => {
                 EcdsaSshSigner {
                     service: self.device_key_service,
                     context,
                     handle: device_key.handle(),
                     profile_name,
+                    algorithm: device_key.signature_algorithm(),
                 }
                 .sign(data)
                 .await
@@ -93,7 +95,8 @@ where
                         .sign(data)
                         .await
                     }
-                    SshSignatureAlgorithm::EcdsaSha2NistP256 => {
+                    SshSignatureAlgorithm::EcdsaSha2NistP256
+                    | SshSignatureAlgorithm::EcdsaSha2NistP384 => {
                         unreachable!("ordinary ECDSA handled above")
                     }
                     SshSignatureAlgorithm::Unsupported(_) => {
@@ -124,7 +127,7 @@ mod tests {
                         let mut profile = ModelProfileFixture { format: algorithm.clone(), ..Default::default() }.build();
                         let original = profile.device_key();
                         let mut body = original.certificate().body().clone();
-                        let SshCertificateBody::SkEcdsaP256(subject) = &mut body else { unreachable!() };
+                        let SshCertificateBody::SkEcdsa(subject) = &mut body else { unreachable!() };
                         subject.application = b"ssh:other".to_vec();
                         let certificate = body.prepare().unwrap().with_signature(original.certificate().signature().clone());
                         let key = DeviceKey::new(original.handle().clone(), certificate, original.local_authentication(), algorithm).unwrap();
@@ -151,7 +154,7 @@ mod tests {
                         raw[32-ecdsa.r().len()..32].copy_from_slice(ecdsa.r());
                         raw[64-ecdsa.s().len()..].copy_from_slice(ecdsa.s());
                         let signature = Signature::from_slice(&raw).unwrap();
-                        let verifier = VerifyingKey::from_sec1_bytes(&ModelProfileFixture::public_key(11)).unwrap();
+                        let verifier = VerifyingKey::from_sec1_bytes(&ModelProfileFixture::p256_public_key(11)).unwrap();
                         for (application, expected) in [("ssh:other", true), ("ssh:keyringd", false)] {
                             let mut signed = Sha256::digest(application.as_bytes()).to_vec();
                             signed.push(flags);

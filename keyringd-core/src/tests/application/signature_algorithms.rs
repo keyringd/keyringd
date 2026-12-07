@@ -135,6 +135,7 @@ keyringd_testkit::scenario! {
                 for format in [
                     SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                     SshSignatureAlgorithm::EcdsaSha2NistP256,
+                    SshSignatureAlgorithm::EcdsaSha2NistP384,
                     SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256,
                 ] {
                     let store = Arc::new(MemoryProfileRepository::default());
@@ -163,6 +164,10 @@ keyringd_testkit::scenario! {
                             SshKeyAlgorithm::EcdsaSha2NistP256,
                             SshKeyAlgorithm::EcdsaSha2NistP256Certificate,
                         ),
+                        SshSignatureAlgorithm::EcdsaSha2NistP384 => (
+                            SshKeyAlgorithm::EcdsaSha2NistP384,
+                            SshKeyAlgorithm::EcdsaSha2NistP384Certificate,
+                        ),
                         _ => (
                             SshKeyAlgorithm::SkEcdsaSha2NistP256,
                             SshKeyAlgorithm::SkEcdsaSha2NistP256Certificate,
@@ -184,13 +189,13 @@ keyringd_testkit::scenario! {
                         SshDeviceKeyTrustEntry::from_profile(&profile)
                             .as_str()
                             .starts_with("no-touch-required "),
-                        format != SshSignatureAlgorithm::EcdsaSha2NistP256
+                        format.is_sk_ecdsa()
                     );
                     assert_eq!(
                         SshCertificateAuthorityTrustEntry::from_profile(&profile)
                             .as_str()
                             .contains(",no-touch-required,"),
-                        format != SshSignatureAlgorithm::EcdsaSha2NistP256
+                        format.is_sk_ecdsa()
                     );
 
                     let handler = KeyringdAgentRequestHandler::new(application.clone());
@@ -206,7 +211,7 @@ keyringd_testkit::scenario! {
                             .extensions()
                             .iter()
                             .any(|extension| extension.name() == b"no-touch-required"),
-                        format != SshSignatureAlgorithm::EcdsaSha2NistP256
+                        format.is_sk_ecdsa()
                     );
                     for identity in &identities[..2] {
                         let response = handler
@@ -490,7 +495,7 @@ use crate::service::DeviceKeyProtectionChange;
                         let mut profile = initial.setup_profile(&Default::default(), &Default::default(), request, |_| {}, crate::test_support::reject_credential_selection).await.unwrap();
                         let original = profile.device_key();
                         let mut body = original.certificate().body().clone();
-                        let SshCertificateBody::SkEcdsaP256(subject) = &mut body else { unreachable!() };
+                        let SshCertificateBody::SkEcdsa(subject) = &mut body else { unreachable!() };
                         subject.application = b"ssh:other".to_vec();
                         let prepared = body.prepare().unwrap();
                         let mut target = crate::execution::operation::FidoOperationTarget::Unselected;
@@ -513,7 +518,7 @@ use crate::service::DeviceKeyProtectionChange;
                         fido.set_mode(TestFidoMode::Success);
                         app.replace_device_key(&Default::default(), &id).await.unwrap();
                         let updated = app.profile(&id).unwrap();
-                        let SshPublicKey::SkEcdsaP256(key) = updated.device_key().certificate().public_key() else { unreachable!() };
+                        let SshPublicKey::SkEcdsa(key) = updated.device_key().certificate().public_key() else { unreachable!() };
                         assert_eq!(key.application(), b"ssh:other");
                         assert_eq!(updated.device_key().signature_algorithm(), algorithm);
                         let saved = ProfilesDocument::from_json(&store.snapshot().unwrap().to_json().unwrap()).unwrap();

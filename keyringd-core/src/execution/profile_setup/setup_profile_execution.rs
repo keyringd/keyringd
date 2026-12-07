@@ -420,6 +420,15 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         passkey_choice: PasskeyChoice,
         progress_reporter: &mut impl ProfileSetupProgressReporter,
     ) -> Result<Profile, ApplicationError> {
+        let algorithm = match draft.device_key_signature_algorithm() {
+            SshSignatureAlgorithm::EcdsaSha2NistP384 => DeviceKeyAlgorithm::EcdsaP384,
+            SshSignatureAlgorithm::EcdsaSha2NistP256
+            | SshSignatureAlgorithm::SkEcdsaSha2NistP256
+            | SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256 => DeviceKeyAlgorithm::EcdsaP256,
+            SshSignatureAlgorithm::Unsupported(_) => {
+                unreachable!("Device Key signature algorithm was validated before setup")
+            }
+        };
         let DeviceKeyMaterial { handle, public_key } = self
             .device_key_service
             .generate_key(
@@ -427,7 +436,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                 DeviceKeyGenerationRequest {
                     profile_name: draft.display_name(),
                     reason: DeviceKeyGenerationReason::InitialSetup,
-                    algorithm: DeviceKeyAlgorithm::EcdsaP256,
+                    algorithm,
                     local_authentication: draft.device_key_local_authentication(),
                 },
             )
@@ -439,8 +448,9 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
             let certificate = self
                 .passkey_service
                 .run_with_cancellable_wait(cancellation, |passkey_service| async {
-                    let application = (draft.device_key_signature_algorithm()
-                        != SshSignatureAlgorithm::EcdsaSha2NistP256)
+                    let application = draft
+                        .device_key_signature_algorithm()
+                        .is_sk_ecdsa()
                         .then_some(Passkey::RP_ID);
                     let mut issuer = DeviceKeyCertificateIssuer::new(
                         PasskeyAssertionProvider::new(passkey_service, fido_target),

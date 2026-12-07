@@ -1,6 +1,8 @@
-use crate::model::device_key::{DevicePrivateKeyHandle, LocalAuthentication};
+use crate::model::device_key::{DeviceKeyAlgorithm, DevicePrivateKeyHandle, LocalAuthentication};
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
-use keyringd_ssh_agent_protocol::{SshCertificate, SshCertificateBody, SshPublicKeyBlob};
+use keyringd_ssh_agent_protocol::{
+    SshCertificate, SshCertificateBody, SshEllipticCurve, SshPublicKeyBlob,
+};
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -20,23 +22,26 @@ impl DeviceKey {
         signature_algorithm: SshSignatureAlgorithm,
     ) -> Result<Self, &'static str> {
         Self::validate_signature_algorithm(&signature_algorithm)?;
-        let matches_subject = matches!(
-            (certificate.body(), &signature_algorithm),
+        let matches_subject = match (certificate.body(), &signature_algorithm) {
+            (SshCertificateBody::Ecdsa(body), SshSignatureAlgorithm::EcdsaSha2NistP256) => {
+                body.curve == SshEllipticCurve::NistP256
+            }
+            (SshCertificateBody::Ecdsa(body), SshSignatureAlgorithm::EcdsaSha2NistP384) => {
+                body.curve == SshEllipticCurve::NistP384
+            }
             (
-                SshCertificateBody::EcdsaP256(_),
-                SshSignatureAlgorithm::EcdsaSha2NistP256
-            ) | (
-                SshCertificateBody::SkEcdsaP256(_),
+                SshCertificateBody::SkEcdsa(body),
                 SshSignatureAlgorithm::SkEcdsaSha2NistP256
-                    | SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256
-            )
-        );
+                | SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256,
+            ) => body.curve() == SshEllipticCurve::NistP256,
+            _ => false,
+        };
         if !matches_subject {
             return Err(
                 "device key signature algorithm does not match the certificate subject key",
             );
         }
-        if let SshCertificateBody::SkEcdsaP256(body) = certificate.body() {
+        if let SshCertificateBody::SkEcdsa(body) = certificate.body() {
             std::str::from_utf8(&body.application)
                 .map_err(|_| "device key application must be a UTF-8 RP ID")?;
         }
@@ -53,6 +58,7 @@ impl DeviceKey {
     ) -> Result<(), &'static str> {
         match algorithm {
             SshSignatureAlgorithm::EcdsaSha2NistP256
+            | SshSignatureAlgorithm::EcdsaSha2NistP384
             | SshSignatureAlgorithm::SkEcdsaSha2NistP256
             | SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256 => Ok(()),
             SshSignatureAlgorithm::Unsupported(_) => {
@@ -69,14 +75,27 @@ impl DeviceKey {
         self.signature_algorithm.clone()
     }
 
+    pub fn algorithm(&self) -> DeviceKeyAlgorithm {
+        match self.certificate.body() {
+            SshCertificateBody::Ecdsa(body) => match body.curve {
+                SshEllipticCurve::NistP256 => DeviceKeyAlgorithm::EcdsaP256,
+                SshEllipticCurve::NistP384 => DeviceKeyAlgorithm::EcdsaP384,
+            },
+            SshCertificateBody::SkEcdsa(body) => match body.curve() {
+                SshEllipticCurve::NistP256 => DeviceKeyAlgorithm::EcdsaP256,
+                SshEllipticCurve::NistP384 => DeviceKeyAlgorithm::EcdsaP384,
+            },
+        }
+    }
+
     pub fn certificate(&self) -> &SshCertificate {
         &self.certificate
     }
 
     pub(crate) fn relying_party_id(&self) -> Option<&str> {
         match self.certificate.body() {
-            SshCertificateBody::EcdsaP256(_) => None,
-            SshCertificateBody::SkEcdsaP256(body) => {
+            SshCertificateBody::Ecdsa(_) => None,
+            SshCertificateBody::SkEcdsa(body) => {
                 Some(std::str::from_utf8(&body.application).expect("DeviceKey validates its RP ID"))
             }
         }
@@ -141,6 +160,7 @@ mod tests {
                     use crate::test_support::ModelProfileFixture;
                     for subject_algorithm in [
                         SshSignatureAlgorithm::EcdsaSha2NistP256,
+                        SshSignatureAlgorithm::EcdsaSha2NistP384,
                         SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                     ] {
                         let profile = ModelProfileFixture {
@@ -150,12 +170,14 @@ mod tests {
                         let key = profile.device_key();
                         for algorithm in [
                             SshSignatureAlgorithm::EcdsaSha2NistP256,
+                            SshSignatureAlgorithm::EcdsaSha2NistP384,
                             SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                             SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256,
                             SshSignatureAlgorithm::Unsupported("unknown-signature@example.com".into()),
                         ] {
                             let expected = match subject_algorithm {
                                 SshSignatureAlgorithm::EcdsaSha2NistP256 => algorithm == SshSignatureAlgorithm::EcdsaSha2NistP256,
+                                SshSignatureAlgorithm::EcdsaSha2NistP384 => algorithm == SshSignatureAlgorithm::EcdsaSha2NistP384,
                                 _ => matches!(algorithm, SshSignatureAlgorithm::SkEcdsaSha2NistP256 | SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256),
                             };
                             assert_eq!(DeviceKey::new(
@@ -177,7 +199,7 @@ mod tests {
                     let original = profile.device_key();
                     for (application, expected) in [(b"ssh:other".as_slice(), true), (b"ssh:\xff".as_slice(), false)] {
                         let mut body = original.certificate().body().clone();
-                        let SshCertificateBody::SkEcdsaP256(subject) = &mut body else { unreachable!() };
+                        let SshCertificateBody::SkEcdsa(subject) = &mut body else { unreachable!() };
                         subject.application = application.to_vec();
                         let certificate = body.prepare().unwrap().with_signature(original.certificate().signature().clone());
                         assert_eq!(DeviceKey::new(original.handle().clone(), certificate.clone(), original.local_authentication(), original.signature_algorithm()).is_ok(), expected);

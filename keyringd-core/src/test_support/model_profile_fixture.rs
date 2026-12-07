@@ -31,8 +31,17 @@ impl Default for ModelProfileFixture {
 }
 
 impl ModelProfileFixture {
-    pub(crate) fn public_key(seed: u8) -> Vec<u8> {
+    pub(crate) fn p256_public_key(seed: u8) -> Vec<u8> {
         p256::ecdsa::SigningKey::from_slice(&[seed; 32])
+            .unwrap()
+            .verifying_key()
+            .to_sec1_point(false)
+            .as_bytes()
+            .to_vec()
+    }
+
+    pub(crate) fn p384_public_key(seed: u8) -> Vec<u8> {
+        p384::ecdsa::SigningKey::from_slice(&[seed; 48])
             .unwrap()
             .verifying_key()
             .to_sec1_point(false)
@@ -45,18 +54,20 @@ impl ModelProfileFixture {
             format.clone(),
             CredentialId::new(vec![1, 2]),
             vec![7; 32],
-            Self::public_key(7),
+            Self::p256_public_key(7),
         )
         .unwrap()
     }
 
     pub(crate) fn build(&self) -> Profile {
         let passkey = Self::passkey(SshSignatureAlgorithm::SkEcdsaSha2NistP256);
-        let public_key = DevicePublicKey::from_ecdsa_p256(&Self::public_key(self.key_seed))
-            .unwrap()
-            .to_ssh_public_key(
-                (self.format != SshSignatureAlgorithm::EcdsaSha2NistP256).then_some(Passkey::RP_ID),
-            )
+        let device_public_key = if self.format == SshSignatureAlgorithm::EcdsaSha2NistP384 {
+            DevicePublicKey::from_ecdsa_p384(&Self::p384_public_key(self.key_seed)).unwrap()
+        } else {
+            DevicePublicKey::from_ecdsa_p256(&Self::p256_public_key(self.key_seed)).unwrap()
+        };
+        let public_key = device_public_key
+            .to_ssh_public_key(self.format.is_sk_ecdsa().then_some(Passkey::RP_ID))
             .unwrap();
         let certificate = SshCertificateBody::from_public_key(
             vec![1; 32],

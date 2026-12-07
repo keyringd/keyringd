@@ -1,4 +1,5 @@
 use crate::model::{Profile, ProfileId, device_key::LocalAuthentication};
+#[cfg(test)]
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
 /// Explains a required server registration change; does not perform the update.
@@ -15,10 +16,7 @@ impl DeviceKeyRegistrationNotice {
         let verification_changed = previous.device_key().local_authentication()
             != current.device_key().local_authentication();
         let mut messages = Vec::new();
-        if verification_changed
-            && current.device_key().signature_algorithm()
-                != SshSignatureAlgorithm::EcdsaSha2NistP256
-        {
+        if verification_changed && current.device_key().signature_algorithm().is_sk_ecdsa() {
             messages.push(match current.device_key().local_authentication() {
                 LocalAuthentication::Required =>
                     "Local authentication is now enabled. Changing this setting does not update the server's verification requirements. Replace the registered public-key entry with the updated entry below so the server requires verification too.",
@@ -50,6 +48,7 @@ mod tests {
                 verify "emit separate notices for changed public keys and changed security-key policies" {
                     for format in [
                         SshSignatureAlgorithm::EcdsaSha2NistP256,
+                        SshSignatureAlgorithm::EcdsaSha2NistP384,
                         SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                         SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256,
                     ] {
@@ -90,7 +89,7 @@ mod tests {
                                 }
                                 .build();
                                 let notice = DeviceKeyRegistrationNotice::between(&previous, &current);
-                                let policy_notice = changed && format != SshSignatureAlgorithm::EcdsaSha2NistP256;
+                                let policy_notice = changed && format.is_sk_ecdsa();
                                 assert_eq!(
                                     notice.is_some(),
                                     key_changed || policy_notice,

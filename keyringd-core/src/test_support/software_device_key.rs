@@ -10,7 +10,7 @@ use keyringd_core::service::DeviceKeyProtectionChangeResult;
 use keyringd_core::service::DeviceKeyService;
 use p256::ecdsa::signature::hazmat::PrehashSigner;
 use p256::ecdsa::{Signature, SigningKey};
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha256, Sha384};
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
@@ -22,6 +22,12 @@ pub struct SoftwareDeviceKey {
     generations: Option<Arc<AtomicU64>>,
     available: bool,
 }
+
+enum SoftwareSigningKey {
+    P256(p256::ecdsa::SigningKey),
+    P384(p384::ecdsa::SigningKey),
+}
+
 impl SoftwareDeviceKey {
     pub fn new(seed: u8, handle: &'static [u8]) -> Self {
         Self {
@@ -53,17 +59,32 @@ impl SoftwareDeviceKey {
     fn key_for_handle(
         &self,
         handle: &DevicePrivateKeyHandle,
-    ) -> Result<SigningKey, SoftwareDeviceKeyError> {
+    ) -> Result<SoftwareSigningKey, SoftwareDeviceKeyError> {
         if self.generations.is_none() {
-            return Ok((*self.signing_key).clone());
+            return Ok(SoftwareSigningKey::P256((*self.signing_key).clone()));
         }
-        SigningKey::from_slice(&Sha256::digest(handle.as_ref())).map_err(|_| SoftwareDeviceKeyError)
+        let bytes = handle.as_ref();
+        match bytes.get(bytes.len().saturating_sub(2)) {
+            Some(0x25) => SigningKey::from_slice(&Sha256::digest(bytes))
+                .map(SoftwareSigningKey::P256)
+                .map_err(|_| SoftwareDeviceKeyError),
+            Some(0x38) => p384::ecdsa::SigningKey::from_slice(&Sha384::digest(bytes))
+                .map(SoftwareSigningKey::P384)
+                .map_err(|_| SoftwareDeviceKeyError),
+            _ => Err(SoftwareDeviceKeyError),
+        }
     }
-    fn public_key(signing_key: &SigningKey) -> DevicePublicKey {
-        DevicePublicKey::from_ecdsa_p256(
-            signing_key.verifying_key().to_sec1_point(false).as_bytes(),
-        )
-        .unwrap()
+    fn public_key(signing_key: &SoftwareSigningKey) -> DevicePublicKey {
+        match signing_key {
+            SoftwareSigningKey::P256(key) => DevicePublicKey::from_ecdsa_p256(
+                key.verifying_key().to_sec1_point(false).as_bytes(),
+            )
+            .unwrap(),
+            SoftwareSigningKey::P384(key) => DevicePublicKey::from_ecdsa_p384(
+                key.verifying_key().to_sec1_point(false).as_bytes(),
+            )
+            .unwrap(),
+        }
     }
 }
 impl DeviceKeyService for SoftwareDeviceKey {
@@ -81,12 +102,22 @@ impl DeviceKeyService for SoftwareDeviceKey {
         _: &Self::OperationContext,
         request: DeviceKeyGenerationRequest<'_>,
     ) -> Result<DeviceKeyMaterial, Self::Error> {
-        if !matches!(request.algorithm, DeviceKeyAlgorithm::EcdsaP256) {
+        if !matches!(
+            request.algorithm,
+            DeviceKeyAlgorithm::EcdsaP256 | DeviceKeyAlgorithm::EcdsaP384
+        ) || (self.generations.is_none()
+            && !matches!(request.algorithm, DeviceKeyAlgorithm::EcdsaP256))
+        {
             return Err(SoftwareDeviceKeyError);
         }
         let mut handle = self.handle.to_vec();
         if let Some(generations) = &self.generations {
             handle.extend_from_slice(&generations.fetch_add(1, Ordering::SeqCst).to_be_bytes());
+            handle.push(match request.algorithm {
+                DeviceKeyAlgorithm::EcdsaP256 => 0x25,
+                DeviceKeyAlgorithm::EcdsaP384 => 0x38,
+                _ => unreachable!("algorithm checked before generating a test key"),
+            });
             // Persist the simulated authentication policy across fixture restarts.
             handle.push(match request.local_authentication {
                 keyringd_core::model::device_key::LocalAuthentication::Required => 0x05,
@@ -106,7 +137,10 @@ impl DeviceKeyService for SoftwareDeviceKey {
         _: &Self::OperationContext,
         request: DeviceKeyProtectionChangeRequest<'_>,
     ) -> Result<DeviceKeyProtectionChangeResult, Self::Error> {
-        if !matches!(request.algorithm, DeviceKeyAlgorithm::EcdsaP256) {
+        if !matches!(
+            request.algorithm,
+            DeviceKeyAlgorithm::EcdsaP256 | DeviceKeyAlgorithm::EcdsaP384
+        ) {
             return Err(SoftwareDeviceKeyError);
         }
         if self.generations.is_some() {
@@ -154,12 +188,23 @@ impl DeviceKeyService for SoftwareDeviceKey {
             5 => keyringd_core::model::device_key::LocalAuthentication::Required,
             _ => return Err(SoftwareDeviceKeyError),
         };
-        let signature: Signature = self
-            .key_for_handle(request.handle)?
-            .sign_prehash(&(request.digest)(local_authentication))
-            .map_err(|_| SoftwareDeviceKeyError)?;
+        let digest = (request.digest)(local_authentication);
+        let signature = match self.key_for_handle(request.handle)? {
+            SoftwareSigningKey::P256(key) => {
+                let signature: Signature = key
+                    .sign_prehash(&digest)
+                    .map_err(|_| SoftwareDeviceKeyError)?;
+                signature.to_bytes().to_vec()
+            }
+            SoftwareSigningKey::P384(key) => {
+                let signature: p384::ecdsa::Signature = key
+                    .sign_prehash(&digest)
+                    .map_err(|_| SoftwareDeviceKeyError)?;
+                signature.to_bytes().to_vec()
+            }
+        };
         Ok(keyringd_core::service::DeviceKeySignature {
-            signature: signature.to_bytes().to_vec(),
+            signature,
             local_authentication,
         })
     }
@@ -184,6 +229,33 @@ mod tests {
 
     keyringd_testkit::scenario! {
         group "SoftwareDeviceKey::sign" {
+            case "Generated P-384 fixture signs after service restart" {
+                async: tokio;
+                verify "the restored test handle selects P-384 and verifies a SHA-384 signature" {
+                    use p256::ecdsa::signature::hazmat::PrehashVerifier;
+                    let service = SoftwareDeviceKey::generating();
+                    let DeviceKeyMaterial { handle, public_key } = service.generate_key(
+                        &(),
+                        DeviceKeyGenerationRequest {
+                            reason: DeviceKeyGenerationReason::InitialSetup,
+                            algorithm: DeviceKeyAlgorithm::EcdsaP384,
+                            profile_name: "test",
+                            local_authentication: LocalAuthentication::NotRequired,
+                        },
+                    ).await.unwrap();
+                    let digest = Sha384::digest(b"P-384 fixture").to_vec();
+                    let signed = SoftwareDeviceKey::generating().sign(&(), DeviceKeySigningRequest {
+                        handle: &handle,
+                        profile_name: "test",
+                        digest: &|_| digest.clone(),
+                    }).await.unwrap();
+                    assert_eq!(signed.signature.len(), 96);
+                    p384::ecdsa::VerifyingKey::from_sec1_bytes(public_key.public_key_bytes())
+                        .unwrap()
+                        .verify_prehash(&digest, &p384::ecdsa::Signature::from_slice(&signed.signature).unwrap())
+                        .unwrap();
+                }
+            }
             case "Generated fixture preserves local authentication requirements after restart" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
@@ -213,7 +285,7 @@ mod tests {
                             profile_name: "test",
                             digest: &|authentication| {
                                 assert_eq!(authentication, policy);
-                                digest
+                                digest.to_vec()
                             },
                         }).await.unwrap();
                         assert_eq!(signed.local_authentication, policy);
@@ -259,7 +331,7 @@ mod tests {
                             DeviceKeySigningRequest {
                                 handle: &first,
                                 profile_name: "test",
-                                digest: &|_| digest,
+                                digest: &|_| digest.to_vec(),
                             },
                         )
                         .await

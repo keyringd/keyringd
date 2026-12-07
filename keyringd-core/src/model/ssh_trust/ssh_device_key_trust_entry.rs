@@ -1,5 +1,6 @@
 use crate::model::{Profile, ProfileSshIdentity};
 use crate::util::base64::encode;
+#[cfg(test)]
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -10,9 +11,7 @@ impl SshDeviceKeyTrustEntry {
         let blob = profile.device_key().direct_identity();
         Self(format!(
             "{}{} {} {}",
-            if profile.device_key().signature_algorithm()
-                == SshSignatureAlgorithm::EcdsaSha2NistP256
-            {
+            if !profile.device_key().signature_algorithm().is_sk_ecdsa() {
                 ""
             } else if profile.device_key().local_authentication()
                 == crate::model::device_key::LocalAuthentication::Required
