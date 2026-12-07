@@ -93,11 +93,16 @@ pub const PROFILE_SETUP_SIGNATURE_FORMAT: &str = "SSH authentication signature f
 pub const PROFILE_SETUP_SIGNATURE_DESCRIPTION: &str =
     "Used when authenticating with a Device Certificate or the Device Key’s public key.";
 pub const PROFILE_SETUP_ECDSA_FORMAT: &str = "ecdsa-sha2-nistp256";
+pub const PROFILE_SETUP_ECDSA_P384_FORMAT: &str = "ecdsa-sha2-nistp384";
 pub const PROFILE_SETUP_SECURITY_KEY_FORMAT: &str = "sk-ecdsa-sha2-nistp256@openssh.com";
 pub const PROFILE_SETUP_ECDSA_DESCRIPTION: &str = "Default. Broad server compatibility.";
+pub const PROFILE_SETUP_ECDSA_P384_DESCRIPTION: &str =
+    "Requires P-384 support in the device hardware.";
 pub const PROFILE_SETUP_SECURITY_KEY_DESCRIPTION: &str = "Includes whether local authentication was performed. Requires a server that supports SSH security keys.";
 pub const PROFILE_SETUP_ECDSA_CHOICE: &str =
     "ecdsa-sha2-nistp256\nDefault. Broad server compatibility.";
+pub const PROFILE_SETUP_ECDSA_P384_CHOICE: &str =
+    "ecdsa-sha2-nistp384\nRequires P-384 support in the device hardware.";
 pub const PROFILE_SETUP_SECURITY_KEY_CHOICE: &str = "sk-ecdsa-sha2-nistp256@openssh.com\nIncludes whether local authentication was performed. Requires a server that supports SSH security keys.";
 pub const PROFILE_SETUP_FORM_HINT: &str =
     "You will choose a security key or a nearby phone or tablet after continuing.";
