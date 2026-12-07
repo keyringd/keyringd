@@ -48,6 +48,7 @@ security-framework = { workspace = true, features = ["OSX_10_15"] }
 security-framework-sys.workspace = true
 core-foundation.workspace = true
 p256 = { workspace = true, features = ["ecdsa"] }
+p384 = { workspace = true, features = ["ecdsa"] }
 libc.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
