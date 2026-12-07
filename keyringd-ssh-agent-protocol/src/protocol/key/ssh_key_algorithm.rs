@@ -3,6 +3,8 @@
 pub enum SshKeyAlgorithm {
     EcdsaSha2NistP256,
     EcdsaSha2NistP256Certificate,
+    EcdsaSha2NistP384,
+    EcdsaSha2NistP384Certificate,
     SkEcdsaSha2NistP256,
     SkEcdsaSha2NistP256Certificate,
     Unsupported(String),
@@ -14,6 +16,8 @@ impl SshKeyAlgorithm {
         Ok(match name {
             "ecdsa-sha2-nistp256" => Self::EcdsaSha2NistP256,
             "ecdsa-sha2-nistp256-cert-v01@openssh.com" => Self::EcdsaSha2NistP256Certificate,
+            "ecdsa-sha2-nistp384" => Self::EcdsaSha2NistP384,
+            "ecdsa-sha2-nistp384-cert-v01@openssh.com" => Self::EcdsaSha2NistP384Certificate,
             "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com" => Self::SkEcdsaSha2NistP256Certificate,
             "sk-ecdsa-sha2-nistp256@openssh.com" => Self::SkEcdsaSha2NistP256,
             name => Self::Unsupported(name.to_owned()),
@@ -24,6 +28,8 @@ impl SshKeyAlgorithm {
         match self {
             Self::EcdsaSha2NistP256 => "ecdsa-sha2-nistp256",
             Self::EcdsaSha2NistP256Certificate => "ecdsa-sha2-nistp256-cert-v01@openssh.com",
+            Self::EcdsaSha2NistP384 => "ecdsa-sha2-nistp384",
+            Self::EcdsaSha2NistP384Certificate => "ecdsa-sha2-nistp384-cert-v01@openssh.com",
             Self::SkEcdsaSha2NistP256Certificate => "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com",
             Self::SkEcdsaSha2NistP256 => "sk-ecdsa-sha2-nistp256@openssh.com",
             Self::Unsupported(name) => name,

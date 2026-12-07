@@ -18,7 +18,7 @@ keyringd_testkit::scenario! {
                 assert!(SshCertificate::from_bytes(HOST_CERTIFICATE).is_err());
                 let host = SshPublicKeyBlob::from_bytes(HOST_CERTIFICATE).unwrap();
                 let q = p256::SecretKey::from_slice(&[1; 32]).unwrap().public_key().to_sec1_point(false);
-                let user = SshPublicKey::from_ecdsa_pubkey(q.as_bytes()).unwrap().into_key_blob();
+                let user = SshPublicKey::from_ecdsa_p256_pubkey(q.as_bytes()).unwrap().into_key_blob();
                 let mut data = SshWriter::new();
                 data.write_string(b"session");
                 data.write_u8(50);

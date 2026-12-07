@@ -1,12 +1,12 @@
-mod ecdsa_p256_public_key;
-mod sk_ecdsa_p256_public_key;
+mod ecdsa_public_key;
+mod sk_ecdsa_public_key;
 mod ssh_elliptic_curve;
 mod ssh_key_algorithm;
 mod ssh_public_key;
 mod ssh_public_key_blob;
 
-pub use ecdsa_p256_public_key::EcdsaP256PublicKey;
-pub use sk_ecdsa_p256_public_key::SkEcdsaP256PublicKey;
+pub use ecdsa_public_key::EcdsaPublicKey;
+pub use sk_ecdsa_public_key::SkEcdsaPublicKey;
 pub use ssh_elliptic_curve::SshEllipticCurve;
 pub use ssh_key_algorithm::SshKeyAlgorithm;
 pub use ssh_public_key::SshPublicKey;

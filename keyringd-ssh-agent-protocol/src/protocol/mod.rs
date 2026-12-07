@@ -11,18 +11,18 @@ mod ssh_agent_sign_flags;
 mod ssh_agent_sign_request;
 
 pub use certificate::{
-    EcdsaP256CertificateBody, SkEcdsaP256CertificateBody, SshCertificate, SshCertificateBody,
+    EcdsaCertificateBody, SkEcdsaCertificateBody, SshCertificate, SshCertificateBody,
     SshCertificateCriticalOption, SshCertificateExtension, SshCertificateFields,
     SshCertificateSigningRequest, SshCertificateType,
 };
 pub use codec::SshAgentCodecError;
 pub use key::{
-    EcdsaP256PublicKey, SkEcdsaP256PublicKey, SshEllipticCurve, SshKeyAlgorithm, SshPublicKey,
+    EcdsaPublicKey, SkEcdsaPublicKey, SshEllipticCurve, SshKeyAlgorithm, SshPublicKey,
     SshPublicKeyBlob,
 };
 pub use signature::{
-    EcdsaP256SshSignature, SkEcdsaP256SshSignature, SshSignature, SshSignatureAlgorithm,
-    WebAuthnEcdsaP256SshSignature,
+    EcdsaP256SshSignature, EcdsaP384SshSignature, SkEcdsaP256SshSignature, SshSignature,
+    SshSignatureAlgorithm, WebAuthnEcdsaP256SshSignature,
 };
 pub use signing_payload::{
     SshSigningPayload, SshSigningPayloadError, SshUserauthSigningPayload, SshsigSigningPayload,
