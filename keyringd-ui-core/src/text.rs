@@ -236,7 +236,9 @@ pub const PIN_PROMPT_CONFIRM_PIN_LABEL: &str = "Confirm PIN";
 pub const PIN_PROMPT_PIN_REASON: &str = "Enter the PIN for this security key.";
 pub const PROFILE_DETAILS_WINDOW_TITLE: &str = "Profile Details";
 pub const PROFILE_DETAILS_STATUS: &str = "Status";
-pub const PROFILE_DETAILS_SIGNATURE_FORMAT: &str = "SSH authentication signature format";
+pub const PROFILE_DETAILS_SIGNATURE_FORMAT: &str =
+    "SSH authentication signature format (Device Key)";
+pub const PROFILE_DETAILS_CA_SIGNATURE_FORMAT: &str = "SSH CA signature format (Passkey)";
 pub const PROFILE_DETAILS_LOCAL_AUTHENTICATION: &str = "Local authentication";
 pub const PROFILE_DETAILS_ACCESS: &str = "SSH Access";
 pub const PROFILE_DETAILS_ADVANCED: &str = "Advanced";

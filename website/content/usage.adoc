@@ -47,7 +47,7 @@ Use the Profile's controls to:
 |Rename |Change the local display name
 |Enable / disable |Include or exclude the Profile's keys and certificate from the agent
 |Drag to reorder |Drag Profiles to change the order in which their keys are offered. On Windows, you can also use *Move up* and *Move down* in the Profile's menu.
-|Details |Check the SSH authentication signature format and local authentication setting
+|Details |Check the SSH authentication and CA signature formats and local authentication setting
 |Public Keys |Copy public keys to register on a server
 |Test SSH connection |Test a selected key or certificate against a server
 |Replace Device Key |link:#_replace_a_device_key_on_the_same_computer[Create a new hardware-protected key and certify it with the passkey]
@@ -56,7 +56,7 @@ Use the Profile's controls to:
 
 Disabling or removing a Profile affects this computer. To stop a lost computer from authenticating, follow link:{site-path}guides/adding-or-replacing-a-computer/[Adding or replacing a computer].
 
-In *Details…*, *SSH authentication signature format* shows the format selected during Profile creation. It applies to connections using a Device Certificate or the Device Key's public key. See link:{site-path}guides/public-key-registration/#_key_and_signature_formats[Key and signature formats] for compatibility details.
+In *Details…*, *SSH authentication signature format (Device Key)* shows the format selected during Profile creation. It applies to connections using a Device Certificate or the Device Key's public key. *SSH CA signature format (Passkey)* shows the signature embedded in the Device Certificate. See link:{site-path}guides/public-key-registration/#_key_and_signature_formats[Key and signature formats] for compatibility details.
 
 == Local authentication
 

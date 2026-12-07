@@ -2,6 +2,7 @@
 #[derive(Debug, PartialEq, Eq)]
 pub struct ProfileDetails {
     pub status: String,
-    pub signature_algorithm: String,
+    pub device_key_signature_algorithm: String,
+    pub ca_signature_algorithm: String,
     pub protection: String,
 }
