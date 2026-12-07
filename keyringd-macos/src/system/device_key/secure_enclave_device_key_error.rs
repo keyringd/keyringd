@@ -4,6 +4,8 @@ pub(crate) enum SecureEnclaveDeviceKeyError {
     UnknownAccessControl,
     #[error("unsupported device-key algorithm")]
     UnsupportedAlgorithm,
+    #[error("unsupported ECDSA digest length: {0}")]
+    InvalidDigestLength(usize),
     #[error("Secure Enclave key was not found")]
     KeyNotFound,
     #[error("Secure Enclave key has no public key")]

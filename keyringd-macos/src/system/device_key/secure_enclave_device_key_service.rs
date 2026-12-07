@@ -8,7 +8,6 @@ use keyringd_core::service::DeviceKeyProtectionChangeRequest;
 use keyringd_core::service::DeviceKeyProtectionChangeResult;
 use keyringd_core::service::DeviceKeyService;
 use keyringd_core::service::DeviceKeySigningRequest;
-use p256::ecdsa::Signature;
 use security_framework::access_control::{ProtectionMode, SecAccessControl};
 use security_framework::item::{ItemSearchOptions, KeyClass, Location, Reference, SearchResult};
 use security_framework::key::{Algorithm, GenerateKeyOptions, KeyType, SecKey, Token};
@@ -28,9 +27,11 @@ impl SecureEnclaveDeviceKeyService {
         &self,
         request: DeviceKeyGenerationRequest<'_>,
     ) -> Result<DeviceKeyMaterial, SecureEnclaveDeviceKeyError> {
-        if !matches!(request.algorithm, DeviceKeyAlgorithm::EcdsaP256) {
-            return Err(SecureEnclaveDeviceKeyError::UnsupportedAlgorithm);
-        }
+        let key_size = match request.algorithm {
+            DeviceKeyAlgorithm::EcdsaP256 => 256,
+            DeviceKeyAlgorithm::EcdsaP384 => 384,
+            _ => return Err(SecureEnclaveDeviceKeyError::UnsupportedAlgorithm),
+        };
         let access_flags = match request.local_authentication {
             LocalAuthentication::NotRequired => {
                 security_framework::passwords::AccessControlOptions::PRIVATE_KEY_USAGE
@@ -48,7 +49,7 @@ impl SecureEnclaveDeviceKeyService {
         let mut options = GenerateKeyOptions::default();
         options
             .set_key_type(KeyType::ec_sec_prime_random())
-            .set_size_in_bits(256)
+            .set_size_in_bits(key_size)
             .set_label(format!("keyringd: {}", request.profile_name))
             .set_token(Token::SecureEnclave)
             .set_location(Location::DataProtectionKeychain)
@@ -63,7 +64,7 @@ impl SecureEnclaveDeviceKeyService {
         let application_label = private_key
             .application_label()
             .ok_or(SecureEnclaveDeviceKeyError::KeyNotFound)?;
-        let public_key = self.public_key(&private_key)?;
+        let public_key = self.public_key(&private_key, request.algorithm)?;
         Ok(DeviceKeyMaterial {
             handle: DevicePrivateKeyHandle::new(application_label),
             public_key,
@@ -96,6 +97,7 @@ impl SecureEnclaveDeviceKeyService {
     fn public_key(
         &self,
         private_key: &SecKey,
+        algorithm: DeviceKeyAlgorithm,
     ) -> Result<DevicePublicKey, SecureEnclaveDeviceKeyError> {
         let public = private_key
             .public_key()
@@ -104,8 +106,12 @@ impl SecureEnclaveDeviceKeyService {
             .external_representation()
             .ok_or(SecureEnclaveDeviceKeyError::MissingPublicRepresentation)?
             .to_vec();
-        DevicePublicKey::from_ecdsa_p256(&bytes)
-            .map_err(SecureEnclaveDeviceKeyError::InvalidPublicKey)
+        match algorithm {
+            DeviceKeyAlgorithm::EcdsaP256 => DevicePublicKey::from_ecdsa_p256(&bytes),
+            DeviceKeyAlgorithm::EcdsaP384 => DevicePublicKey::from_ecdsa_p384(&bytes),
+            _ => return Err(SecureEnclaveDeviceKeyError::UnsupportedAlgorithm),
+        }
+        .map_err(SecureEnclaveDeviceKeyError::InvalidPublicKey)
     }
 
     fn map_error(&self, error: security_framework::base::Error) -> SecureEnclaveDeviceKeyError {
@@ -173,19 +179,31 @@ impl DeviceKeyService for SecureEnclaveDeviceKeyService {
         let key = self.find_private_key(request.handle)?;
         let local_authentication = super::key_local_authentication::key_local_authentication(&key)?;
         let digest = (request.digest)(local_authentication);
-        let der = key
-            .create_signature(Algorithm::ECDSASignatureDigestX962SHA256, &digest)
-            .map_err(|error| {
-                if error.code() == ERR_SEC_USER_CANCELED as isize {
-                    SecureEnclaveDeviceKeyError::UserCancelled
-                } else {
-                    SecureEnclaveDeviceKeyError::SecurityFramework(error.into())
-                }
-            })?;
-        let signature =
-            Signature::from_der(&der).map_err(SecureEnclaveDeviceKeyError::InvalidSignature)?;
+        let algorithm = match digest.len() {
+            32 => Algorithm::ECDSASignatureDigestX962SHA256,
+            48 => Algorithm::ECDSASignatureDigestX962SHA384,
+            length => return Err(SecureEnclaveDeviceKeyError::InvalidDigestLength(length)),
+        };
+        let der = key.create_signature(algorithm, &digest).map_err(|error| {
+            if error.code() == ERR_SEC_USER_CANCELED as isize {
+                SecureEnclaveDeviceKeyError::UserCancelled
+            } else {
+                SecureEnclaveDeviceKeyError::SecurityFramework(error.into())
+            }
+        })?;
+        let signature = match digest.len() {
+            32 => p256::ecdsa::Signature::from_der(&der)
+                .map_err(SecureEnclaveDeviceKeyError::InvalidSignature)?
+                .to_bytes()
+                .to_vec(),
+            48 => p384::ecdsa::Signature::from_der(&der)
+                .map_err(SecureEnclaveDeviceKeyError::InvalidSignature)?
+                .to_bytes()
+                .to_vec(),
+            _ => unreachable!("digest length checked before signing"),
+        };
         Ok(keyringd_core::service::DeviceKeySignature {
-            signature: signature.to_bytes().to_vec(),
+            signature,
             local_authentication,
         })
     }
@@ -204,5 +222,63 @@ impl DeviceKeyService for SecureEnclaveDeviceKeyService {
 
     fn is_user_cancellation(&self, error: &Self::Error) -> bool {
         matches!(error, SecureEnclaveDeviceKeyError::UserCancelled)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core_foundation::base::TCFType;
+    use core_foundation::string::CFString;
+
+    keyringd_testkit::scenario! {
+        group "SecureEnclaveDeviceKeyService / p384 hardware" {
+            case "Secure Enclave hardware generates a P-384 key with the SecureEnclave token" {
+                given "GenerateKeyOptions for a transient P-384 SecureEnclave key" {
+                    // No set_location() → generated transiently without keychain persistence,
+                    // so no keychain-access-groups entitlement is required.
+                    let access_control = SecAccessControl::create_with_protection(
+                        Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly),
+                        security_framework::passwords::AccessControlOptions::PRIVATE_KEY_USAGE
+                            .bits(),
+                    )
+                    .expect("failed to create access control");
+                    let mut options = GenerateKeyOptions::default();
+                    options
+                        .set_key_type(KeyType::ec_sec_prime_random())
+                        .set_size_in_bits(384)
+                        .set_token(Token::SecureEnclave)
+                        .set_access_control(access_control);
+                }
+                when "the key is generated" {
+                    let key = match SecKey::new(&options) {
+                        Ok(k) => k,
+                        Err(_) => {
+                            case_execution.skip("Secure Enclave P-384 not available on this hardware");
+                            return;
+                        }
+                    };
+                }
+                then "kSecAttrTokenID is kSecAttrTokenIDSecureEnclave" {
+                    let attrs = key.attributes();
+                    let token_id: CFString = unsafe {
+                        let raw = *attrs
+                            .find(security_framework_sys::item::kSecAttrTokenID as *const _)
+                            .expect("kSecAttrTokenID missing from key attributes");
+                        CFString::wrap_under_get_rule(raw as _)
+                    };
+                    let expected: CFString = unsafe {
+                        CFString::wrap_under_get_rule(
+                            security_framework_sys::item::kSecAttrTokenIDSecureEnclave,
+                        )
+                    };
+                    assert_eq!(
+                        token_id.to_string(),
+                        expected.to_string(),
+                        "key token is not SecureEnclave: got {token_id}"
+                    );
+                }
+            }
+        }
     }
 }
