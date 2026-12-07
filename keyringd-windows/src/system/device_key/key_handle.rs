@@ -1,22 +1,24 @@
-use p256::Sec1Point;
 use windows::Win32::Security::Cryptography::NCryptDeleteKey;
 use windows::Win32::Security::Cryptography::{
-    BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_PUBLIC_P256_MAGIC, CERT_KEY_SPEC,
-    NCRYPT_ECDSA_P256_ALGORITHM, NCRYPT_FLAGS, NCRYPT_HANDLE, NCRYPT_KEY_HANDLE,
-    NCRYPT_UI_FORCE_HIGH_PROTECTION_FLAG, NCRYPT_UI_POLICY, NCRYPT_UI_POLICY_PROPERTY,
-    NCRYPT_WINDOW_HANDLE_PROPERTY, NCryptCreatePersistedKey, NCryptExportKey, NCryptFinalizeKey,
-    NCryptFreeObject, NCryptGetProperty, NCryptOpenKey, NCryptSetProperty, NCryptSignHash,
+    BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_PUBLIC_P256_MAGIC, BCRYPT_ECDSA_PUBLIC_P384_MAGIC,
+    CERT_KEY_SPEC, NCRYPT_ECDSA_P256_ALGORITHM, NCRYPT_ECDSA_P384_ALGORITHM, NCRYPT_FLAGS,
+    NCRYPT_HANDLE, NCRYPT_KEY_HANDLE, NCRYPT_UI_FORCE_HIGH_PROTECTION_FLAG, NCRYPT_UI_POLICY,
+    NCRYPT_UI_POLICY_PROPERTY, NCRYPT_WINDOW_HANDLE_PROPERTY, NCryptCreatePersistedKey,
+    NCryptExportKey, NCryptFinalizeKey, NCryptFreeObject, NCryptGetProperty, NCryptOpenKey,
+    NCryptSetProperty, NCryptSignHash,
 };
 use windows::core::PCWSTR;
 
 use super::CngError;
 use super::ProviderHandle;
 use super::cng_device_key_service::wide_string;
+use keyringd_core::model::device_key::DeviceKeyAlgorithm;
 use keyringd_core::model::device_key::LocalAuthentication;
 use keyringd_core::service::DeviceKeyGenerationReason;
 use keyringd_core::service::DeviceKeyGenerationRequest;
 
 const ECC_P256_COORDINATE_SIZE: usize = 32;
+const ECC_P384_COORDINATE_SIZE: usize = 48;
 const ECC_KEY_BLOB_HEADER_SIZE: usize = 8;
 
 pub(super) struct KeyHandle(NCRYPT_KEY_HANDLE);
@@ -40,6 +42,13 @@ impl KeyHandle {
     }
 
     pub(super) fn create_ephemeral(provider: &ProviderHandle) -> Result<Self, CngError> {
+        Self::create_ephemeral_with_algorithm(provider, DeviceKeyAlgorithm::EcdsaP256)
+    }
+
+    pub(super) fn create_ephemeral_with_algorithm(
+        provider: &ProviderHandle,
+        algorithm: DeviceKeyAlgorithm,
+    ) -> Result<Self, CngError> {
         Self::create_inner(
             provider,
             PCWSTR::null(),
@@ -48,7 +57,7 @@ impl KeyHandle {
             DeviceKeyGenerationRequest {
                 profile_name: "Availability check",
                 reason: DeviceKeyGenerationReason::InitialSetup,
-                algorithm: keyringd_core::model::device_key::DeviceKeyAlgorithm::EcdsaP256,
+                algorithm,
                 local_authentication: LocalAuthentication::NotRequired,
             },
         )
@@ -61,12 +70,17 @@ impl KeyHandle {
         ui_parent: isize,
         context: DeviceKeyGenerationRequest<'_>,
     ) -> Result<Self, CngError> {
+        let algorithm = match context.algorithm {
+            DeviceKeyAlgorithm::EcdsaP256 => NCRYPT_ECDSA_P256_ALGORITHM,
+            DeviceKeyAlgorithm::EcdsaP384 => NCRYPT_ECDSA_P384_ALGORITHM,
+            _ => return Err(CngError::UnsupportedAlgorithm(context.algorithm)),
+        };
         let mut handle = NCRYPT_KEY_HANDLE::default();
         unsafe {
             NCryptCreatePersistedKey(
                 provider.0,
                 &mut handle,
-                NCRYPT_ECDSA_P256_ALGORITHM,
+                algorithm,
                 name,
                 CERT_KEY_SPEC(0),
                 NCRYPT_FLAGS(0),
@@ -246,7 +260,7 @@ impl Drop for KeyHandle {
     }
 }
 
-pub(super) fn export_ec_point(key: &KeyHandle) -> Result<Sec1Point, CngError> {
+pub(super) fn export_ec_point(key: &KeyHandle) -> Result<Vec<u8>, CngError> {
     let mut size = 0;
     unsafe {
         NCryptExportKey(
@@ -276,6 +290,11 @@ pub(super) fn export_ec_point(key: &KeyHandle) -> Result<Sec1Point, CngError> {
 }
 
 pub(super) fn sign_with_key(key: &KeyHandle, data: &[u8]) -> Result<Vec<u8>, CngError> {
+    let expected_signature_len = match data.len() {
+        ECC_P256_COORDINATE_SIZE => ECC_P256_COORDINATE_SIZE * 2,
+        ECC_P384_COORDINATE_SIZE => ECC_P384_COORDINATE_SIZE * 2,
+        _ => return Err(CngError::InvalidSignature),
+    };
     let mut size = 0;
     unsafe {
         NCryptSignHash(key.0, None, data, None, &mut size, NCRYPT_FLAGS(0))?;
@@ -293,31 +312,31 @@ pub(super) fn sign_with_key(key: &KeyHandle, data: &[u8]) -> Result<Vec<u8>, Cng
     }
     signature.truncate(size as usize);
 
-    if signature.len() != ECC_P256_COORDINATE_SIZE * 2 {
+    if signature.len() != expected_signature_len {
         return Err(CngError::InvalidSignature);
     }
 
     Ok(signature)
 }
 
-pub(super) fn parse_ec_public_blob(blob: &[u8]) -> Result<Sec1Point, CngError> {
+pub(super) fn parse_ec_public_blob(blob: &[u8]) -> Result<Vec<u8>, CngError> {
     if blob.len() < ECC_KEY_BLOB_HEADER_SIZE {
         return Err(CngError::InvalidDevicePublicKey(None));
     }
     let magic = u32::from_le_bytes(blob[0..4].try_into().unwrap());
     let coordinate_size = u32::from_le_bytes(blob[4..8].try_into().unwrap()) as usize;
-    if magic != BCRYPT_ECDSA_PUBLIC_P256_MAGIC
-        || coordinate_size != ECC_P256_COORDINATE_SIZE
-        || blob.len() != ECC_KEY_BLOB_HEADER_SIZE + coordinate_size * 2
+    if !matches!(
+        (magic, coordinate_size),
+        (BCRYPT_ECDSA_PUBLIC_P256_MAGIC, ECC_P256_COORDINATE_SIZE)
+            | (BCRYPT_ECDSA_PUBLIC_P384_MAGIC, ECC_P384_COORDINATE_SIZE)
+    ) || blob.len() != ECC_KEY_BLOB_HEADER_SIZE + coordinate_size * 2
     {
         return Err(CngError::InvalidDevicePublicKey(None));
     }
 
     const EC_UNCOMPRESSED_PREFIX: u8 = 0x04;
-    const P256_UNCOMPRESSED_POINT_LEN: usize = 65;
-    let mut point = [0u8; P256_UNCOMPRESSED_POINT_LEN];
+    let mut point = vec![0u8; 1 + coordinate_size * 2];
     point[0] = EC_UNCOMPRESSED_PREFIX;
     point[1..].copy_from_slice(&blob[ECC_KEY_BLOB_HEADER_SIZE..]);
-    Sec1Point::from_bytes(point)
-        .map_err(|error| CngError::InvalidDevicePublicKey(Some(error.into())))
+    Ok(point)
 }
