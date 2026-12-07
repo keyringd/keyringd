@@ -74,7 +74,8 @@ scenario! {
                         details.content().unwrap(),
                         ProfileDetails {
                             status: "Enabled".into(),
-                            signature_algorithm: "ecdsa-sha2-nistp256".into(),
+                            device_key_signature_algorithm: "ecdsa-sha2-nistp256".into(),
+                            ca_signature_algorithm: "sk-ecdsa-sha2-nistp256@openssh.com".into(),
                             protection: "Local authentication required".into()
                         }
                     );
@@ -152,7 +153,8 @@ scenario! {
                         details.content().unwrap(),
                         ProfileDetails {
                             status: "Enabled".into(),
-                            signature_algorithm: "ecdsa-sha2-nistp256".into(),
+                            device_key_signature_algorithm: "ecdsa-sha2-nistp256".into(),
+                            ca_signature_algorithm: "sk-ecdsa-sha2-nistp256@openssh.com".into(),
                             protection: "No local authentication".into()
                         }
                     );

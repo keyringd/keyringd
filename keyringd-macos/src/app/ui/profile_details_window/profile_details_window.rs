@@ -34,6 +34,7 @@ pub(crate) struct ProfileDetailsWindow {
     heading: Retained<NSTextField>,
     status_value: Retained<NSTextField>,
     device_format_value: Retained<NSTextField>,
+    ca_format_value: Retained<NSTextField>,
     device_key_value: Retained<NSTextField>,
     _targets: Vec<Retained<ProfileDetailsWindowActionTarget>>,
     window: Retained<NSWindow>,
@@ -74,6 +75,9 @@ impl ProfileDetailsWindow {
         device_format_value.setAccessibilityIdentifier(Some(&NSString::from_str(
             "profile-details.device-ssh-format",
         )));
+        let ca_format_value = Layout::label("", 13.0, false, mtm);
+        ca_format_value
+            .setAccessibilityIdentifier(Some(&NSString::from_str("profile-details.ca-ssh-format")));
         let device_key_value = Layout::label("", 13.0, false, mtm);
         device_key_value.setAccessibilityIdentifier(Some(&NSString::from_str(
             "profile-details.local-authentication",
@@ -84,12 +88,17 @@ impl ProfileDetailsWindow {
             &device_format_value,
             mtm,
         );
+        let ca_format = Self::row(
+            ui_text::PROFILE_DETAILS_CA_SIGNATURE_FORMAT,
+            &ca_format_value,
+            mtm,
+        );
         let protection = Self::row(
             ui_text::PROFILE_DETAILS_LOCAL_AUTHENTICATION,
             &device_key_value,
             mtm,
         );
-        let summary = Layout::group(&[&status, &format, &protection], false, mtm);
+        let summary = Layout::group(&[&status, &format, &ca_format, &protection], false, mtm);
         let access_heading = Layout::label(ui_text::PROFILE_DETAILS_ACCESS, 14.0, true, mtm);
         let access_label = Layout::label(ui_text::PROFILE_DETAILS_REGISTRATIONS, 13.0, false, mtm);
         Layout::flexible_width(&access_label);
@@ -178,6 +187,7 @@ impl ProfileDetailsWindow {
                 heading,
                 status_value,
                 device_format_value,
+                ca_format_value,
                 device_key_value,
                 _targets: vec![trust_target, replace_target, close_target],
                 window,
@@ -266,6 +276,8 @@ impl ProfileDetailsWindow {
             .setStringValue(&NSString::from_str(state.status()));
         self.device_format_value
             .setStringValue(&NSString::from_str(state.device_key_signature_algorithm()));
+        self.ca_format_value
+            .setStringValue(&NSString::from_str(state.ca_signature_algorithm()));
         self.device_key_value
             .setStringValue(&NSString::from_str(state.device_key_local_authentication()));
         Layout::fit_window(&self.content);

@@ -9,6 +9,7 @@ pub struct ProfileDetailsState {
     heading: String,
     status: &'static str,
     device_key_signature_algorithm: String,
+    ca_signature_algorithm: String,
     device_key_local_authentication: &'static str,
     error: Option<String>,
     closed: bool,
@@ -21,6 +22,12 @@ impl ProfileDetailsState {
             heading: crate::profile_details_window::heading(profile.display_name()),
             status: crate::profile_details_window::status(profile.is_enabled()),
             device_key_signature_algorithm: profile.device_key().signature_algorithm().to_string(),
+            ca_signature_algorithm: profile
+                .device_key()
+                .certificate()
+                .signature()
+                .algorithm()
+                .to_string(),
             device_key_local_authentication:
                 crate::device_key_protection_window::authentication_label(
                     profile.device_key().local_authentication(),
@@ -48,6 +55,10 @@ impl ProfileDetailsState {
 
     pub fn device_key_signature_algorithm(&self) -> &str {
         &self.device_key_signature_algorithm
+    }
+
+    pub fn ca_signature_algorithm(&self) -> &str {
+        &self.ca_signature_algorithm
     }
 
     pub fn device_key_local_authentication(&self) -> &'static str {
@@ -103,6 +114,7 @@ mod tests {
             heading: "Details".into(),
             status: "Enabled",
             device_key_signature_algorithm: "ecdsa".into(),
+            ca_signature_algorithm: "sk-ecdsa".into(),
             device_key_local_authentication: "Required",
             error: None,
             closed: false,

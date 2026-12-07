@@ -26,12 +26,13 @@ scenario! {
                 window.capture_screenshot("Profile Details").unwrap();
                 window.close().unwrap();
             }
-            then "Status, signature format, and protection status are displayed correctly" {
+            then "Status, both signature formats, and protection status are displayed correctly" {
                 assert_eq!(
                     details,
                     ProfileDetails {
                         status: "Enabled".into(),
-                        signature_algorithm: "ecdsa-sha2-nistp256".into(),
+                        device_key_signature_algorithm: "ecdsa-sha2-nistp256".into(),
+                        ca_signature_algorithm: "sk-ecdsa-sha2-nistp256@openssh.com".into(),
                         protection: "No local authentication".into(),
                     }
                 );

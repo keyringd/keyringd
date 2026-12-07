@@ -129,6 +129,10 @@ impl ProfileDetailsWindow {
                     ui_text::PROFILE_DETAILS_SIGNATURE_FORMAT,
                     state.device_key_signature_algorithm(),
                 ),
+                Self::detail(
+                    ui_text::PROFILE_DETAILS_CA_SIGNATURE_FORMAT,
+                    state.ca_signature_algorithm(),
+                ),
                 Self::detail(ui_text::PROFILE_DETAILS_LOCAL_AUTHENTICATION, protection),
             ))
             .spacing(14.0)

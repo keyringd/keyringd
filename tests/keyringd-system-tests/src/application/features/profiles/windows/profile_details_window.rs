@@ -27,9 +27,13 @@ impl<'a> ProfileDetailsWindow<'a> {
     pub fn details(&self) -> Result<ProfileDetails> {
         Ok(ProfileDetails {
             status: self.driver.detail_value(&self.window, "Status")?,
-            signature_algorithm: self
+            device_key_signature_algorithm: self.driver.detail_value(
+                &self.window,
+                "SSH authentication signature format (Device Key)",
+            )?,
+            ca_signature_algorithm: self
                 .driver
-                .detail_value(&self.window, "SSH authentication signature format")?,
+                .detail_value(&self.window, "SSH CA signature format (Passkey)")?,
             protection: self
                 .driver
                 .detail_value(&self.window, "Local authentication")?,
