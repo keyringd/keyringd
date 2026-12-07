@@ -54,7 +54,10 @@ impl CngDeviceKeyService {
         request: DeviceKeyGenerationRequest<'_>,
         key_name: &str,
     ) -> Result<DeviceKeyMaterial, CngError> {
-        if !matches!(request.algorithm, DeviceKeyAlgorithm::EcdsaP256) {
+        if !matches!(
+            request.algorithm,
+            DeviceKeyAlgorithm::EcdsaP256 | DeviceKeyAlgorithm::EcdsaP384
+        ) {
             return Err(CngError::UnsupportedAlgorithm(request.algorithm));
         }
 
@@ -70,8 +73,12 @@ impl CngDeviceKeyService {
 
         Ok(DeviceKeyMaterial {
             handle: DevicePrivateKeyHandle::new(encode_key_handle(key_name.as_bytes())),
-            public_key: DevicePublicKey::from_ecdsa_p256(ec_point.as_bytes())
-                .map_err(|error| CngError::InvalidDevicePublicKey(Some(Box::new(error))))?,
+            public_key: match request.algorithm {
+                DeviceKeyAlgorithm::EcdsaP256 => DevicePublicKey::from_ecdsa_p256(&ec_point),
+                DeviceKeyAlgorithm::EcdsaP384 => DevicePublicKey::from_ecdsa_p384(&ec_point),
+                _ => unreachable!("algorithm checked before key generation"),
+            }
+            .map_err(|error| CngError::InvalidDevicePublicKey(Some(Box::new(error))))?,
         })
     }
 
@@ -218,8 +225,10 @@ mod tests {
     use super::*;
     use ecdsa::signature::hazmat::PrehashVerifier;
     use p256::ecdsa::VerifyingKey;
-    use sha2::{Digest, Sha256};
-    use windows::Win32::Security::Cryptography::BCRYPT_ECDSA_PUBLIC_P256_MAGIC;
+    use sha2::{Digest, Sha256, Sha384};
+    use windows::Win32::Security::Cryptography::{
+        BCRYPT_ECDSA_PUBLIC_P256_MAGIC, BCRYPT_ECDSA_PUBLIC_P384_MAGIC,
+    };
 
     const ECC_P256_COORDINATE_SIZE: usize = 32;
 
@@ -237,10 +246,29 @@ mod tests {
                     let point = parse_ec_public_blob(&blob).unwrap();
                 }
                 then "Can parse CNG P-256 public key blob" {
-                    assert_eq!(point.as_bytes().len(), 65);
-                    assert_eq!(point.as_bytes()[0], 0x04);
-                    assert_eq!(&point.as_bytes()[1..33], &[1u8; 32]);
-                    assert_eq!(&point.as_bytes()[33..], &[2u8; 32]);
+                    assert_eq!(point.len(), 65);
+                    assert_eq!(point[0], 0x04);
+                    assert_eq!(&point[1..33], &[1u8; 32]);
+                    assert_eq!(&point[33..], &[2u8; 32]);
+                }
+            }
+        }
+    }
+
+    keyringd_testkit::scenario! {
+        group "parse_ec_public_blob" {
+            case "Parses a CNG P-384 public key blob" {
+                verify "the 48-byte coordinates become a 97-byte uncompressed point" {
+                    let mut blob = Vec::new();
+                    blob.extend_from_slice(&BCRYPT_ECDSA_PUBLIC_P384_MAGIC.to_le_bytes());
+                    blob.extend_from_slice(&48u32.to_le_bytes());
+                    blob.extend_from_slice(&[1u8; 48]);
+                    blob.extend_from_slice(&[2u8; 48]);
+                    let point = parse_ec_public_blob(&blob).unwrap();
+                    assert_eq!(point.len(), 97);
+                    assert_eq!(point[0], 4);
+                    assert_eq!(&point[1..49], &[1; 48]);
+                    assert_eq!(&point[49..], &[2; 48]);
                 }
             }
         }
@@ -272,7 +300,25 @@ mod tests {
                 }
                 then "You can validate a signature with an exported public key" {
                     assert_eq!(key.local_authentication().unwrap(), LocalAuthentication::NotRequired);
-                    verify_signature(&key, ec_point.as_bytes());
+                    verify_signature(&key, &ec_point);
+                }
+            }
+        }
+    }
+
+    keyringd_testkit::scenario! {
+        group "CngDeviceKeyService::sign" {
+            case "Signs with an ephemeral P-384 software KSP key" {
+                verify "the exported public key verifies the raw SHA-384 signature" {
+                    use ecdsa::signature::hazmat::PrehashVerifier;
+                    let provider = ProviderHandle::open(CngProvider::Software).unwrap();
+                    let key = KeyHandle::create_ephemeral_with_algorithm(&provider, DeviceKeyAlgorithm::EcdsaP384).unwrap();
+                    let public_key = export_ec_point(&key).unwrap();
+                    let digest = Sha384::digest(b"keyringd CNG P-384 test");
+                    let signature = sign_with_key(&key, &digest).unwrap();
+                    assert_eq!(signature.len(), 96);
+                    let verifier = p384::ecdsa::VerifyingKey::from_sec1_bytes(&public_key).unwrap();
+                    verifier.verify_prehash(&digest, &p384::ecdsa::Signature::from_slice(&signature).unwrap()).unwrap();
                 }
             }
         }
@@ -345,7 +391,7 @@ mod tests {
                 profile_name: "Test",
                 digest: &|authentication| {
                     assert_eq!(authentication, protection);
-                    digest
+                    digest.to_vec()
                 },
             },
         )

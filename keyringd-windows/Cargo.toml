@@ -25,6 +25,7 @@ keyringd-ssh-agent-protocol = { path = "../keyringd-ssh-agent-protocol" }
 anyhow.workspace = true
 ecdsa.workspace = true
 p256 = { workspace = true, features = ["ecdsa"] }
+p384 = { workspace = true, features = ["ecdsa"] }
 getrandom.workspace = true
 futures-util.workspace = true
 serde_json.workspace = true
