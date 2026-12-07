@@ -83,6 +83,7 @@ objc2-app-kit = "0.3"
 objc2-foundation = "0.3"
 objc2-service-management = "0.3"
 p256 = "0.14"
+p384 = "0.14"
 plist = "1"
 proc-macro2 = "1"
 qrcode = { version = "0.15", default-features = false }

@@ -1,5 +1,5 @@
 use super::{
-    EcdsaP256CertificateBody, SkEcdsaP256CertificateBody, SshCertificateBody, SshCertificateFields,
+    EcdsaCertificateBody, SkEcdsaCertificateBody, SshCertificateBody, SshCertificateFields,
 };
 use crate::protocol::codec::{SshReader, SshWriter};
 use crate::{
@@ -97,14 +97,15 @@ impl SshCertificate {
     pub fn from_bytes(data: &[u8]) -> Result<Self, SshAgentCodecError> {
         let mut reader = SshReader::new(data);
         let key_type = read_string(&mut reader, "key type")?;
-        let sk = match key_type {
-            b"ecdsa-sha2-nistp256-cert-v01@openssh.com" => false,
-            b"sk-ecdsa-sha2-nistp256-cert-v01@openssh.com" => true,
+        let (sk, expected_curve) = match key_type {
+            b"ecdsa-sha2-nistp256-cert-v01@openssh.com" => (false, SshEllipticCurve::NistP256),
+            b"ecdsa-sha2-nistp384-cert-v01@openssh.com" => (false, SshEllipticCurve::NistP384),
+            b"sk-ecdsa-sha2-nistp256-cert-v01@openssh.com" => (true, SshEllipticCurve::NistP256),
             _ => return Err(SshAgentCodecError::Unsupported { field: "key type" }),
         };
         let nonce = read_string(&mut reader, "nonce")?.to_vec();
         let curve = read_string(&mut reader, "curve name")?;
-        if SshEllipticCurve::from_bytes(curve) != Some(SshEllipticCurve::NistP256) {
+        if SshEllipticCurve::from_bytes(curve) != Some(expected_curve) {
             return Err(SshAgentCodecError::Unsupported {
                 field: "curve name",
             });
@@ -124,14 +125,20 @@ impl SshCertificate {
             });
         }
         let body = if let Some(application) = application {
-            SshCertificateBody::SkEcdsaP256(SkEcdsaP256CertificateBody {
+            SshCertificateBody::SkEcdsa(SkEcdsaCertificateBody::new(
                 nonce,
+                expected_curve,
                 q,
                 application,
                 fields,
-            })
+            ))
         } else {
-            SshCertificateBody::EcdsaP256(EcdsaP256CertificateBody { nonce, q, fields })
+            SshCertificateBody::Ecdsa(EcdsaCertificateBody {
+                nonce,
+                curve: expected_curve,
+                q,
+                fields,
+            })
         };
         body.validate()?;
         Ok(Self::new(body, signature))
@@ -151,6 +158,44 @@ fn read_string<'a>(
 mod tests {
     use super::*;
     use p256::elliptic_curve::sec1::ToSec1Point;
+
+    keyringd_testkit::scenario! {
+        group "SshCertificate::from_bytes" {
+            case "Round-trips a P-384 certificate subject with a P-256 CA key" {
+                verify "the certificate uses the P-384 leaf algorithm and keeps the CA key separate" {
+                    let subject = p384::SecretKey::from_slice(&[4; 48]).unwrap()
+                        .public_key().to_sec1_point(false);
+                    let ca = p256::SecretKey::from_slice(&[5; 32]).unwrap()
+                        .public_key().to_sec1_point(false);
+                    let ca = SshPublicKey::from_ecdsa_p256_pubkey(ca.as_bytes()).unwrap();
+                    let body = SshCertificateBody::from_public_key(
+                        vec![7; 32],
+                        SshPublicKey::from_ecdsa_p384_pubkey(subject.as_bytes()).unwrap(),
+                        SshCertificateFields {
+                            serial: 1,
+                            certificate_type: SshCertificateType::User,
+                            key_id: b"p384".to_vec(),
+                            valid_principals: vec![b"user".to_vec()],
+                            valid_after: 1,
+                            valid_before: u64::MAX,
+                            critical_options: vec![],
+                            extensions: vec![],
+                            reserved: vec![],
+                            signature_key: ca.clone(),
+                        },
+                    );
+                    let certificate = body.prepare().unwrap().with_signature(
+                        SshSignature::Ecdsa(crate::EcdsaP256SshSignature::new([1; 32], [2; 32]))
+                    );
+                    let decoded = SshCertificate::from_bytes(&certificate.to_bytes()).unwrap();
+                    assert_eq!(decoded.algorithm(), SshKeyAlgorithm::EcdsaSha2NistP384Certificate);
+                    assert_eq!(decoded.public_key().algorithm(), SshKeyAlgorithm::EcdsaSha2NistP384);
+                    assert_eq!(decoded.signature_key(), &ca);
+                    assert_eq!(decoded, certificate);
+                }
+            }
+        }
+    }
 
     fn wire_certificate(sk: bool, q: &[u8], ca: &[u8]) -> Vec<u8> {
         let mut writer = SshWriter::new();
@@ -208,13 +253,15 @@ mod tests {
                         let encoded = wire_certificate(sk, q.as_bytes(), &ca);
                         let parsed = SshCertificate::from_bytes(&encoded).unwrap();
                         match parsed.body() {
-                            SshCertificateBody::EcdsaP256(body) => {
+                            SshCertificateBody::Ecdsa(body) => {
                                 assert!(!sk);
+                                assert_eq!(body.curve, SshEllipticCurve::NistP256);
                                 assert_eq!(body.nonce, [7, 8]);
                                 assert_eq!(body.q, q.as_bytes());
                             }
-                            SshCertificateBody::SkEcdsaP256(body) => {
+                            SshCertificateBody::SkEcdsa(body) => {
                                 assert!(sk);
+                                assert_eq!(body.curve(), SshEllipticCurve::NistP256);
                                 assert_eq!(body.nonce, [7, 8]);
                                 assert_eq!(body.q, q.as_bytes());
                                 assert_eq!(body.application, b"ssh:keyringd");
@@ -268,12 +315,12 @@ mod tests {
                         for compressed in [false, true] {
                             let q = subject.to_sec1_point(compressed);
                             for public_key in [
-                                SshPublicKey::from_ecdsa_pubkey(q.as_bytes()).unwrap(),
-                                SshPublicKey::from_sk_ecdsa_pubkey(q.as_bytes(), "ssh:keyringd").unwrap(),
+                                SshPublicKey::from_ecdsa_p256_pubkey(q.as_bytes()).unwrap(),
+                                SshPublicKey::from_sk_ecdsa_p256_pubkey(q.as_bytes(), "ssh:keyringd").unwrap(),
                             ] {
                                 let mut body = certificate().body;
                                 body = SshCertificateBody::from_public_key(body.nonce().to_vec(), public_key.clone(), body.fields().clone());
-                                body.fields_mut().signature_key = SshPublicKey::from_ecdsa_pubkey(ca_point.as_bytes()).unwrap();
+                                body.fields_mut().signature_key = SshPublicKey::from_ecdsa_p256_pubkey(ca_point.as_bytes()).unwrap();
                                 let request = body.prepare().unwrap();
                                 let signature: p256::ecdsa::Signature = ca.sign(request.signing_bytes());
                                 let raw = signature.to_bytes();
@@ -305,8 +352,8 @@ mod tests {
                         let valid_after = now - 300;
                         let valid_before = now + 86400;
                         let signature_key =
-                            SshPublicKey::from_sk_ecdsa_pubkey(public_key.as_bytes(), "ssh:").unwrap();
-                        let certificate = SshCertificateBody::from_public_key(vec![7; 32], SshPublicKey::from_ecdsa_pubkey(public_key.as_bytes()).unwrap(), SshCertificateFields {
+                            SshPublicKey::from_sk_ecdsa_p256_pubkey(public_key.as_bytes(), "ssh:").unwrap();
+                        let certificate = SshCertificateBody::from_public_key(vec![7; 32], SshPublicKey::from_ecdsa_p256_pubkey(public_key.as_bytes()).unwrap(), SshCertificateFields {
     serial: 1,
     certificate_type: SshCertificateType::User,
     key_id: b"keyringd-tpm".to_vec(),
@@ -332,7 +379,7 @@ mod tests {
                     then "All Fields match the original value and the Decoder consumes the entire Payload" {
                         assert_eq!(
                             certificate.public_key(),
-                            SshPublicKey::from_ecdsa_pubkey(public_key.as_bytes()).unwrap()
+                            SshPublicKey::from_ecdsa_p256_pubkey(public_key.as_bytes()).unwrap()
                         );
                         assert_eq!(parsed.public_key(), certificate.public_key());
                         assert_eq!(certificate.key_id(), b"keyringd-tpm");
@@ -414,8 +461,8 @@ mod tests {
                             .public_key()
                             .to_sec1_point(false);
                         let subjects = [
-                            SshPublicKey::from_ecdsa_pubkey(point.as_bytes()).unwrap(),
-                            SshPublicKey::from_sk_ecdsa_pubkey(point.as_bytes(), "ssh:keyringd").unwrap(),
+                            SshPublicKey::from_ecdsa_p256_pubkey(point.as_bytes()).unwrap(),
+                            SshPublicKey::from_sk_ecdsa_p256_pubkey(point.as_bytes(), "ssh:keyringd").unwrap(),
                         ];
                         for (subject, expected_algorithm) in subjects.into_iter().zip([
                             SshKeyAlgorithm::EcdsaSha2NistP256Certificate,
@@ -431,7 +478,7 @@ mod tests {
     critical_options: Vec::new(),
     extensions: Vec::new(),
     reserved: Vec::new(),
-    signature_key: SshPublicKey::from_sk_ecdsa_pubkey(point.as_bytes(), "ssh:")
+    signature_key: SshPublicKey::from_sk_ecdsa_p256_pubkey(point.as_bytes(), "ssh:")
                                     .unwrap(),
     })
                             .prepare()
@@ -464,10 +511,10 @@ mod tests {
             .unwrap()
             .as_secs();
         let signature_key =
-            SshPublicKey::from_sk_ecdsa_pubkey(public_key.as_bytes(), "ssh:").unwrap();
+            SshPublicKey::from_sk_ecdsa_p256_pubkey(public_key.as_bytes(), "ssh:").unwrap();
         SshCertificateBody::from_public_key(
             vec![7; 32],
-            SshPublicKey::from_ecdsa_pubkey(public_key.as_bytes()).unwrap(),
+            SshPublicKey::from_ecdsa_p256_pubkey(public_key.as_bytes()).unwrap(),
             SshCertificateFields {
                 serial: 1,
                 certificate_type: SshCertificateType::User,

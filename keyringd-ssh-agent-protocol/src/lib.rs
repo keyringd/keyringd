@@ -8,8 +8,8 @@ mod ssh_agent_listener;
 
 pub use connection::{SshAgentConnection, SshAgentRequestHandler};
 pub use protocol::{
-    EcdsaP256CertificateBody, EcdsaP256PublicKey, EcdsaP256SshSignature,
-    SkEcdsaP256CertificateBody, SkEcdsaP256PublicKey, SkEcdsaP256SshSignature, SshAgentCodecError,
+    EcdsaCertificateBody, EcdsaP256SshSignature, EcdsaP384SshSignature, EcdsaPublicKey,
+    SkEcdsaCertificateBody, SkEcdsaP256SshSignature, SkEcdsaPublicKey, SshAgentCodecError,
     SshAgentExtensionRequest, SshAgentIdentity, SshAgentRequest, SshAgentResponse,
     SshAgentSignFlags, SshAgentSignRequest, SshCertificate, SshCertificateBody,
     SshCertificateCriticalOption, SshCertificateExtension, SshCertificateFields,

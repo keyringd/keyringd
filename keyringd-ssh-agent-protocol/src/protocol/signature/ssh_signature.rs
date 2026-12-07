@@ -1,12 +1,13 @@
 use crate::protocol::codec::{SshAgentCodecError, SshReader, SshWriter};
 use crate::{
-    EcdsaP256SshSignature, SkEcdsaP256SshSignature, SshSignatureAlgorithm,
+    EcdsaP256SshSignature, EcdsaP384SshSignature, SkEcdsaP256SshSignature, SshSignatureAlgorithm,
     WebAuthnEcdsaP256SshSignature,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SshSignature {
     Ecdsa(EcdsaP256SshSignature),
+    EcdsaP384(EcdsaP384SshSignature),
     SkEcdsa(SkEcdsaP256SshSignature),
     WebAuthnSkEcdsa(WebAuthnEcdsaP256SshSignature),
     Unsupported { algorithm: String, data: Vec<u8> },
@@ -47,6 +48,9 @@ impl SshSignature {
                     SshSignatureAlgorithm::EcdsaSha2NistP256 => {
                         Ok(Self::Ecdsa(EcdsaP256SshSignature::from_bytes(data)?))
                     }
+                    SshSignatureAlgorithm::EcdsaSha2NistP384 => {
+                        Ok(Self::EcdsaP384(EcdsaP384SshSignature::from_bytes(data)?))
+                    }
                     SshSignatureAlgorithm::Unsupported(algorithm) => Ok(Self::Unsupported {
                         algorithm,
                         data: data.to_vec(),
@@ -60,6 +64,7 @@ impl SshSignature {
     pub fn algorithm(&self) -> SshSignatureAlgorithm {
         match self {
             Self::Ecdsa(_) => SshSignatureAlgorithm::EcdsaSha2NistP256,
+            Self::EcdsaP384(_) => SshSignatureAlgorithm::EcdsaSha2NistP384,
             Self::SkEcdsa(_) => SshSignatureAlgorithm::SkEcdsaSha2NistP256,
             Self::WebAuthnSkEcdsa(_) => SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256,
             Self::Unsupported { algorithm, .. } => {
@@ -73,6 +78,7 @@ impl SshSignature {
         writer.write_string(self.algorithm().as_bytes());
         match self {
             Self::Ecdsa(signature) => writer.write_string(&signature.to_bytes()),
+            Self::EcdsaP384(signature) => writer.write_string(&signature.to_bytes()),
             Self::SkEcdsa(signature) => writer.write_bytes(&signature.to_bytes()),
             Self::WebAuthnSkEcdsa(signature) => writer.write_bytes(&signature.to_bytes()),
             Self::Unsupported { data, .. } => writer.write_string(data),
@@ -89,6 +95,7 @@ mod tests {
         let ecdsa = EcdsaP256SshSignature::new([0, 0x80], [2]);
         vec![
             SshSignature::Ecdsa(ecdsa.clone()),
+            SshSignature::EcdsaP384(EcdsaP384SshSignature::new([0x81; 48], [2; 48])),
             SshSignature::SkEcdsa(SkEcdsaP256SshSignature::new(ecdsa.clone(), 5, 42)),
             SshSignature::WebAuthnSkEcdsa(WebAuthnEcdsaP256SshSignature::new(
                 ecdsa,
@@ -167,6 +174,24 @@ mod tests {
                         data.write_string(&[2]);
                         assert!(matches!(
                             EcdsaP256SshSignature::from_bytes(&data.into_bytes()),
+                            Err(SshAgentCodecError::InvalidValue { .. })
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    keyringd_testkit::scenario! {
+        group "EcdsaP384SshSignature::from_bytes" {
+            case "Rejects noncanonical and oversized P-384 scalar encodings" {
+                verify "P-384 signature components are canonical mpints of at most 48 bytes" {
+                    for invalid_r in [vec![0x80], vec![0], vec![0, 1], vec![1; 49]] {
+                        let mut data = SshWriter::new();
+                        data.write_string(&invalid_r);
+                        data.write_string(&[2]);
+                        assert!(matches!(
+                            EcdsaP384SshSignature::from_bytes(&data.into_bytes()),
                             Err(SshAgentCodecError::InvalidValue { .. })
                         ));
                     }

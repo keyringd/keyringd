@@ -1,13 +1,13 @@
 use super::SshPublicKeyBlob;
-use super::{EcdsaP256PublicKey, SkEcdsaP256PublicKey, SshEllipticCurve, SshKeyAlgorithm};
+use super::{EcdsaPublicKey, SkEcdsaPublicKey, SshEllipticCurve, SshKeyAlgorithm};
 use crate::protocol::codec::{SshAgentCodecError, SshReader, SshWriter};
 
 /// A supported SSH public key, excluding certificate key formats.
 /// Wire blobs are retained separately by `SshPublicKeyBlob`.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum SshPublicKey {
-    EcdsaP256(EcdsaP256PublicKey),
-    SkEcdsaP256(SkEcdsaP256PublicKey),
+    Ecdsa(EcdsaPublicKey),
+    SkEcdsa(SkEcdsaPublicKey),
 }
 
 impl SshPublicKey {
@@ -19,7 +19,9 @@ impl SshPublicKey {
                 field: "key algorithm",
             })?;
         match algorithm {
-            SshKeyAlgorithm::EcdsaSha2NistP256 | SshKeyAlgorithm::SkEcdsaSha2NistP256 => {
+            SshKeyAlgorithm::EcdsaSha2NistP256
+            | SshKeyAlgorithm::EcdsaSha2NistP384
+            | SshKeyAlgorithm::SkEcdsaSha2NistP256 => {
                 let key = Self::read_public_key_fields(&mut reader, &algorithm)?;
                 let trailing_bytes = reader.remaining().len();
                 reader
@@ -28,6 +30,7 @@ impl SshPublicKey {
                 Ok(key)
             }
             SshKeyAlgorithm::EcdsaSha2NistP256Certificate
+            | SshKeyAlgorithm::EcdsaSha2NistP384Certificate
             | SshKeyAlgorithm::SkEcdsaSha2NistP256Certificate => {
                 Err(SshAgentCodecError::Unsupported {
                     field: "public key algorithm",
@@ -39,18 +42,32 @@ impl SshPublicKey {
         }
     }
 
-    pub fn from_ecdsa_pubkey(q: &[u8]) -> Result<Self, SshAgentCodecError> {
-        EcdsaP256PublicKey::new(q).map(Self::EcdsaP256)
+    pub fn from_ecdsa_p256_pubkey(q: &[u8]) -> Result<Self, SshAgentCodecError> {
+        EcdsaPublicKey::new(SshEllipticCurve::NistP256, q).map(Self::Ecdsa)
     }
 
-    pub fn from_sk_ecdsa_pubkey(q: &[u8], application: &str) -> Result<Self, SshAgentCodecError> {
-        SkEcdsaP256PublicKey::new(q, application.as_bytes()).map(Self::SkEcdsaP256)
+    pub fn from_ecdsa_p384_pubkey(q: &[u8]) -> Result<Self, SshAgentCodecError> {
+        EcdsaPublicKey::new(SshEllipticCurve::NistP384, q).map(Self::Ecdsa)
+    }
+
+    pub fn from_sk_ecdsa_p256_pubkey(
+        q: &[u8],
+        application: &str,
+    ) -> Result<Self, SshAgentCodecError> {
+        SkEcdsaPublicKey::new(SshEllipticCurve::NistP256, q, application.as_bytes())
+            .map(Self::SkEcdsa)
     }
 
     pub fn algorithm(&self) -> SshKeyAlgorithm {
         match self {
-            Self::EcdsaP256(_) => SshKeyAlgorithm::EcdsaSha2NistP256,
-            Self::SkEcdsaP256(_) => SshKeyAlgorithm::SkEcdsaSha2NistP256,
+            Self::Ecdsa(key) => match key.curve() {
+                SshEllipticCurve::NistP256 => SshKeyAlgorithm::EcdsaSha2NistP256,
+                SshEllipticCurve::NistP384 => SshKeyAlgorithm::EcdsaSha2NistP384,
+            },
+            Self::SkEcdsa(key) => match key.curve() {
+                SshEllipticCurve::NistP256 => SshKeyAlgorithm::SkEcdsaSha2NistP256,
+                SshEllipticCurve::NistP384 => unreachable!("P-384 SK keys are not supported yet"),
+            },
         }
     }
 
@@ -58,11 +75,11 @@ impl SshPublicKey {
         let mut writer = SshWriter::new();
         writer.write_string(self.algorithm().as_bytes());
         match self {
-            Self::EcdsaP256(key) => {
+            Self::Ecdsa(key) => {
                 writer.write_string(key.curve().as_bytes());
                 writer.write_string(key.q());
             }
-            Self::SkEcdsaP256(key) => {
+            Self::SkEcdsa(key) => {
                 writer.write_string(key.curve().as_bytes());
                 writer.write_string(key.q());
                 writer.write_string(key.application());
@@ -82,17 +99,23 @@ impl SshPublicKey {
         algorithm: &SshKeyAlgorithm,
     ) -> Result<Self, SshAgentCodecError> {
         let curve = read_string(reader, "curve name")?;
-        if SshEllipticCurve::from_bytes(curve) != Some(SshEllipticCurve::NistP256) {
+        let expected_curve = match algorithm {
+            SshKeyAlgorithm::EcdsaSha2NistP384 => SshEllipticCurve::NistP384,
+            _ => SshEllipticCurve::NistP256,
+        };
+        if SshEllipticCurve::from_bytes(curve) != Some(expected_curve) {
             return Err(SshAgentCodecError::Unsupported {
                 field: "curve name",
             });
         }
         let q = read_string(reader, "public key")?;
         match algorithm {
-            SshKeyAlgorithm::EcdsaSha2NistP256 => Self::from_ecdsa_pubkey(q),
+            SshKeyAlgorithm::EcdsaSha2NistP256 | SshKeyAlgorithm::EcdsaSha2NistP384 => {
+                EcdsaPublicKey::new(expected_curve, q).map(Self::Ecdsa)
+            }
             SshKeyAlgorithm::SkEcdsaSha2NistP256 => {
                 let application = read_string(reader, "application")?;
-                SkEcdsaP256PublicKey::new(q, application).map(Self::SkEcdsaP256)
+                SkEcdsaPublicKey::new(expected_curve, q, application).map(Self::SkEcdsa)
             }
             _ => Err(SshAgentCodecError::Unsupported {
                 field: "public key algorithm",
@@ -140,7 +163,7 @@ mod tests {
     }
 
     keyringd_testkit::scenario! {
-        group "SshPublicKey::from_ecdsa_pubkey" {
+        group "SshPublicKey::from_ecdsa_p256_pubkey" {
             case "Encode the ECDSA P-256 public key to SSH Wire format" {
                 spec "https://www.rfc-editor.org/rfc/rfc5656.html#section-3.1"
                 given "Prepare the ECDSA P-256 public key" {
@@ -150,7 +173,7 @@ mod tests {
                         .to_sec1_point(false);
                 }
                 when "Convert Key to SSH Public Key" {
-                    let blob = SshPublicKey::from_ecdsa_pubkey(public_key.as_bytes()).unwrap().into_key_blob();
+                    let blob = SshPublicKey::from_ecdsa_p256_pubkey(public_key.as_bytes()).unwrap().into_key_blob();
                     let encoded = blob.to_bytes();
                     let mut reader = SshReader::new(&encoded);
                     let algorithm = reader.read_string().unwrap();
@@ -167,7 +190,27 @@ mod tests {
     }
 
     keyringd_testkit::scenario! {
-        group "SshPublicKey::from_sk_ecdsa_pubkey" {
+        group "SshPublicKey::from_bytes" {
+            case "Round-trips a valid P-384 point and rejects a mismatched curve" {
+                verify "P-384 keys retain their curve and SEC1 point in SSH wire format" {
+                    let q = p384::SecretKey::from_slice(&[3; 48]).unwrap()
+                        .public_key().to_sec1_point(false);
+                    let key = SshPublicKey::from_ecdsa_p384_pubkey(q.as_bytes()).unwrap();
+                    let encoded = key.to_bytes();
+                    assert_eq!(SshPublicKey::from_bytes(&encoded).unwrap(), key);
+                    assert_eq!(key.algorithm(), SshKeyAlgorithm::EcdsaSha2NistP384);
+                    let mut wrong_curve = SshWriter::new();
+                    wrong_curve.write_string(SshKeyAlgorithm::EcdsaSha2NistP384.as_bytes());
+                    wrong_curve.write_string(SshEllipticCurve::NistP256.as_bytes());
+                    wrong_curve.write_string(q.as_bytes());
+                    assert!(SshPublicKey::from_bytes(&wrong_curve.into_bytes()).is_err());
+                }
+            }
+        }
+    }
+
+    keyringd_testkit::scenario! {
+        group "SshPublicKey::from_sk_ecdsa_p256_pubkey" {
             case "Encode Security Key ECDSA P-256 public key to SSH Wire format" {
                 spec "https://github.com/openssh/openssh-portable/blob/master/PROTOCOL.u2f#L55-L64"
                 given "Prepare ECDSA P-256 public key and SSH Application" {
@@ -177,7 +220,7 @@ mod tests {
                         .to_sec1_point(false);
                 }
                 when "Convert Key to Security Key SSH Public Key" {
-                    let blob = SshPublicKey::from_sk_ecdsa_pubkey(public_key.as_bytes(), "ssh:").unwrap().into_key_blob();
+                    let blob = SshPublicKey::from_sk_ecdsa_p256_pubkey(public_key.as_bytes(), "ssh:").unwrap().into_key_blob();
                     let encoded = blob.to_bytes();
                     let mut reader = SshReader::new(&encoded);
                     let algorithm = reader.read_string().unwrap();
@@ -215,12 +258,12 @@ mod tests {
                             let encoded = writer.into_bytes();
                             let decoded = SshPublicKey::from_bytes(&encoded).unwrap();
                             match &decoded {
-                                SshPublicKey::EcdsaP256(key) => {
+                                SshPublicKey::Ecdsa(key) => {
                                     assert_eq!(key.q(), q.as_bytes());
                                     assert_eq!(key.curve(), SshEllipticCurve::NistP256);
                                     assert!(application.is_none());
                                 }
-                                SshPublicKey::SkEcdsaP256(key) => {
+                                SshPublicKey::SkEcdsa(key) => {
                                     assert_eq!(key.q(), q.as_bytes());
                                     assert_eq!(key.curve(), SshEllipticCurve::NistP256);
                                     assert_eq!(Some(key.application()), application);
@@ -260,7 +303,7 @@ mod tests {
                         .unwrap()
                         .public_key()
                         .to_sec1_point(false);
-                    let mut encoded_key = SshPublicKey::from_ecdsa_pubkey(public_key.as_bytes())
+                    let mut encoded_key = SshPublicKey::from_ecdsa_p256_pubkey(public_key.as_bytes())
                         .unwrap().to_bytes();
                     encoded_key.push(0);
                 }

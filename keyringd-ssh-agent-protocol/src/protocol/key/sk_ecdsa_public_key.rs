@@ -1,0 +1,59 @@
+use super::{EcdsaPublicKey, SshEllipticCurve};
+use crate::SshAgentCodecError;
+
+/// The curve, Q, and application fields of an SSH SK-ECDSA public key.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SkEcdsaPublicKey {
+    key: EcdsaPublicKey,
+    application: Vec<u8>,
+}
+
+impl SkEcdsaPublicKey {
+    pub fn new(
+        curve: SshEllipticCurve,
+        q: &[u8],
+        application: impl Into<Vec<u8>>,
+    ) -> Result<Self, SshAgentCodecError> {
+        if curve != SshEllipticCurve::NistP256 {
+            return Err(SshAgentCodecError::Unsupported {
+                field: "SK-ECDSA public key curve",
+            });
+        }
+        Ok(Self {
+            key: EcdsaPublicKey::new(curve, q)?,
+            application: application.into(),
+        })
+    }
+
+    pub fn curve(&self) -> SshEllipticCurve {
+        self.key.curve()
+    }
+
+    pub fn q(&self) -> &[u8] {
+        self.key.q()
+    }
+
+    pub fn application(&self) -> &[u8] {
+        &self.application
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use p384::elliptic_curve::sec1::ToSec1Point;
+
+    #[test]
+    fn rejects_p384_until_its_sk_algorithm_is_supported() {
+        let q = p384::SecretKey::from_slice(&[1; 48])
+            .unwrap()
+            .public_key()
+            .to_sec1_point(false);
+        assert!(matches!(
+            SkEcdsaPublicKey::new(SshEllipticCurve::NistP384, q.as_bytes(), b"ssh:"),
+            Err(SshAgentCodecError::Unsupported {
+                field: "SK-ECDSA public key curve"
+            })
+        ));
+    }
+}

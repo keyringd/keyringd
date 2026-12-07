@@ -1,16 +1,16 @@
 use super::{
-    EcdsaP256CertificateBody, SkEcdsaP256CertificateBody, SshCertificateFields,
+    EcdsaCertificateBody, SkEcdsaCertificateBody, SshCertificateFields,
     SshCertificateSigningRequest,
 };
 use crate::protocol::codec::SshWriter;
-use crate::{SkEcdsaP256PublicKey, SshAgentCodecError, SshKeyAlgorithm, SshPublicKey};
+use crate::{EcdsaPublicKey, SshAgentCodecError, SshKeyAlgorithm, SshPublicKey};
 
 /// Algorithm-specific certificate fields covered by the CA signature.
 /// Subject fields are inline wire fields, never another public key blob.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SshCertificateBody {
-    EcdsaP256(EcdsaP256CertificateBody),
-    SkEcdsaP256(SkEcdsaP256CertificateBody),
+    Ecdsa(EcdsaCertificateBody),
+    SkEcdsa(SkEcdsaCertificateBody),
 }
 
 impl SshCertificateBody {
@@ -29,17 +29,19 @@ impl SshCertificateBody {
         fields: SshCertificateFields,
     ) -> Self {
         match key {
-            SshPublicKey::EcdsaP256(key) => Self::EcdsaP256(EcdsaP256CertificateBody {
+            SshPublicKey::Ecdsa(key) => Self::Ecdsa(EcdsaCertificateBody {
                 nonce,
+                curve: key.curve(),
                 q: key.q().to_vec(),
                 fields,
             }),
-            SshPublicKey::SkEcdsaP256(key) => Self::SkEcdsaP256(SkEcdsaP256CertificateBody {
+            SshPublicKey::SkEcdsa(key) => Self::SkEcdsa(SkEcdsaCertificateBody::new(
                 nonce,
-                q: key.q().to_vec(),
-                application: key.application().to_vec(),
+                key.curve(),
+                key.q().to_vec(),
+                key.application().to_vec(),
                 fields,
-            }),
+            )),
         }
     }
 
@@ -51,53 +53,52 @@ impl SshCertificateBody {
 
     pub fn nonce(&self) -> &[u8] {
         match self {
-            Self::EcdsaP256(body) => &body.nonce,
-            Self::SkEcdsaP256(body) => &body.nonce,
+            Self::Ecdsa(body) => &body.nonce,
+            Self::SkEcdsa(body) => &body.nonce,
         }
     }
 
     pub fn fields(&self) -> &SshCertificateFields {
         match self {
-            Self::EcdsaP256(body) => &body.fields,
-            Self::SkEcdsaP256(body) => &body.fields,
+            Self::Ecdsa(body) => &body.fields,
+            Self::SkEcdsa(body) => &body.fields,
         }
     }
 
     pub fn fields_mut(&mut self) -> &mut SshCertificateFields {
         match self {
-            Self::EcdsaP256(body) => &mut body.fields,
-            Self::SkEcdsaP256(body) => &mut body.fields,
+            Self::Ecdsa(body) => &mut body.fields,
+            Self::SkEcdsa(body) => &mut body.fields,
         }
     }
 
     /// Construct a standalone public key from the inline subject fields.
     pub fn public_key(&self) -> Result<SshPublicKey, SshAgentCodecError> {
         match self {
-            Self::EcdsaP256(body) => SshPublicKey::from_ecdsa_pubkey(&body.q),
-            Self::SkEcdsaP256(body) => SkEcdsaP256PublicKey::new(&body.q, body.application.clone())
-                .map(SshPublicKey::SkEcdsaP256),
+            Self::Ecdsa(body) => EcdsaPublicKey::new(body.curve, &body.q).map(SshPublicKey::Ecdsa),
+            Self::SkEcdsa(body) => body.public_key(),
         }
     }
 
     pub fn algorithm(&self) -> SshKeyAlgorithm {
         match self {
-            Self::EcdsaP256(_) => SshKeyAlgorithm::EcdsaSha2NistP256Certificate,
-            Self::SkEcdsaP256(_) => SshKeyAlgorithm::SkEcdsaSha2NistP256Certificate,
+            Self::Ecdsa(body) => body.algorithm(),
+            Self::SkEcdsa(body) => body.algorithm(),
         }
     }
 
     pub(super) fn validate(&self) -> Result<(), SshAgentCodecError> {
         match self {
-            Self::EcdsaP256(body) => body.validate(),
-            Self::SkEcdsaP256(body) => body.validate(),
+            Self::Ecdsa(body) => body.validate(),
+            Self::SkEcdsa(body) => body.validate(),
         }
     }
 
     pub(super) fn encode(&self) -> Vec<u8> {
         let mut writer = SshWriter::new();
         match self {
-            Self::EcdsaP256(body) => body.encode(&mut writer),
-            Self::SkEcdsaP256(body) => body.encode(&mut writer),
+            Self::Ecdsa(body) => body.encode(&mut writer),
+            Self::SkEcdsa(body) => body.encode(&mut writer),
         }
         writer.into_bytes()
     }

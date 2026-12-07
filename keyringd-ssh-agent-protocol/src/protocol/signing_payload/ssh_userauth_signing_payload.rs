@@ -170,7 +170,7 @@ mod tests {
             .unwrap()
             .public_key()
             .to_sec1_point(false);
-        SshPublicKey::from_sk_ecdsa_pubkey(public_key.as_bytes(), "ssh:")
+        SshPublicKey::from_sk_ecdsa_p256_pubkey(public_key.as_bytes(), "ssh:")
             .unwrap()
             .into_key_blob()
     }
@@ -538,7 +538,7 @@ mod tests {
                 why "a valid but different public key must not satisfy authorization for the key embedded in the payload"
                 given "a userauth payload containing a different valid SK-ECDSA public key" {
                     let blob = mock_public_key_blob();
-                    let different_blob = SshPublicKey::from_sk_ecdsa_pubkey(
+                    let different_blob = SshPublicKey::from_sk_ecdsa_p256_pubkey(
                         p256::SecretKey::from_slice(&[2; 32])
                             .unwrap()
                             .public_key()
