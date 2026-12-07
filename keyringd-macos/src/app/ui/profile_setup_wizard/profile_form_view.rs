@@ -30,6 +30,7 @@ pub(crate) struct ProfileFormView {
     recover: Retained<NSButton>,
     sk_format: Retained<NSButton>,
     ecdsa_format: Retained<NSButton>,
+    ecdsa_p384_format: Retained<NSButton>,
     advanced: Retained<NSButton>,
     format_group: Retained<NSStackView>,
     _name_delegate: Retained<ProfileNameFieldDelegate>,
@@ -113,12 +114,27 @@ impl ProfileFormView {
         );
         let ecdsa_description =
             ProfileSetupControls::label(ui_text::PROFILE_SETUP_ECDSA_DESCRIPTION, 12.0, false, mtm);
+        let (ecdsa_p384_format, ecdsa_p384_target) = ProfileSetupControls::radio(
+            ui_text::PROFILE_SETUP_ECDSA_P384_FORMAT,
+            "profile-setup.ecdsa-p384-format",
+            ProfileSetupEvent::SignatureAlgorithmChanged(SshSignatureAlgorithm::EcdsaSha2NistP384),
+            events.clone(),
+            mtm,
+        );
+        let ecdsa_p384_description = ProfileSetupControls::label(
+            ui_text::PROFILE_SETUP_ECDSA_P384_DESCRIPTION,
+            12.0,
+            false,
+            mtm,
+        );
         let format_group = ProfileSetupControls::stack(
             &[
                 &format_label,
                 &format_description,
                 &ecdsa_format,
                 &ecdsa_description,
+                &ecdsa_p384_format,
+                &ecdsa_p384_description,
                 &sk_format,
                 &sk_description,
             ],
@@ -133,6 +149,7 @@ impl ProfileFormView {
             advanced_target,
             sk_target,
             ecdsa_target,
+            ecdsa_p384_target,
         ];
         let status = ProfileSetupControls::label("", 13.0, false, mtm);
         status.setAccessibilityIdentifier(Some(&NSString::from_str("profile-setup.status")));
@@ -169,6 +186,7 @@ impl ProfileFormView {
             recover,
             sk_format,
             ecdsa_format,
+            ecdsa_p384_format,
             advanced,
             format_group,
             _name_delegate: name_delegate,
@@ -206,6 +224,7 @@ impl ProfileFormView {
         self.advanced.setEnabled(editable);
         self.sk_format.setEnabled(editable);
         self.ecdsa_format.setEnabled(editable);
+        self.ecdsa_p384_format.setEnabled(editable);
         self.advanced
             .setTitle(&NSString::from_str(if state.advanced_settings() {
                 ui_text::PROFILE_SETUP_ADVANCED_EXPANDED
@@ -222,6 +241,13 @@ impl ProfileFormView {
         );
         self.ecdsa_format.setState(
             if state.signature_algorithm() == SshSignatureAlgorithm::EcdsaSha2NistP256 {
+                NSControlStateValueOn
+            } else {
+                NSControlStateValueOff
+            },
+        );
+        self.ecdsa_p384_format.setState(
+            if state.signature_algorithm() == SshSignatureAlgorithm::EcdsaSha2NistP384 {
                 NSControlStateValueOn
             } else {
                 NSControlStateValueOff

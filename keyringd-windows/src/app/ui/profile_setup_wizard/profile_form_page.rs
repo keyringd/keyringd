@@ -79,21 +79,20 @@ impl ProfileFormPage {
                     text_block(ui_text::PROFILE_SETUP_SIGNATURE_DESCRIPTION),
                     RadioButtons::new([
                         ui_text::PROFILE_SETUP_ECDSA_CHOICE,
+                        ui_text::PROFILE_SETUP_ECDSA_P384_CHOICE,
                         ui_text::PROFILE_SETUP_SECURITY_KEY_CHOICE,
                     ])
                     .automation_id("profile-setup-signature-format")
-                    .selected_index(
-                        if state.signature_algorithm() == SshSignatureAlgorithm::EcdsaSha2NistP256 {
-                            0
-                        } else {
-                            1
-                        },
-                    )
+                    .selected_index(match state.signature_algorithm() {
+                        SshSignatureAlgorithm::EcdsaSha2NistP256 => 0,
+                        SshSignatureAlgorithm::EcdsaSha2NistP384 => 1,
+                        _ => 2,
+                    })
                     .on_selection_changed(move |index| {
-                        format_event.send(FormEvent::SignatureAlgorithmChanged(if index == 0 {
-                            SshSignatureAlgorithm::EcdsaSha2NistP256
-                        } else {
-                            SshSignatureAlgorithm::SkEcdsaSha2NistP256
+                        format_event.send(FormEvent::SignatureAlgorithmChanged(match index {
+                            0 => SshSignatureAlgorithm::EcdsaSha2NistP256,
+                            1 => SshSignatureAlgorithm::EcdsaSha2NistP384,
+                            _ => SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                         }))
                     }),
                 ))

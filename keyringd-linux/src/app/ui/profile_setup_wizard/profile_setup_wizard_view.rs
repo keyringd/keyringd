@@ -89,6 +89,10 @@ impl ProfileSetupWizardView {
                 form.ecdsa_format.widget(),
                 SshSignatureAlgorithm::EcdsaSha2NistP256,
             ),
+            (
+                form.ecdsa_p384_format.widget(),
+                SshSignatureAlgorithm::EcdsaSha2NistP384,
+            ),
         ] {
             let events = events.clone();
             button.connect_toggled(move |button| {

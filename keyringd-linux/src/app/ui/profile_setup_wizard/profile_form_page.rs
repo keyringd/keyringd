@@ -15,6 +15,7 @@ pub(in crate::app::ui) struct ProfileFormPage {
     pub(in crate::app::ui) existing_passkey: RadioButtonView,
     pub(in crate::app::ui) sk_format: RadioButtonView,
     pub(in crate::app::ui) ecdsa_format: RadioButtonView,
+    pub(in crate::app::ui) ecdsa_p384_format: RadioButtonView,
     pub(in crate::app::ui) advanced: gtk4::Expander,
     pub(in crate::app::ui) status: gtk4::Label,
     pub(in crate::app::ui) cancel: gtk4::Button,
@@ -73,11 +74,22 @@ impl ProfileFormPage {
             .activatable_widget(ecdsa_format.widget())
             .build();
         ecdsa_row.add_prefix(ecdsa_format.widget());
+        let ecdsa_p384_format = RadioButtonView::new(ui_text::PROFILE_SETUP_ECDSA_P384_FORMAT);
+        ecdsa_p384_format
+            .widget()
+            .set_group(Some(sk_format.widget()));
+        let ecdsa_p384_row = libadwaita::ActionRow::builder()
+            .title(ui_text::PROFILE_SETUP_ECDSA_P384_FORMAT)
+            .subtitle(ui_text::PROFILE_SETUP_ECDSA_P384_DESCRIPTION)
+            .activatable_widget(ecdsa_p384_format.widget())
+            .build();
+        ecdsa_p384_row.add_prefix(ecdsa_p384_format.widget());
         let format_group = libadwaita::PreferencesGroup::builder()
             .title(ui_text::PROFILE_SETUP_SIGNATURE_FORMAT)
             .description(ui_text::PROFILE_SETUP_SIGNATURE_DESCRIPTION)
             .build();
         format_group.add(&ecdsa_row);
+        format_group.add(&ecdsa_p384_row);
         format_group.add(&sk_row);
         let advanced = gtk4::Expander::builder()
             .label(ui_text::PROFILE_SETUP_ADVANCED)
@@ -123,6 +135,7 @@ impl ProfileFormPage {
             existing_passkey,
             sk_format,
             ecdsa_format,
+            ecdsa_p384_format,
             advanced,
             status,
             cancel,
