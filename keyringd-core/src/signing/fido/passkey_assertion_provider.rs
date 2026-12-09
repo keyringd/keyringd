@@ -12,7 +12,7 @@ use keyringd_fido::webauthn::{
 };
 use keyringd_fido_client::usb::UsbHidDeviceHandle;
 use keyringd_fido_client::{ClientDataProvider, GetAssertionResult, GetAssertionsResult};
-use keyringd_ssh_agent_protocol::{SshSignature, SshSignatureAlgorithm};
+use keyringd_ssh_agent_protocol::SshSignature;
 use std::sync::Arc;
 
 /// Forwards assertion options and retains authenticator selection across operations.
@@ -108,20 +108,15 @@ impl<'a, F: PasskeyService> PasskeyAssertionProvider<'a, F> {
                     .with_large_blob(LargeBlobInput::request_write(data)),
             );
         }
-        match passkey.signature_algorithm() {
-            SshSignatureAlgorithm::SkEcdsaSha2NistP256 => {
-                SkEcdsaSshSigner::new(self).sign_with_options(options).await
-            }
-            SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256 => {
-                WebAuthnSkEcdsaSshSigner::new(self, Passkey::WEB_AUTHN_ORIGIN.to_owned())
-                    .sign_with_options(options)
-                    .await
-            }
-            SshSignatureAlgorithm::EcdsaSha2NistP256
-            | SshSignatureAlgorithm::EcdsaSha2NistP384
-            | SshSignatureAlgorithm::Unsupported(_) => {
-                unreachable!("Passkey guarantees an SK-ECDSA or WebAuthn algorithm")
-            }
+        let curve = passkey.curve();
+        if passkey.uses_webauthn_signature() {
+            WebAuthnSkEcdsaSshSigner::new(self, Passkey::WEB_AUTHN_ORIGIN.to_owned(), curve)
+                .sign_with_options(options)
+                .await
+        } else {
+            SkEcdsaSshSigner::new(self, curve)
+                .sign_with_options(options)
+                .await
         }
     }
 }

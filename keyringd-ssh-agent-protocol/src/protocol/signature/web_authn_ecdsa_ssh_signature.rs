@@ -1,9 +1,10 @@
+use super::ecdsa_ssh_signature::EcdsaSshSignature;
+use crate::SshSignature;
 use crate::protocol::codec::{SshAgentCodecError, SshReader, SshWriter};
-use crate::{EcdsaP256SshSignature, SshSignature};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct WebAuthnEcdsaP256SshSignature {
-    signature: EcdsaP256SshSignature,
+pub struct WebAuthnEcdsaSshSignature<const COMPONENT_BYTES: usize> {
+    signature: EcdsaSshSignature<COMPONENT_BYTES>,
     flags: u8,
     counter: u32,
     origin: String,
@@ -11,9 +12,11 @@ pub struct WebAuthnEcdsaP256SshSignature {
     extensions: Vec<u8>,
 }
 
-impl WebAuthnEcdsaP256SshSignature {
+pub type WebAuthnEcdsaP256SshSignature = WebAuthnEcdsaSshSignature<32>;
+
+impl<const COMPONENT_BYTES: usize> WebAuthnEcdsaSshSignature<COMPONENT_BYTES> {
     pub fn new(
-        signature: EcdsaP256SshSignature,
+        signature: EcdsaSshSignature<COMPONENT_BYTES>,
         flags: u8,
         counter: u32,
         origin: String,
@@ -30,7 +33,7 @@ impl WebAuthnEcdsaP256SshSignature {
         }
     }
 
-    pub fn signature(&self) -> &EcdsaP256SshSignature {
+    pub fn signature(&self) -> &EcdsaSshSignature<COMPONENT_BYTES> {
         &self.signature
     }
 
@@ -61,7 +64,7 @@ impl WebAuthnEcdsaP256SshSignature {
             .map_err(|_| SshAgentCodecError::Truncated {
                 field: "ECDSA signature",
             })?;
-        let signature = EcdsaP256SshSignature::from_bytes(ecdsa)?;
+        let signature = EcdsaSshSignature::<COMPONENT_BYTES>::from_bytes(ecdsa)?;
         let flags = reader
             .read_u8()
             .map_err(|_| SshAgentCodecError::Truncated {
@@ -119,6 +122,9 @@ impl WebAuthnEcdsaP256SshSignature {
         writer.write_string(&self.extensions);
         writer.into_bytes()
     }
+}
+
+impl WebAuthnEcdsaP256SshSignature {
     pub fn into_signature(self) -> SshSignature {
         SshSignature::WebAuthnSkEcdsa(self)
     }

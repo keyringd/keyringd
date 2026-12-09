@@ -1,3 +1,4 @@
+use super::supported_credential_algorithms::SUPPORTED_CREDENTIAL_ALGORITHMS;
 use super::{ClientData, ClientDataProvider, FidoClientError, GetAssertionsResult};
 use crate::AuthenticatorRequirements;
 use keyringd_fido::UserVerificationRequirement;
@@ -86,7 +87,7 @@ impl PreparedAssertion {
         AuthenticatorRequirements {
             discoverable_credential: true,
             user_verification: Self::resolve_user_verification(options),
-            algorithms: vec![keyringd_fido::webauthn::CoseAlgorithmIdentifier::ES256],
+            algorithms: SUPPORTED_CREDENTIAL_ALGORITHMS.to_vec(),
             required_extensions: Vec::new(),
         }
     }

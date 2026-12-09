@@ -97,12 +97,18 @@ impl SshCertificate {
     pub fn from_bytes(data: &[u8]) -> Result<Self, SshAgentCodecError> {
         let mut reader = SshReader::new(data);
         let key_type = read_string(&mut reader, "key type")?;
-        let (sk, expected_curve) = match key_type {
-            b"ecdsa-sha2-nistp256-cert-v01@openssh.com" => (false, SshEllipticCurve::NistP256),
-            b"ecdsa-sha2-nistp384-cert-v01@openssh.com" => (false, SshEllipticCurve::NistP384),
-            b"sk-ecdsa-sha2-nistp256-cert-v01@openssh.com" => (true, SshEllipticCurve::NistP256),
-            _ => return Err(SshAgentCodecError::Unsupported { field: "key type" }),
+        let algorithm = SshKeyAlgorithm::decode(key_type)
+            .map_err(|_| SshAgentCodecError::Unsupported { field: "key type" })?;
+        let sk = if algorithm.is_ecdsa_certificate() {
+            false
+        } else if algorithm.is_sk_ecdsa_certificate() {
+            true
+        } else {
+            return Err(SshAgentCodecError::Unsupported { field: "key type" });
         };
+        let expected_curve = algorithm
+            .curve()
+            .expect("supported ECDSA certificates have a curve");
         let nonce = read_string(&mut reader, "nonce")?.to_vec();
         let curve = read_string(&mut reader, "curve name")?;
         if SshEllipticCurve::from_bytes(curve) != Some(expected_curve) {

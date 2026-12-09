@@ -1,3 +1,4 @@
+use super::supported_credential_algorithms::SUPPORTED_CREDENTIAL_ALGORITHMS;
 use crate::{
     AuthenticatorRequirements, ClientData, ClientDataProvider, FidoClientError, FidoOperationTarget,
 };
@@ -7,8 +8,7 @@ use keyringd_fido::ctap::{
 };
 use keyringd_fido::webauthn::{
     AttestationConveyancePreference, AuthenticationExtensionsAuthenticatorInputs,
-    AuthenticatorAttachment, CoseAlgorithmIdentifier,
-    CredentialProtectionPolicy as WebAuthnCredentialProtectionPolicy,
+    AuthenticatorAttachment, CredentialProtectionPolicy as WebAuthnCredentialProtectionPolicy,
     PublicKeyCredentialCreationOptions, PublicKeyCredentialDescriptor,
     PublicKeyCredentialParameters, PublicKeyCredentialRpEntity, PublicKeyCredentialType,
     ResidentKeyRequirement, UserVerificationRequirement,
@@ -135,7 +135,11 @@ impl PreparedMakeCredential {
         AuthenticatorRequirements {
             discoverable_credential: true,
             user_verification: Self::resolve_user_verification(options),
-            algorithms: vec![keyringd_fido::webauthn::CoseAlgorithmIdentifier::ES256],
+            algorithms: options
+                .public_key_credential_parameters()
+                .iter()
+                .map(PublicKeyCredentialParameters::algorithm)
+                .collect(),
             required_extensions: enforce_credential_protection
                 .then_some("credProtect".to_owned())
                 .into_iter()
@@ -157,7 +161,7 @@ impl PreparedMakeCredential {
         let mut supported = Vec::new();
         for parameter in supplied.iter().filter(|parameter| {
             parameter.credential_type() == &PublicKeyCredentialType::PublicKey
-                && parameter.algorithm() == CoseAlgorithmIdentifier::ES256
+                && SUPPORTED_CREDENTIAL_ALGORITHMS.contains(&parameter.algorithm())
         }) {
             if !supported.contains(parameter) {
                 supported.push(parameter.clone());
@@ -166,7 +170,7 @@ impl PreparedMakeCredential {
 
         if supported.is_empty() {
             return Err(FidoClientError::UnsupportedRequirement(
-                "keyringd requires a public-key ES256 credential".into(),
+                "keyringd requires a supported public-key ECDSA credential".into(),
             ));
         }
 

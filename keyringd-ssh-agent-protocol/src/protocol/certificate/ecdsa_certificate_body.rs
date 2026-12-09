@@ -13,10 +13,7 @@ pub struct EcdsaCertificateBody {
 
 impl EcdsaCertificateBody {
     pub(super) fn algorithm(&self) -> SshKeyAlgorithm {
-        match self.curve {
-            SshEllipticCurve::NistP256 => SshKeyAlgorithm::EcdsaSha2NistP256Certificate,
-            SshEllipticCurve::NistP384 => SshKeyAlgorithm::EcdsaSha2NistP384Certificate,
-        }
+        SshKeyAlgorithm::ecdsa_certificate(self.curve)
     }
 
     pub(super) fn validate(&self) -> Result<(), SshAgentCodecError> {

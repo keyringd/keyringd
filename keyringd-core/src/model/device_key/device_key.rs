@@ -56,14 +56,20 @@ impl DeviceKey {
     pub(crate) fn validate_signature_algorithm(
         algorithm: &SshSignatureAlgorithm,
     ) -> Result<(), &'static str> {
+        Self::algorithm_for_signature_algorithm(algorithm).map(|_| ())
+    }
+
+    pub(crate) fn algorithm_for_signature_algorithm(
+        algorithm: &SshSignatureAlgorithm,
+    ) -> Result<DeviceKeyAlgorithm, &'static str> {
         match algorithm {
             SshSignatureAlgorithm::EcdsaSha2NistP256
-            | SshSignatureAlgorithm::EcdsaSha2NistP384
             | SshSignatureAlgorithm::SkEcdsaSha2NistP256
-            | SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256 => Ok(()),
-            SshSignatureAlgorithm::Unsupported(_) => {
-                Err("unsupported Device Key signature algorithm")
+            | SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256 => {
+                Ok(DeviceKeyAlgorithm::EcdsaP256)
             }
+            SshSignatureAlgorithm::EcdsaSha2NistP384 => Ok(DeviceKeyAlgorithm::EcdsaP384),
+            _ => Err("unsupported Device Key signature algorithm"),
         }
     }
 
@@ -76,16 +82,8 @@ impl DeviceKey {
     }
 
     pub fn algorithm(&self) -> DeviceKeyAlgorithm {
-        match self.certificate.body() {
-            SshCertificateBody::Ecdsa(body) => match body.curve {
-                SshEllipticCurve::NistP256 => DeviceKeyAlgorithm::EcdsaP256,
-                SshEllipticCurve::NistP384 => DeviceKeyAlgorithm::EcdsaP384,
-            },
-            SshCertificateBody::SkEcdsa(body) => match body.curve() {
-                SshEllipticCurve::NistP256 => DeviceKeyAlgorithm::EcdsaP256,
-                SshEllipticCurve::NistP384 => DeviceKeyAlgorithm::EcdsaP384,
-            },
-        }
+        Self::algorithm_for_signature_algorithm(&self.signature_algorithm)
+            .expect("DeviceKey signature algorithm was validated")
     }
 
     pub fn certificate(&self) -> &SshCertificate {

@@ -18,28 +18,17 @@ impl SshPublicKey {
             SshKeyAlgorithm::decode(name).map_err(|_| SshAgentCodecError::InvalidUtf8 {
                 field: "key algorithm",
             })?;
-        match algorithm {
-            SshKeyAlgorithm::EcdsaSha2NistP256
-            | SshKeyAlgorithm::EcdsaSha2NistP384
-            | SshKeyAlgorithm::SkEcdsaSha2NistP256 => {
-                let key = Self::read_public_key_fields(&mut reader, &algorithm)?;
-                let trailing_bytes = reader.remaining().len();
-                reader
-                    .finish()
-                    .map_err(|_| SshAgentCodecError::TrailingData { trailing_bytes })?;
-                Ok(key)
-            }
-            SshKeyAlgorithm::EcdsaSha2NistP256Certificate
-            | SshKeyAlgorithm::EcdsaSha2NistP384Certificate
-            | SshKeyAlgorithm::SkEcdsaSha2NistP256Certificate => {
-                Err(SshAgentCodecError::Unsupported {
-                    field: "public key algorithm",
-                })
-            }
-            SshKeyAlgorithm::Unsupported(_) => Err(SshAgentCodecError::Unsupported {
+        if !algorithm.is_ecdsa_public_key() && !algorithm.is_sk_ecdsa_public_key() {
+            return Err(SshAgentCodecError::Unsupported {
                 field: "public key algorithm",
-            }),
+            });
         }
+        let key = Self::read_public_key_fields(&mut reader, &algorithm)?;
+        let trailing_bytes = reader.remaining().len();
+        reader
+            .finish()
+            .map_err(|_| SshAgentCodecError::TrailingData { trailing_bytes })?;
+        Ok(key)
     }
 
     pub fn from_ecdsa_p256_pubkey(q: &[u8]) -> Result<Self, SshAgentCodecError> {
@@ -54,20 +43,22 @@ impl SshPublicKey {
         q: &[u8],
         application: &str,
     ) -> Result<Self, SshAgentCodecError> {
-        SkEcdsaPublicKey::new(SshEllipticCurve::NistP256, q, application.as_bytes())
-            .map(Self::SkEcdsa)
+        Self::from_sk_ecdsa_pubkey(SshEllipticCurve::NistP256, q, application)
+    }
+
+    pub fn from_sk_ecdsa_pubkey(
+        curve: SshEllipticCurve,
+        q: &[u8],
+        application: &str,
+    ) -> Result<Self, SshAgentCodecError> {
+        SkEcdsaPublicKey::new(curve, q, application.as_bytes()).map(Self::SkEcdsa)
     }
 
     pub fn algorithm(&self) -> SshKeyAlgorithm {
         match self {
-            Self::Ecdsa(key) => match key.curve() {
-                SshEllipticCurve::NistP256 => SshKeyAlgorithm::EcdsaSha2NistP256,
-                SshEllipticCurve::NistP384 => SshKeyAlgorithm::EcdsaSha2NistP384,
-            },
-            Self::SkEcdsa(key) => match key.curve() {
-                SshEllipticCurve::NistP256 => SshKeyAlgorithm::SkEcdsaSha2NistP256,
-                SshEllipticCurve::NistP384 => unreachable!("P-384 SK keys are not supported yet"),
-            },
+            Self::Ecdsa(key) => SshKeyAlgorithm::ecdsa_public_key(key.curve()),
+            Self::SkEcdsa(key) => SshKeyAlgorithm::sk_ecdsa_public_key(key.curve())
+                .expect("validated SK key has a supported SSH algorithm"),
         }
     }
 
@@ -99,27 +90,24 @@ impl SshPublicKey {
         algorithm: &SshKeyAlgorithm,
     ) -> Result<Self, SshAgentCodecError> {
         let curve = read_string(reader, "curve name")?;
-        let expected_curve = match algorithm {
-            SshKeyAlgorithm::EcdsaSha2NistP384 => SshEllipticCurve::NistP384,
-            _ => SshEllipticCurve::NistP256,
-        };
+        let expected_curve = algorithm.curve().ok_or(SshAgentCodecError::Unsupported {
+            field: "public key algorithm",
+        })?;
         if SshEllipticCurve::from_bytes(curve) != Some(expected_curve) {
             return Err(SshAgentCodecError::Unsupported {
                 field: "curve name",
             });
         }
         let q = read_string(reader, "public key")?;
-        match algorithm {
-            SshKeyAlgorithm::EcdsaSha2NistP256 | SshKeyAlgorithm::EcdsaSha2NistP384 => {
-                EcdsaPublicKey::new(expected_curve, q).map(Self::Ecdsa)
-            }
-            SshKeyAlgorithm::SkEcdsaSha2NistP256 => {
-                let application = read_string(reader, "application")?;
-                SkEcdsaPublicKey::new(expected_curve, q, application).map(Self::SkEcdsa)
-            }
-            _ => Err(SshAgentCodecError::Unsupported {
+        if algorithm.is_ecdsa_public_key() {
+            EcdsaPublicKey::new(expected_curve, q).map(Self::Ecdsa)
+        } else if algorithm.is_sk_ecdsa_public_key() {
+            let application = read_string(reader, "application")?;
+            SkEcdsaPublicKey::new(expected_curve, q, application).map(Self::SkEcdsa)
+        } else {
+            Err(SshAgentCodecError::Unsupported {
                 field: "public key algorithm",
-            }),
+            })
         }
     }
 }

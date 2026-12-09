@@ -5,9 +5,9 @@ use spki::{AlgorithmIdentifier, ObjectIdentifier, SubjectPublicKeyInfo};
 
 use crate::codec::CborItem as Value;
 
-use super::{
-    CoseAlgorithmIdentifier, CoseEllipticCurve, Ec2CredentialPublicKey, UnknownCredentialPublicKey,
-};
+#[cfg(test)]
+use super::CoseEllipticCurve;
+use super::{CoseAlgorithmIdentifier, Ec2CredentialPublicKey, UnknownCredentialPublicKey};
 use crate::codec::CborCodec;
 use crate::{EncodedCborValue, ProtocolError};
 
@@ -75,21 +75,52 @@ impl CredentialPublicKey {
         }
     }
 
+    pub fn ecdsa_sec1_public_key(&self) -> Result<Vec<u8>, ProtocolError> {
+        let Self::Ec2(key) = self else {
+            return Err(unexpected(
+                "credentialPublicKey",
+                "a supported ECDSA EC2 key",
+            ));
+        };
+        let curve = key
+            .algorithm()
+            .ecdsa_curve()
+            .filter(|curve| *curve == key.curve())
+            .ok_or_else(|| unexpected("credentialPublicKey", "a supported ECDSA EC2 key"))?;
+        let coordinate_len = curve
+            .coordinate_len()
+            .expect("supported ECDSA curves have a coordinate length");
+        if key.x().len() != coordinate_len || key.y().len() != coordinate_len {
+            return Err(ProtocolError::InvalidLength {
+                field: "EC2 coordinate",
+                expected: coordinate_len,
+                actual: key.x().len().min(key.y().len()),
+            });
+        }
+        let mut point = Vec::with_capacity(1 + coordinate_len * 2);
+        point.push(4);
+        point.extend_from_slice(key.x());
+        point.extend_from_slice(key.y());
+        Ok(point)
+    }
+
     pub(crate) fn to_spki_der(&self) -> Result<Option<Vec<u8>>, ProtocolError> {
         let Self::Ec2(key) = self else {
             return Ok(None);
         };
-        if key.algorithm() != CoseAlgorithmIdentifier::ES256
-            || key.curve() != CoseEllipticCurve::P256
-        {
+        let Some(curve) = key
+            .algorithm()
+            .ecdsa_curve()
+            .filter(|curve| *curve == key.curve())
+        else {
             return Ok(None);
-        }
-        let point = self.es256_sec1_public_key()?;
+        };
+        let point = self.ecdsa_sec1_public_key()?;
         let spki = SubjectPublicKeyInfo {
             algorithm: AlgorithmIdentifier {
-                // id-ecPublicKey with the named curve prime256v1 (P-256).
+                // id-ecPublicKey with the COSE key's named curve.
                 oid: ObjectIdentifier::new_unwrap("1.2.840.10045.2.1"),
-                parameters: Some(ObjectIdentifier::new_unwrap("1.2.840.10045.3.1.7")),
+                parameters: curve.spki_oid(),
             },
             subject_public_key: BitStringRef::from_bytes(&point)?,
         };
@@ -97,40 +128,47 @@ impl CredentialPublicKey {
     }
 
     pub fn es256_sec1_public_key(&self) -> Result<[u8; 65], ProtocolError> {
-        let Self::Ec2(key) = self else {
-            return Err(unexpected("credentialPublicKey", "an ES256 EC2 key"));
-        };
-        if key.algorithm() != CoseAlgorithmIdentifier::ES256
-            || key.curve() != CoseEllipticCurve::P256
-        {
+        if self.algorithm() != CoseAlgorithmIdentifier::ES256 {
             return Err(unexpected("credentialPublicKey", "an ES256 EC2 key"));
         }
-        if key.x().len() != 32 || key.y().len() != 32 {
-            return Err(ProtocolError::InvalidLength {
-                field: "EC2 coordinate",
-                expected: 32,
-                actual: key.x().len().min(key.y().len()),
-            });
-        }
-        let mut result = [0u8; 65];
-        result[0] = 4;
-        result[1..33].copy_from_slice(key.x());
-        result[33..].copy_from_slice(key.y());
-        Ok(result)
+        self.ecdsa_sec1_public_key()?
+            .try_into()
+            .map_err(|_| unexpected("credentialPublicKey", "an ES256 EC2 key"))
     }
 
     pub fn from_es256_sec1_public_key(key: &[u8; 65]) -> Result<Self, ProtocolError> {
-        if key[0] != 0x04 {
+        Self::from_ecdsa_sec1_public_key(CoseAlgorithmIdentifier::ES256, key)
+    }
+
+    pub fn from_ecdsa_sec1_public_key(
+        algorithm: CoseAlgorithmIdentifier,
+        key: &[u8],
+    ) -> Result<Self, ProtocolError> {
+        let curve = algorithm
+            .ecdsa_curve()
+            .ok_or_else(|| unexpected("credentialPublicKey", "a supported ECDSA algorithm"))?;
+        let coordinate_len = curve
+            .coordinate_len()
+            .expect("supported ECDSA curves have a coordinate length");
+        let expected_len = 1 + coordinate_len * 2;
+        if key.len() != expected_len {
+            return Err(ProtocolError::InvalidLength {
+                field: "EC2 SEC1 public key",
+                expected: expected_len,
+                actual: key.len(),
+            });
+        }
+        if key[0] != 4 {
             return Err(unexpected(
                 "credentialPublicKey",
-                "an uncompressed P-256 SEC1 public key",
+                "an uncompressed ECDSA SEC1 public key",
             ));
         }
         Ok(Self::Ec2(Ec2CredentialPublicKey::new(
-            CoseAlgorithmIdentifier::ES256,
-            CoseEllipticCurve::P256,
-            key[1..33].to_vec(),
-            key[33..].to_vec(),
+            algorithm,
+            curve,
+            key[1..1 + coordinate_len].to_vec(),
+            key[1 + coordinate_len..].to_vec(),
         )))
     }
 }

@@ -1,3 +1,5 @@
+use super::SshEllipticCurve;
+
 /// Algorithm identifier carried by a public-key or certificate blob.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SshKeyAlgorithm {
@@ -38,6 +40,66 @@ impl SshKeyAlgorithm {
 
     pub fn as_bytes(&self) -> &[u8] {
         self.as_str().as_bytes()
+    }
+
+    pub(crate) fn curve(&self) -> Option<SshEllipticCurve> {
+        match self {
+            Self::EcdsaSha2NistP256
+            | Self::EcdsaSha2NistP256Certificate
+            | Self::SkEcdsaSha2NistP256
+            | Self::SkEcdsaSha2NistP256Certificate => Some(SshEllipticCurve::NistP256),
+            Self::EcdsaSha2NistP384 | Self::EcdsaSha2NistP384Certificate => {
+                Some(SshEllipticCurve::NistP384)
+            }
+            Self::Unsupported(_) => None,
+        }
+    }
+
+    pub(crate) fn ecdsa_public_key(curve: SshEllipticCurve) -> Self {
+        match curve {
+            SshEllipticCurve::NistP256 => Self::EcdsaSha2NistP256,
+            SshEllipticCurve::NistP384 => Self::EcdsaSha2NistP384,
+        }
+    }
+
+    pub(crate) fn sk_ecdsa_public_key(curve: SshEllipticCurve) -> Option<Self> {
+        match curve {
+            SshEllipticCurve::NistP256 => Some(Self::SkEcdsaSha2NistP256),
+            SshEllipticCurve::NistP384 => None,
+        }
+    }
+
+    pub(crate) fn ecdsa_certificate(curve: SshEllipticCurve) -> Self {
+        match curve {
+            SshEllipticCurve::NistP256 => Self::EcdsaSha2NistP256Certificate,
+            SshEllipticCurve::NistP384 => Self::EcdsaSha2NistP384Certificate,
+        }
+    }
+
+    pub(crate) fn sk_ecdsa_certificate(curve: SshEllipticCurve) -> Option<Self> {
+        match curve {
+            SshEllipticCurve::NistP256 => Some(Self::SkEcdsaSha2NistP256Certificate),
+            SshEllipticCurve::NistP384 => None,
+        }
+    }
+
+    pub(crate) fn is_ecdsa_public_key(&self) -> bool {
+        matches!(self, Self::EcdsaSha2NistP256 | Self::EcdsaSha2NistP384)
+    }
+
+    pub(crate) fn is_sk_ecdsa_public_key(&self) -> bool {
+        matches!(self, Self::SkEcdsaSha2NistP256)
+    }
+
+    pub(crate) fn is_ecdsa_certificate(&self) -> bool {
+        matches!(
+            self,
+            Self::EcdsaSha2NistP256Certificate | Self::EcdsaSha2NistP384Certificate
+        )
+    }
+
+    pub(crate) fn is_sk_ecdsa_certificate(&self) -> bool {
+        matches!(self, Self::SkEcdsaSha2NistP256Certificate)
     }
 }
 

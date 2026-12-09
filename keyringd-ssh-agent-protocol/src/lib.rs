@@ -9,14 +9,14 @@ mod ssh_agent_listener;
 pub use connection::{SshAgentConnection, SshAgentRequestHandler};
 pub use protocol::{
     EcdsaCertificateBody, EcdsaP256SshSignature, EcdsaP384SshSignature, EcdsaPublicKey,
-    SkEcdsaCertificateBody, SkEcdsaP256SshSignature, SkEcdsaPublicKey, SshAgentCodecError,
-    SshAgentExtensionRequest, SshAgentIdentity, SshAgentRequest, SshAgentResponse,
-    SshAgentSignFlags, SshAgentSignRequest, SshCertificate, SshCertificateBody,
-    SshCertificateCriticalOption, SshCertificateExtension, SshCertificateFields,
-    SshCertificateSigningRequest, SshCertificateType, SshEllipticCurve, SshKeyAlgorithm,
-    SshPublicKey, SshPublicKeyBlob, SshSignature, SshSignatureAlgorithm, SshSigningPayload,
-    SshSigningPayloadError, SshUserauthSigningPayload, SshsigSigningPayload,
-    WebAuthnEcdsaP256SshSignature,
+    EcdsaSshSignature, SkEcdsaCertificateBody, SkEcdsaP256SshSignature, SkEcdsaPublicKey,
+    SkEcdsaSshSignature, SshAgentCodecError, SshAgentExtensionRequest, SshAgentIdentity,
+    SshAgentRequest, SshAgentResponse, SshAgentSignFlags, SshAgentSignRequest, SshCertificate,
+    SshCertificateBody, SshCertificateCriticalOption, SshCertificateExtension,
+    SshCertificateFields, SshCertificateSigningRequest, SshCertificateType, SshEllipticCurve,
+    SshKeyAlgorithm, SshPublicKey, SshPublicKeyBlob, SshSignature, SshSignatureAlgorithm,
+    SshSigningPayload, SshSigningPayloadError, SshUserauthSigningPayload, SshsigSigningPayload,
+    WebAuthnEcdsaP256SshSignature, WebAuthnEcdsaSshSignature,
 };
 pub use ssh_agent::SshAgent;
 pub use ssh_agent_config::SshAgentConfig;

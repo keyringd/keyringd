@@ -4,7 +4,7 @@ use crate::execution::ExecutionScope;
 use crate::model::{ProfileId, ProfileSshIdentityKind};
 use crate::service::DeviceKeyService;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
-use keyringd_ssh_agent_protocol::{SshAgentSignRequest, SshSignature};
+use keyringd_ssh_agent_protocol::{SshAgentSignRequest, SshEllipticCurve, SshSignature};
 
 pub(crate) struct SignWithDeviceKeyExecution<'a, D: DeviceKeyService> {
     scope: ExecutionScope,
@@ -59,51 +59,47 @@ where
         let device_key = profile.device_key();
         let profile_name = profile.display_name();
         let data = request.data();
-        match device_key.signature_algorithm() {
-            keyringd_ssh_agent_protocol::SshSignatureAlgorithm::EcdsaSha2NistP256
-            | keyringd_ssh_agent_protocol::SshSignatureAlgorithm::EcdsaSha2NistP384 => {
-                EcdsaSshSigner {
-                    service: self.device_key_service,
-                    context,
-                    handle: device_key.handle(),
-                    profile_name,
-                    algorithm: device_key.signature_algorithm(),
-                }
+        let algorithm = device_key.signature_algorithm();
+        if matches!(
+            &algorithm,
+            SshSignatureAlgorithm::EcdsaSha2NistP256 | SshSignatureAlgorithm::EcdsaSha2NistP384
+        ) {
+            return EcdsaSshSigner {
+                service: self.device_key_service,
+                context,
+                handle: device_key.handle(),
+                profile_name,
+                algorithm,
+            }
+            .sign(data)
+            .await;
+        }
+        let authenticator = DeviceKeyFidoAuthenticator::new(
+            self.device_key_service,
+            device_key,
+            context,
+            device_key
+                .relying_party_id()
+                .expect("SK DeviceKey has an application"),
+            profile_name,
+        );
+        let provider = DeviceKeyAssertionProvider::new(authenticator);
+        match algorithm {
+            SshSignatureAlgorithm::SkEcdsaSha2NistP256 => {
+                SkEcdsaSshSigner::new(provider, SshEllipticCurve::NistP256)
+                    .sign(data)
+                    .await
+            }
+            SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256 => {
+                WebAuthnSkEcdsaSshSigner::new(
+                    provider,
+                    crate::model::passkey::Passkey::WEB_AUTHN_ORIGIN.to_owned(),
+                    SshEllipticCurve::NistP256,
+                )
                 .sign(data)
                 .await
             }
-            format => {
-                let authenticator = DeviceKeyFidoAuthenticator::new(
-                    self.device_key_service,
-                    device_key,
-                    context,
-                    device_key
-                        .relying_party_id()
-                        .expect("SK DeviceKey has an application"),
-                    profile_name,
-                );
-                let provider = DeviceKeyAssertionProvider::new(authenticator);
-                match format {
-                    SshSignatureAlgorithm::SkEcdsaSha2NistP256 => {
-                        SkEcdsaSshSigner::new(provider).sign(data).await
-                    }
-                    SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256 => {
-                        WebAuthnSkEcdsaSshSigner::new(
-                            provider,
-                            crate::model::passkey::Passkey::WEB_AUTHN_ORIGIN.to_owned(),
-                        )
-                        .sign(data)
-                        .await
-                    }
-                    SshSignatureAlgorithm::EcdsaSha2NistP256
-                    | SshSignatureAlgorithm::EcdsaSha2NistP384 => {
-                        unreachable!("ordinary ECDSA handled above")
-                    }
-                    SshSignatureAlgorithm::Unsupported(_) => {
-                        unreachable!("DeviceKey rejects unsupported signature algorithms")
-                    }
-                }
-            }
+            _ => unreachable!("DeviceKey validates supported signature algorithms"),
         }
     }
 }

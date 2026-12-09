@@ -11,7 +11,7 @@ impl SshCertificateAuthorityTrustEntry {
         let identity = profile.passkey();
         let blob = identity.to_ssh_public_key();
         Self(format!(
-            "cert-authority{},principals=\"{}\" sk-ecdsa-sha2-nistp256@openssh.com {} keyringd-ca",
+            "cert-authority{},principals=\"{}\" {} {} keyringd-ca",
             if !profile.device_key().signature_algorithm().is_sk_ecdsa() {
                 ""
             } else if profile.device_key().local_authentication()
@@ -22,6 +22,7 @@ impl SshCertificateAuthorityTrustEntry {
                 ",no-touch-required"
             },
             identity.ssh_certificate_principal(),
+            blob.algorithm(),
             encode(&blob.to_bytes())
         ))
     }

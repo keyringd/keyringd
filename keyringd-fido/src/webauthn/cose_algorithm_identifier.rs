@@ -1,3 +1,5 @@
+use super::CoseEllipticCurve;
+
 /// WebAuthn `COSEAlgorithmIdentifier`, defined as a WebIDL `long`.
 ///
 /// This is intentionally open: values unknown to this library remain representable.
@@ -14,6 +16,13 @@ impl CoseAlgorithmIdentifier {
 
     pub const fn value(self) -> i32 {
         self.0
+    }
+
+    pub(crate) const fn ecdsa_curve(self) -> Option<CoseEllipticCurve> {
+        match self {
+            Self::ES256 => Some(CoseEllipticCurve::P256),
+            _ => None,
+        }
     }
 }
 

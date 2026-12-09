@@ -1,3 +1,5 @@
+mod ecdsa_signature;
+mod ecdsa_signature_error;
 mod ecdsa_ssh_signer;
 mod sk_ecdsa_ssh_signer;
 mod ssh_signer;

@@ -1,3 +1,5 @@
+use crate::SshEllipticCurve;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SshSignatureAlgorithm {
     EcdsaSha2NistP256,
@@ -33,11 +35,25 @@ impl SshSignatureAlgorithm {
         self.as_str().as_bytes()
     }
 
+    pub fn curve(&self) -> Option<SshEllipticCurve> {
+        match self {
+            Self::EcdsaSha2NistP256
+            | Self::SkEcdsaSha2NistP256
+            | Self::WebAuthnSkEcdsaSha2NistP256 => Some(SshEllipticCurve::NistP256),
+            Self::EcdsaSha2NistP384 => Some(SshEllipticCurve::NistP384),
+            Self::Unsupported(_) => None,
+        }
+    }
+
     pub fn is_sk_ecdsa(&self) -> bool {
         matches!(
             self,
             Self::SkEcdsaSha2NistP256 | Self::WebAuthnSkEcdsaSha2NistP256
         )
+    }
+
+    pub fn is_webauthn_sk_ecdsa(&self) -> bool {
+        matches!(self, Self::WebAuthnSkEcdsaSha2NistP256)
     }
 }
 

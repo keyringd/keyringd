@@ -1,23 +1,102 @@
 use ecdsa::RecoveryId;
-use p256::ecdsa::{Signature, VerifyingKey};
+use keyringd_ssh_agent_protocol::SshEllipticCurve;
 use sha2::{Digest, Sha256};
 
 use super::RecoveryError;
 
+/// Curve-specific primitives used by the shared two-assertion recovery flow.
+trait EcKeyRecoveryCurve {
+    type Signature;
+    type VerifyingKey;
+
+    const RECOVERY_ID_COUNT: u8;
+
+    fn prehash(data: &[u8]) -> Vec<u8>;
+    fn signature_from_der(bytes: &[u8]) -> Result<Self::Signature, ecdsa::Error>;
+    fn recover(
+        prehash: &[u8],
+        signature: &Self::Signature,
+        id: RecoveryId,
+    ) -> Option<Self::VerifyingKey>;
+    fn public_key_from_sec1(bytes: &[u8]) -> Result<Self::VerifyingKey, ecdsa::Error>;
+    fn public_key_to_sec1(key: &Self::VerifyingKey) -> Vec<u8>;
+    fn verifies(prehash: &[u8], signature: &Self::Signature, key: &Self::VerifyingKey) -> bool;
+}
+
+impl EcKeyRecoveryCurve for p256::NistP256 {
+    type Signature = p256::ecdsa::Signature;
+    type VerifyingKey = p256::ecdsa::VerifyingKey;
+
+    const RECOVERY_ID_COUNT: u8 = 2;
+
+    fn prehash(data: &[u8]) -> Vec<u8> {
+        Sha256::digest(data).to_vec()
+    }
+
+    fn signature_from_der(bytes: &[u8]) -> Result<Self::Signature, ecdsa::Error> {
+        Self::Signature::from_der(bytes)
+    }
+
+    fn recover(
+        prehash: &[u8],
+        signature: &Self::Signature,
+        id: RecoveryId,
+    ) -> Option<Self::VerifyingKey> {
+        Self::VerifyingKey::recover_from_prehash(prehash, signature, id).ok()
+    }
+
+    fn public_key_from_sec1(bytes: &[u8]) -> Result<Self::VerifyingKey, ecdsa::Error> {
+        Self::VerifyingKey::from_sec1_bytes(bytes)
+    }
+
+    fn public_key_to_sec1(key: &Self::VerifyingKey) -> Vec<u8> {
+        key.to_sec1_point(false).as_bytes().to_vec()
+    }
+
+    fn verifies(prehash: &[u8], signature: &Self::Signature, key: &Self::VerifyingKey) -> bool {
+        ecdsa::signature::hazmat::PrehashVerifier::verify_prehash(key, prehash, signature).is_ok()
+    }
+}
+
 pub(crate) fn candidates(
+    curve: SshEllipticCurve,
     signed_data: &[u8],
     signature_der: &[u8],
 ) -> Result<Vec<Vec<u8>>, RecoveryError> {
-    let prehash = Sha256::digest(signed_data);
-    let signature = Signature::from_der(signature_der).map_err(RecoveryError::InvalidSignature)?;
+    match curve {
+        SshEllipticCurve::NistP256 => candidates_for::<p256::NistP256>(signed_data, signature_der),
+        SshEllipticCurve::NistP384 => Err(RecoveryError::UnsupportedCurve),
+    }
+}
 
-    const P256_RECOVERY_ID_COUNT: u8 = 2;
+pub(crate) fn identify(
+    curve: SshEllipticCurve,
+    candidates: &[Vec<u8>],
+    signed_data: &[u8],
+    signature_der: &[u8],
+) -> Result<Vec<u8>, RecoveryError> {
+    match curve {
+        SshEllipticCurve::NistP256 => {
+            identify_for::<p256::NistP256>(candidates, signed_data, signature_der)
+        }
+        SshEllipticCurve::NistP384 => Err(RecoveryError::UnsupportedCurve),
+    }
+}
+
+fn candidates_for<C: EcKeyRecoveryCurve>(
+    signed_data: &[u8],
+    signature_der: &[u8],
+) -> Result<Vec<Vec<u8>>, RecoveryError> {
+    let prehash = C::prehash(signed_data);
+    let signature =
+        C::signature_from_der(signature_der).map_err(RecoveryError::InvalidSignature)?;
+
     let mut result = Vec::new();
-    for id in 0..P256_RECOVERY_ID_COUNT {
+    for id in 0..C::RECOVERY_ID_COUNT {
         let recovery_id = RecoveryId::try_from(id)
             .map_err(|error| RecoveryError::RecoveryFailed(Some(error.into())))?;
-        if let Ok(vk) = VerifyingKey::recover_from_prehash(&prehash, &signature, recovery_id) {
-            result.push(vk.to_sec1_point(false).as_bytes().to_vec());
+        if let Some(key) = C::recover(&prehash, &signature, recovery_id) {
+            result.push(C::public_key_to_sec1(&key));
         }
     }
     if result.is_empty() {
@@ -26,20 +105,19 @@ pub(crate) fn candidates(
     Ok(result)
 }
 
-pub(crate) fn identify(
+fn identify_for<C: EcKeyRecoveryCurve>(
     candidates: &[Vec<u8>],
     signed_data: &[u8],
     signature_der: &[u8],
 ) -> Result<Vec<u8>, RecoveryError> {
-    let prehash = Sha256::digest(signed_data);
-    let signature = Signature::from_der(signature_der).map_err(RecoveryError::InvalidSignature)?;
+    let prehash = C::prehash(signed_data);
+    let signature =
+        C::signature_from_der(signature_der).map_err(RecoveryError::InvalidSignature)?;
 
     for candidate in candidates {
-        let vk = VerifyingKey::from_sec1_bytes(candidate)
+        let key = C::public_key_from_sec1(candidate)
             .map_err(|error| RecoveryError::RecoveryFailed(Some(error.into())))?;
-        if ecdsa::signature::hazmat::PrehashVerifier::verify_prehash(&vk, &prehash, &signature)
-            .is_ok()
-        {
+        if C::verifies(&prehash, &signature, &key) {
             return Ok(candidate.clone());
         }
     }
@@ -51,6 +129,7 @@ mod tests {
     use super::*;
     use ecdsa::signature::hazmat::PrehashSigner;
     use p256::ecdsa::SigningKey;
+    use p256::ecdsa::VerifyingKey;
     use p256::elliptic_curve::Generate;
 
     fn sign(signing_key: &SigningKey, signed_data: &[u8]) -> Vec<u8> {
@@ -69,14 +148,14 @@ mod tests {
                 }
                 when "public-key candidates are recovered from a signature over the first message" {
                     let sig1 = sign(&signing_key, b"message1");
-                    let cands = candidates(b"message1", &sig1).unwrap();
+                    let cands = candidates(SshEllipticCurve::NistP256, b"message1", &sig1).unwrap();
                 }
                 then "Two public key candidates are restored" {
                     assert!(cands.len() == 2);
                 }
                 when "the candidates are checked against a signature over a different message" {
                     let sig2 = sign(&signing_key, b"message2");
-                    let identified = identify(&cands, b"message2", &sig2).unwrap();
+                    let identified = identify(SshEllipticCurve::NistP256, &cands, b"message2", &sig2).unwrap();
                 }
                 then "the candidate that produced both signatures is returned as the original public key" {
                     assert_eq!(identified, expected);
@@ -90,7 +169,7 @@ mod tests {
                     let sig = sign(&signing_key, b"test");
                 }
                 when "public-key recovery is attempted without a second signature" {
-                    let cands = candidates(b"test", &sig).unwrap();
+                    let cands = candidates(SshEllipticCurve::NistP256, b"test", &sig).unwrap();
                 }
                 then "both mathematically valid public-key candidates are returned" {
                     assert_eq!(cands.len(), 2);

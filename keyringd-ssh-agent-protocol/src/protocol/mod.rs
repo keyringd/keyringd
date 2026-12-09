@@ -21,8 +21,9 @@ pub use key::{
     SshPublicKeyBlob,
 };
 pub use signature::{
-    EcdsaP256SshSignature, EcdsaP384SshSignature, SkEcdsaP256SshSignature, SshSignature,
-    SshSignatureAlgorithm, WebAuthnEcdsaP256SshSignature,
+    EcdsaP256SshSignature, EcdsaP384SshSignature, EcdsaSshSignature, SkEcdsaP256SshSignature,
+    SkEcdsaSshSignature, SshSignature, SshSignatureAlgorithm, WebAuthnEcdsaP256SshSignature,
+    WebAuthnEcdsaSshSignature,
 };
 pub use signing_payload::{
     SshSigningPayload, SshSigningPayloadError, SshUserauthSigningPayload, SshsigSigningPayload,

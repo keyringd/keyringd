@@ -17,6 +17,7 @@ mod make_credential_result;
 pub(crate) mod operation;
 mod prepared_assertion;
 mod prepared_make_credential;
+mod supported_credential_algorithms;
 pub use client_data::ClientData;
 pub use client_data_provider::ClientDataProvider;
 pub use client_data_provider_error::ClientDataProviderError;

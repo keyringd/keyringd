@@ -1,11 +1,10 @@
 use super::SshSigner;
+use super::ecdsa_signature::EcdsaSignature;
 use crate::application::ApplicationError;
-use crate::model::EcdsaP256Signature;
 use crate::model::device_key::DevicePrivateKeyHandle;
 use crate::service::DeviceKeyService;
 use crate::service::DeviceKeySigningRequest;
-use keyringd_ssh_agent_protocol::SshSignature;
-use keyringd_ssh_agent_protocol::{EcdsaP384SshSignature, SshSignatureAlgorithm};
+use keyringd_ssh_agent_protocol::{SshEllipticCurve, SshSignature, SshSignatureAlgorithm};
 use sha2::{Digest, Sha256, Sha384};
 
 pub(crate) struct EcdsaSshSigner<'a, D: DeviceKeyService> {
@@ -37,16 +36,16 @@ impl<D: DeviceKeyService> SshSigner for EcdsaSshSigner<'_, D> {
             .map_err(|error| ApplicationError::from_device_key_error(self.service, error))?;
         match self.algorithm {
             SshSignatureAlgorithm::EcdsaSha2NistP256 => {
-                Ok(EcdsaP256Signature::from_raw(&raw.signature)
-                    .map_err(|error| ApplicationError::DeviceKey(Box::new(error)))?
-                    .to_ssh_signature()
-                    .into_signature())
+                let signature =
+                    EcdsaSignature::from_raw(SshEllipticCurve::NistP256, &raw.signature)
+                        .map_err(|error| ApplicationError::DeviceKey(Box::new(error)))?;
+                Ok(signature.to_p256_ssh_signature().into_signature())
             }
             SshSignatureAlgorithm::EcdsaSha2NistP384 => {
-                let signature = p384::ecdsa::Signature::from_slice(&raw.signature)
-                    .map_err(|error| ApplicationError::DeviceKey(Box::new(error)))?;
-                let bytes = signature.to_bytes();
-                Ok(EcdsaP384SshSignature::new(&bytes[..48], &bytes[48..]).into_signature())
+                let signature =
+                    EcdsaSignature::from_raw(SshEllipticCurve::NistP384, &raw.signature)
+                        .map_err(|error| ApplicationError::DeviceKey(Box::new(error)))?;
+                Ok(signature.to_p384_ssh_signature().into_signature())
             }
             _ => unreachable!("ECDSA signer requires an ordinary ECDSA algorithm"),
         }
