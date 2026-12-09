@@ -222,3 +222,53 @@ impl PreparedMakeCredential {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use keyringd_fido::webauthn::CoseAlgorithmIdentifier;
+
+    keyringd_testkit::scenario! {
+        group "PreparedMakeCredential::new" {
+            case "Carries an explicit ES384 request to CTAP and authenticator selection" {
+                verify "only ES384 is offered and required when the caller selects P-384" {
+                    let es384 = PublicKeyCredentialParameters::new(
+                        PublicKeyCredentialType::PublicKey, CoseAlgorithmIdentifier::ES384,
+                    );
+                    let options = PublicKeyCredentialCreationOptions::new(
+                        PublicKeyCredentialRpEntity::new("RP").with_id("example.com"),
+                        keyringd_fido::webauthn::PublicKeyCredentialUserEntity::new(
+                            "user", vec![1], "User",
+                        ),
+                        vec![2],
+                        vec![es384.clone()],
+                    ).with_authenticator_selection(
+                        keyringd_fido::webauthn::AuthenticatorSelectionCriteria::default()
+                            .with_resident_key(ResidentKeyRequirement::Required),
+                    );
+                    let prepared = PreparedMakeCredential::new(
+                        options, &|_: &[u8]| Ok(ClientData::from_bytes(vec![3])),
+                    ).unwrap();
+                    assert_eq!(prepared.authenticator_requirements().algorithms, [CoseAlgorithmIdentifier::ES384]);
+                    assert_eq!(prepared.ctap_request().public_key_credential_parameters(), [es384]);
+
+                    let info = keyringd_fido::ctap::AuthenticatorGetInfoResponse::new(
+                        vec!["FIDO_2_1".into()], [0; 16],
+                    ).with_options(std::collections::BTreeMap::from([("rk".into(), true)]));
+                    let p384 = crate::AuthenticatorCapabilities::from_get_info(info.clone()
+                        .with_algorithms(vec![PublicKeyCredentialParameters::new(
+                            PublicKeyCredentialType::PublicKey, CoseAlgorithmIdentifier::ES384,
+                        )]));
+                    let p256 = crate::AuthenticatorCapabilities::from_get_info(info
+                        .with_algorithms(vec![PublicKeyCredentialParameters::es256()]));
+                    let request = crate::AuthenticatorRequest::MakeCredential(prepared.ctap_request());
+                    assert!(p384.check_requirements(prepared.authenticator_requirements(), request).is_ok());
+                    assert!(matches!(
+                        p256.check_requirements(prepared.authenticator_requirements(), request),
+                        Err(crate::AuthenticatorCapabilityError::AlgorithmUnsupported),
+                    ));
+                }
+            }
+        }
+    }
+}

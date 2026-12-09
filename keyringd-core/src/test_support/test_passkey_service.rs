@@ -4,9 +4,8 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use p256::ecdsa::signature::hazmat::PrehashSigner;
-use p256::ecdsa::{SigningKey, VerifyingKey};
 use p256::elliptic_curve::{Generate, sec1::ToSec1Point};
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha256, Sha384};
 
 use keyringd_fido::ctap::AuthenticatorGetAssertionResponse;
 use keyringd_fido::webauthn::{
@@ -21,6 +20,7 @@ use super::TestCredential;
 use super::TestCredentialSnapshot;
 use super::TestFidoError;
 use super::TestFidoOperation;
+use super::test_credential::TestCredentialSigningKey;
 use super::{TestFidoInteractionHandler, TestFidoMode};
 use keyringd_core::service::PasskeyService;
 use keyringd_fido::transport::hybrid::{HybridOperationHint, HybridQrPayload};
@@ -95,7 +95,10 @@ impl TestPasskeyService {
             .iter()
             .map(|(id, credential)| TestCredentialSnapshot {
                 id: id.clone(),
-                signing_key: credential.signing_key.to_bytes().to_vec(),
+                signing_key: match &credential.signing_key {
+                    TestCredentialSigningKey::P256(key) => key.to_bytes().to_vec(),
+                    TestCredentialSigningKey::P384(key) => key.to_bytes().to_vec(),
+                },
                 relying_party_id: credential.relying_party_id.clone(),
                 user_handle: credential.user_handle.clone(),
                 user_name: credential.user_name.clone(),
@@ -110,8 +113,21 @@ impl TestPasskeyService {
         let credentials = snapshots
             .into_iter()
             .map(|snapshot| {
-                let signing_key = SigningKey::from_slice(&snapshot.signing_key)
-                    .map_err(FidoClientError::backend)?;
+                let signing_key = match snapshot.signing_key.len() {
+                    32 => TestCredentialSigningKey::P256(
+                        p256::ecdsa::SigningKey::from_slice(&snapshot.signing_key)
+                            .map_err(FidoClientError::backend)?,
+                    ),
+                    48 => TestCredentialSigningKey::P384(
+                        p384::ecdsa::SigningKey::from_slice(&snapshot.signing_key)
+                            .map_err(FidoClientError::backend)?,
+                    ),
+                    _ => {
+                        return Err(FidoClientError::UnsupportedRequirement(
+                            "test credential has an unsupported signing key".into(),
+                        ));
+                    }
+                };
                 Ok((
                     snapshot.id,
                     TestCredential {
@@ -155,15 +171,43 @@ impl PasskeyService for TestPasskeyService {
         let relying_party_id = options.rp().id().map(str::to_owned).ok_or_else(|| {
             FidoClientError::UnsupportedRequirement("test RP ID is required".into())
         })?;
-        let signing_key = SigningKey::generate();
-        let verifying_key = VerifyingKey::from(&signing_key);
+        let algorithm = options
+            .public_key_credential_parameters()
+            .first()
+            .map(|parameter| parameter.algorithm())
+            .unwrap_or(keyringd_fido::webauthn::CoseAlgorithmIdentifier::ES256);
+        let (signing_key, credential_public_key) = match algorithm {
+            keyringd_fido::webauthn::CoseAlgorithmIdentifier::ES256 => {
+                let key = p256::ecdsa::SigningKey::generate();
+                let public_key: [u8; 65] = key
+                    .verifying_key()
+                    .to_sec1_point(false)
+                    .as_bytes()
+                    .try_into()
+                    .expect("uncompressed P-256 key");
+                let credential_public_key =
+                    CredentialPublicKey::from_es256_sec1_public_key(&public_key)
+                        .map_err(FidoClientError::backend)?;
+                (TestCredentialSigningKey::P256(key), credential_public_key)
+            }
+            keyringd_fido::webauthn::CoseAlgorithmIdentifier::ES384 => {
+                let key = p384::ecdsa::SigningKey::generate();
+                let public_key = key.verifying_key().to_sec1_point(false);
+                let credential_public_key = CredentialPublicKey::from_ecdsa_sec1_public_key(
+                    keyringd_fido::webauthn::CoseAlgorithmIdentifier::ES384,
+                    public_key.as_bytes(),
+                )
+                .map_err(FidoClientError::backend)?;
+                (TestCredentialSigningKey::P384(key), credential_public_key)
+            }
+            _ => {
+                return Err(FidoClientError::UnsupportedRequirement(
+                    "test authenticator supports ES256 and ES384".into(),
+                ));
+            }
+        };
         let mut credential_id = vec![0; 32];
         getrandom::fill(&mut credential_id).map_err(FidoClientError::backend)?;
-        let public_key: [u8; 65] = verifying_key
-            .to_sec1_point(false)
-            .as_bytes()
-            .try_into()
-            .expect("uncompressed P-256 key");
         self.credentials.lock().unwrap().insert(
             credential_id.clone(),
             TestCredential {
@@ -175,8 +219,6 @@ impl PasskeyService for TestPasskeyService {
             },
         );
 
-        let credential_public_key = CredentialPublicKey::from_es256_sec1_public_key(&public_key)
-            .map_err(FidoClientError::backend)?;
         let mut raw_authenticator_data = Vec::new();
         raw_authenticator_data.extend_from_slice(&Sha256::digest(relying_party_id.as_bytes()));
         raw_authenticator_data.push(0x41);
@@ -268,11 +310,20 @@ impl PasskeyService for TestPasskeyService {
             authenticator_data.extend_from_slice(&current_counter.to_be_bytes());
             let mut signed_data = authenticator_data.clone();
             signed_data.extend_from_slice(&Sha256::digest(client_data.as_bytes()));
-            let digest = Sha256::digest(&signed_data);
-            let (signature, _) = credential
-                .signing_key
-                .sign_prehash(&digest)
-                .map_err(|error| FidoClientError::backend(TestFidoError::from(error)))?;
+            let signature = match &credential.signing_key {
+                TestCredentialSigningKey::P256(key) => {
+                    let (signature, _): (p256::ecdsa::Signature, _) = key
+                        .sign_prehash(&Sha256::digest(&signed_data))
+                        .map_err(|error| FidoClientError::backend(TestFidoError::from(error)))?;
+                    signature.to_der().to_bytes().to_vec()
+                }
+                TestCredentialSigningKey::P384(key) => {
+                    let (signature, _): (p384::ecdsa::Signature, _) = key
+                        .sign_prehash(&Sha384::digest(&signed_data))
+                        .map_err(|error| FidoClientError::backend(TestFidoError::from(error)))?;
+                    signature.to_der().to_bytes().to_vec()
+                }
+            };
             let descriptor = PublicKeyCredentialDescriptor::new(
                 PublicKeyCredentialType::PublicKey,
                 credential_id.clone(),
@@ -289,7 +340,7 @@ impl PasskeyService for TestPasskeyService {
                     Some(descriptor),
                     AuthenticatorData::from_bytes(&authenticator_data)
                         .map_err(FidoClientError::backend)?,
-                    signature.to_der().to_bytes().to_vec(),
+                    signature,
                 )
                 .with_user(user),
             );

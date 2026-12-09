@@ -1,4 +1,6 @@
-use crate::model::ssh_trust::{SshCertificateAuthorityTrustEntry, SshDeviceKeyTrustEntry};
+use crate::model::ssh_trust::{
+    SshCertificateAuthorityTrustEntry, SshDeviceKeyTrustEntry, SshPasskeyTrustEntry,
+};
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 use std::sync::Arc;
 
@@ -31,6 +33,56 @@ fn userauth(key: &keyringd_ssh_agent_protocol::SshPublicKeyBlob) -> Vec<u8> {
     write_string(&mut data, key.algorithm().as_bytes());
     write_string(&mut data, &key.to_bytes());
     data
+}
+
+fn verify_p384_passkey_signature(public_key: &[u8], signature: &SshSignature, message: &[u8]) {
+    use crate::model::passkey::Passkey;
+    use keyringd_ssh_agent_protocol::EcdsaP384SshSignature;
+    use p384::ecdsa::signature::Verifier;
+    use sha2::{Digest, Sha256};
+
+    let (ecdsa, flags, counter, client_data, extensions): (
+        &EcdsaP384SshSignature,
+        u8,
+        u32,
+        &[u8],
+        &[u8],
+    ) = match signature {
+        SshSignature::SkEcdsaP384(value) => (
+            value.signature(),
+            value.flags(),
+            value.counter(),
+            message,
+            &[],
+        ),
+        SshSignature::WebAuthnSkEcdsaP384(value) => {
+            let collected =
+                keyringd_fido::CollectedClientData::from_json_bytes(value.client_data()).unwrap();
+            assert_eq!(collected.challenge_bytes().unwrap(), message);
+            assert_eq!(collected.origin().to_string(), Passkey::WEB_AUTHN_ORIGIN);
+            (
+                value.signature(),
+                value.flags(),
+                value.counter(),
+                value.client_data(),
+                value.extensions(),
+            )
+        }
+        _ => panic!("expected a P-384 Passkey signature"),
+    };
+    let mut signed_data = Sha256::digest(Passkey::RP_ID.as_bytes()).to_vec();
+    signed_data.push(flags);
+    signed_data.extend_from_slice(&counter.to_be_bytes());
+    signed_data.extend_from_slice(extensions);
+    signed_data.extend_from_slice(&Sha256::digest(client_data));
+    let mut raw = [0; 96];
+    let (r, s) = raw.split_at_mut(48);
+    for (component, output) in [(ecdsa.r(), r), (ecdsa.s(), s)] {
+        output[48 - component.len()..].copy_from_slice(component);
+    }
+    let signature = p384::ecdsa::Signature::from_slice(&raw).unwrap();
+    let verifier = p384::ecdsa::VerifyingKey::from_sec1_bytes(public_key).unwrap();
+    verifier.verify(&signed_data, &signature).unwrap();
 }
 
 keyringd_testkit::scenario! {
@@ -400,6 +452,87 @@ keyringd_testkit::scenario! {
                     signature.algorithm(),
                     SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256
                 );
+            }
+        }
+    }
+}
+
+keyringd_testkit::scenario! {
+    group "Roaming Key P-384 integration" {
+        case "Creates, signs with, restores and recovers both P-384 Passkey formats" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(30);
+            verify "SK and WebAuthn P-384 signatures verify for CA signing and direct authentication" {
+                for format in [
+                    SshSignatureAlgorithm::SkEcdsaSha2NistP384,
+                    SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP384,
+                ] {
+                    for large_blob in [false, true] {
+                        let fido = Arc::new(if large_blob {
+                            TestPasskeyService::new().with_large_blob_support()
+                        } else {
+                            TestPasskeyService::new()
+                        });
+                        let store = Arc::new(MemoryProfileRepository::default());
+                        let application = KeyringdApplication::new(
+                            SoftwareDeviceKey::generating(), fido, store.clone(),
+                        ).unwrap();
+                        let mut request = ProfileSetupRequest::new("P-384 Passkey".into(), PasskeyChoice::CreateNew);
+                        request.passkey_signature_algorithm = format.clone();
+                        let original = application.setup_profile(
+                            &Default::default(), &Default::default(), request, |_| {},
+                            crate::test_support::reject_credential_selection,
+                        ).await.unwrap();
+                        assert_eq!(original.passkey().signature_algorithm(), format);
+                        assert_eq!(original.passkey().public_key().len(), 97);
+                        assert_eq!(
+                            original.passkey().to_ssh_public_key().algorithm(),
+                            SshKeyAlgorithm::SkEcdsaSha2NistP384,
+                        );
+                        assert!(SshPasskeyTrustEntry::from_profile(&original).as_str()
+                            .starts_with("sk-ecdsa-sha2-nistp384@openssh.com "));
+                        assert!(SshCertificateAuthorityTrustEntry::from_profile(&original).as_str()
+                            .contains(" sk-ecdsa-sha2-nistp384@openssh.com "));
+
+                        let certificate = original.device_key().certificate();
+                        assert_eq!(certificate.signature_key().algorithm(), SshKeyAlgorithm::SkEcdsaSha2NistP384);
+                        assert_eq!(certificate.signature().algorithm(), format);
+                        let signing_bytes = certificate.body().clone().prepare().unwrap().signing_bytes().to_vec();
+                        verify_p384_passkey_signature(
+                            original.passkey().public_key(), certificate.signature(), &signing_bytes,
+                        );
+                        assert_eq!(SshCertificate::from_bytes(&certificate.to_bytes()).unwrap(), *certificate);
+
+                        let handler = KeyringdAgentRequestHandler::new(application.clone());
+                        let key = original.passkey().to_ssh_public_key().into_key_blob();
+                        let message = userauth(&key);
+                        let SshAgentResponse::Signature { signature } = handler.handle(
+                            SshAgentRequest::Sign(SshAgentSignRequest::new(
+                                key, message.clone(), SshAgentSignFlags::default(),
+                            )),
+                        ).await else { panic!("missing P-384 Passkey signature") };
+                        assert_eq!(signature.algorithm(), format);
+                        verify_p384_passkey_signature(original.passkey().public_key(), &signature, &message);
+
+                        let mut recovery = ProfileSetupRequest::new("Recovered P-384 Passkey".into(), PasskeyChoice::Existing);
+                        recovery.passkey_signature_algorithm = format.clone();
+                        let recovered = application.setup_profile(
+                            &Default::default(), &Default::default(), recovery, |_| {},
+                            crate::test_support::reject_credential_selection,
+                        ).await.unwrap();
+                        assert_eq!(recovered.passkey().public_key(), original.passkey().public_key());
+                        assert_eq!(recovered.passkey().signature_algorithm(), format);
+                        assert_eq!(recovered.passkey().attestation_response().is_some(), large_blob);
+
+                        let restored = KeyringdApplication::new(
+                            SoftwareDeviceKey::generating(), TestPasskeyService::new(), store,
+                        ).unwrap();
+                        let saved = restored.profile(original.id()).unwrap();
+                        assert_eq!(saved.passkey().signature_algorithm(), format);
+                        assert_eq!(saved.passkey().public_key(), original.passkey().public_key());
+                        assert_eq!(saved.device_key().certificate().signature().algorithm(), format);
+                    }
+                }
             }
         }
     }
