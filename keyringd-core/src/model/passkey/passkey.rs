@@ -1,10 +1,11 @@
-use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
+use keyringd_fido::webauthn::CoseAlgorithmIdentifier;
+use keyringd_ssh_agent_protocol::{SshEllipticCurve, SshSignatureAlgorithm};
 use sha2::{Digest, Sha256};
 
 use crate::model::passkey::CredentialId;
 use keyringd_ssh_agent_protocol::SshPublicKey;
 
-use crate::model::passkey::PasskeyError;
+use crate::model::passkey::{PasskeyError, PasskeyPublicKey};
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -63,9 +64,9 @@ impl Passkey {
         user_handle: Vec<u8>,
         public_key: Vec<u8>,
     ) -> Result<Self, PasskeyError> {
-        Self::validate_signature_algorithm(&signature_algorithm)?;
+        let curve = Self::curve_for_signature_algorithm(&signature_algorithm)?;
         validate_user_handle(&user_handle)?;
-        validate_public_key(&public_key)?;
+        PasskeyPublicKey::from_sec1(curve, &public_key)?;
         Ok(Self {
             signature_algorithm,
             credential_id,
@@ -93,18 +94,31 @@ impl Passkey {
         self.signature_algorithm.clone()
     }
 
-    pub(crate) fn validate_signature_algorithm(
-        signature_algorithm: &SshSignatureAlgorithm,
-    ) -> Result<(), PasskeyError> {
-        if !matches!(
-            signature_algorithm,
-            SshSignatureAlgorithm::SkEcdsaSha2NistP256
-                | SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256
-        ) {
-            Err(PasskeyError::UnsupportedSignatureAlgorithm)
+    pub(crate) fn curve(&self) -> SshEllipticCurve {
+        Self::curve_for_signature_algorithm(&self.signature_algorithm)
+            .expect("Passkey signature algorithm was validated")
+    }
+
+    pub(crate) fn curve_for_signature_algorithm(
+        algorithm: &SshSignatureAlgorithm,
+    ) -> Result<SshEllipticCurve, PasskeyError> {
+        if algorithm.is_sk_ecdsa() {
+            algorithm
+                .curve()
+                .ok_or(PasskeyError::UnsupportedSignatureAlgorithm)
         } else {
-            Ok(())
+            Err(PasskeyError::UnsupportedSignatureAlgorithm)
         }
+    }
+
+    pub(crate) fn cose_algorithm_for_signature_algorithm(
+        algorithm: &SshSignatureAlgorithm,
+    ) -> Result<CoseAlgorithmIdentifier, PasskeyError> {
+        PasskeyPublicKey::cose_algorithm_for_curve(Self::curve_for_signature_algorithm(algorithm)?)
+    }
+
+    pub(crate) fn uses_webauthn_signature(&self) -> bool {
+        self.signature_algorithm.is_webauthn_sk_ecdsa()
     }
 
     pub fn credential_id(&self) -> &CredentialId {
@@ -121,8 +135,9 @@ impl Passkey {
 
     /// Encode the public key and RP ID in SSH security-key public-key format.
     pub fn to_ssh_public_key(&self) -> SshPublicKey {
-        SshPublicKey::from_sk_ecdsa_p256_pubkey(&self.public_key, Self::RP_ID)
-            .expect("Passkey guarantees a valid ECDSA P-256 public key")
+        PasskeyPublicKey::from_sec1(self.curve(), &self.public_key)
+            .expect("Passkey guarantees a valid ECDSA public key for its signature algorithm")
+            .to_ssh_public_key(Self::RP_ID)
     }
 
     /// Derive the certificate principal from the SSH public key, including its RP ID.
@@ -150,15 +165,29 @@ fn validate_user_handle(bytes: &[u8]) -> Result<(), PasskeyError> {
         Ok(())
     }
 }
-fn validate_public_key(bytes: &[u8]) -> Result<(), PasskeyError> {
-    p256::PublicKey::from_sec1_bytes(bytes).map_err(PasskeyError::InvalidPublicKey)?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use p256::elliptic_curve::sec1::ToSec1Point;
+
+    #[test]
+    fn ssh_public_key_preserves_compressed_sec1_encoding() {
+        let point = p256::SecretKey::from_slice(&[3; 32])
+            .unwrap()
+            .public_key()
+            .to_sec1_point(true);
+        let passkey = Passkey::new(
+            SshSignatureAlgorithm::SkEcdsaSha2NistP256,
+            CredentialId::new(vec![1]),
+            vec![2; Passkey::USER_HANDLE_LEN],
+            point.as_bytes().to_vec(),
+        )
+        .unwrap();
+        let SshPublicKey::SkEcdsa(key) = passkey.to_ssh_public_key() else {
+            unreachable!();
+        };
+        assert_eq!(key.q(), point.as_bytes());
+    }
 
     keyringd_testkit::scenario! {
         group "Passkey::deserialize" {

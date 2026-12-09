@@ -10,7 +10,8 @@ impl SshPasskeyTrustEntry {
     pub fn from_profile(profile: &Profile) -> Self {
         let blob = profile.passkey().to_ssh_public_key();
         Self(format!(
-            "sk-ecdsa-sha2-nistp256@openssh.com {} keyringd {} passkey",
+            "{} {} keyringd {} passkey",
+            blob.algorithm(),
             encode(&blob.to_bytes()),
             profile.display_name()
         ))

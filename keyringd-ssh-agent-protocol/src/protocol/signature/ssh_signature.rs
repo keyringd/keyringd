@@ -1,7 +1,7 @@
 use crate::protocol::codec::{SshAgentCodecError, SshReader, SshWriter};
 use crate::{
-    EcdsaP256SshSignature, EcdsaP384SshSignature, SkEcdsaP256SshSignature, SshSignatureAlgorithm,
-    WebAuthnEcdsaP256SshSignature,
+    EcdsaP256SshSignature, EcdsaP384SshSignature, SkEcdsaP256SshSignature, SshEllipticCurve,
+    SshSignatureAlgorithm, WebAuthnEcdsaP256SshSignature,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -14,6 +14,50 @@ pub enum SshSignature {
 }
 
 impl SshSignature {
+    pub fn from_sk_ecdsa_components(
+        curve: SshEllipticCurve,
+        scalars: (&[u8], &[u8]),
+        flags: u8,
+        counter: u32,
+    ) -> Result<Self, SshAgentCodecError> {
+        match curve {
+            SshEllipticCurve::NistP256 => Ok(Self::SkEcdsa(SkEcdsaP256SshSignature::new(
+                EcdsaP256SshSignature::new(scalars.0, scalars.1),
+                flags,
+                counter,
+            ))),
+            SshEllipticCurve::NistP384 => Err(SshAgentCodecError::Unsupported {
+                field: "SK signature curve",
+            }),
+        }
+    }
+
+    pub fn from_webauthn_sk_ecdsa_components(
+        curve: SshEllipticCurve,
+        scalars: (&[u8], &[u8]),
+        flags: u8,
+        counter: u32,
+        origin: String,
+        client_data: Vec<u8>,
+        extensions: Vec<u8>,
+    ) -> Result<Self, SshAgentCodecError> {
+        match curve {
+            SshEllipticCurve::NistP256 => {
+                Ok(Self::WebAuthnSkEcdsa(WebAuthnEcdsaP256SshSignature::new(
+                    EcdsaP256SshSignature::new(scalars.0, scalars.1),
+                    flags,
+                    counter,
+                    origin,
+                    client_data,
+                    extensions,
+                )))
+            }
+            SshEllipticCurve::NistP384 => Err(SshAgentCodecError::Unsupported {
+                field: "WebAuthn signature curve",
+            }),
+        }
+    }
+
     pub fn from_bytes(encoded: &[u8]) -> Result<Self, SshAgentCodecError> {
         let mut reader = SshReader::new(encoded);
         let algorithm_name = reader

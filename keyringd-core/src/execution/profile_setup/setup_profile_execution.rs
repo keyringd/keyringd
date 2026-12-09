@@ -15,7 +15,6 @@ use crate::execution::util::delete_key_best_effort;
 use crate::model::Profile;
 use crate::model::ProfileId;
 use crate::model::device_key::DeviceKey;
-use crate::model::device_key::DeviceKeyAlgorithm;
 use crate::model::device_key::LocalAuthentication;
 use crate::model::passkey::Challenge;
 use crate::model::passkey::CredentialId;
@@ -30,7 +29,6 @@ use crate::signing::fido::{
 };
 use crate::util::crypto;
 use keyringd_fido::webauthn::AuthenticationExtensionsClientInputs;
-use keyringd_fido::webauthn::CoseAlgorithmIdentifier;
 use keyringd_fido::webauthn::LargeBlobOutput;
 use keyringd_fido::webauthn::{
     AuthenticatorSelectionCriteria, CredentialProtectionPolicy, LargeBlobInput, LargeBlobSupport,
@@ -133,7 +131,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         &self,
         request: &ProfileSetupRequest,
     ) -> Result<ProfileDraft, ApplicationError> {
-        Passkey::validate_signature_algorithm(&request.passkey_signature_algorithm)
+        Passkey::curve_for_signature_algorithm(&request.passkey_signature_algorithm)
             .map_err(|_| OperationRejectionReason::UnsupportedPasskeySignatureAlgorithm)?;
         DeviceKey::validate_signature_algorithm(&request.device_key_signature_algorithm)
             .map_err(|_| OperationRejectionReason::UnsupportedDeviceKeySignatureAlgorithm)?;
@@ -166,6 +164,10 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                         })?;
                 let request_client_data = expected_client_data.clone();
                 let user = new_user_entity();
+                let cose_algorithm = Passkey::cose_algorithm_for_signature_algorithm(
+                    &draft.passkey_signature_algorithm(),
+                )
+                .expect("Passkey algorithm was validated before setup");
                 let result = passkey_service
                     .make_credential(
                         PublicKeyCredentialCreationOptions::new(
@@ -174,7 +176,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                             challenge,
                             vec![PublicKeyCredentialParameters::new(
                                 PublicKeyCredentialType::PublicKey,
-                                CoseAlgorithmIdentifier::ES256,
+                                cose_algorithm,
                             )],
                         )
                         .with_extensions(
@@ -234,17 +236,23 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                     credential.response().client_data_json().to_vec(),
                 )
                 .map_err(|e| ApplicationError::InvalidAuthenticatorResponse(e.into()))?;
+                let credential_public_key = attested.credential_public_key();
+                if credential_public_key.algorithm() != cose_algorithm {
+                    return Err(ApplicationError::InvalidAuthenticatorResponse(
+                        "authenticator returned a different public-key algorithm".into(),
+                    ));
+                }
+                let public_key =
+                    credential_public_key
+                        .ecdsa_sec1_public_key()
+                        .map_err(|error| {
+                            ApplicationError::InvalidAuthenticatorResponse(error.into())
+                        })?;
                 let passkey = Passkey::new(
                     draft.passkey_signature_algorithm(),
                     CredentialId::new(credential.raw_id().to_vec()),
                     user.id().to_vec(),
-                    attested
-                        .credential_public_key()
-                        .es256_sec1_public_key()
-                        .map_err(|error| {
-                            ApplicationError::InvalidAuthenticatorResponse(error.into())
-                        })?
-                        .to_vec(),
+                    public_key,
                 )
                 .map_err(|error| ApplicationError::InvalidAuthenticatorResponse(error.into()))?;
                 let passkey = passkey
@@ -338,8 +346,13 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
             progress_reporter.report_progress(ProfileSetupProgress::RecoveringPasskeyPublicKey);
             (
                 None,
-                self.recover_public_key(cancellation, fido_target, &assertion)
-                    .await?,
+                self.recover_public_key(
+                    cancellation,
+                    fido_target,
+                    &assertion,
+                    &draft.passkey_signature_algorithm(),
+                )
+                .await?,
             )
         };
         let user_handle = assertion
@@ -379,13 +392,19 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         cancellation: &CancellationToken,
         fido_target: &mut FidoOperationTarget,
         assertion1: &GetAssertionResult,
+        algorithm: &SshSignatureAlgorithm,
     ) -> Result<Vec<u8>, ApplicationError> {
         self.passkey_service
             .run_with_cancellable_wait(cancellation, |passkey_service| async {
                 let signed_data1 = assertion1.signed_data();
-                let candidates =
-                    crypto::candidates(&signed_data1, assertion1.response().signature())
-                        .map_err(|error| ApplicationError::Passkey(Box::new(error)))?;
+                let curve = Passkey::curve_for_signature_algorithm(algorithm)
+                    .expect("Passkey algorithm was validated before setup");
+                let candidates = crypto::RecoveryCandidates::from_signature(
+                    curve,
+                    &signed_data1,
+                    assertion1.response().signature(),
+                )
+                .map_err(|error| ApplicationError::Passkey(Box::new(error)))?;
                 let challenge2 = Challenge::generate();
                 let credential = assertion1.credential();
                 let options =
@@ -401,12 +420,9 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                     .await?;
                 let assertion2 = assertions.select(Some(credential.id()))?;
                 let signed_data2 = assertion2.signed_data();
-                crypto::identify(
-                    &candidates,
-                    &signed_data2,
-                    assertion2.response().signature(),
-                )
-                .map_err(|error| ApplicationError::Passkey(Box::new(error)))
+                candidates
+                    .identify(&signed_data2, assertion2.response().signature())
+                    .map_err(|error| ApplicationError::Passkey(Box::new(error)))
             })
             .await
     }
@@ -420,15 +436,9 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         passkey_choice: PasskeyChoice,
         progress_reporter: &mut impl ProfileSetupProgressReporter,
     ) -> Result<Profile, ApplicationError> {
-        let algorithm = match draft.device_key_signature_algorithm() {
-            SshSignatureAlgorithm::EcdsaSha2NistP384 => DeviceKeyAlgorithm::EcdsaP384,
-            SshSignatureAlgorithm::EcdsaSha2NistP256
-            | SshSignatureAlgorithm::SkEcdsaSha2NistP256
-            | SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256 => DeviceKeyAlgorithm::EcdsaP256,
-            SshSignatureAlgorithm::Unsupported(_) => {
-                unreachable!("Device Key signature algorithm was validated before setup")
-            }
-        };
+        let algorithm =
+            DeviceKey::algorithm_for_signature_algorithm(&draft.device_key_signature_algorithm())
+                .expect("Device Key signature algorithm was validated before setup");
         let DeviceKeyMaterial { handle, public_key } = self
             .device_key_service
             .generate_key(

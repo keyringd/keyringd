@@ -1,10 +1,10 @@
 use super::SshSigner;
+use super::ecdsa_signature::EcdsaSignature;
 use crate::application::ApplicationError;
-use crate::model::EcdsaP256Signature;
 use crate::signing::fido::FidoAssertionProvider;
 use keyringd_fido::CollectedClientData;
 use keyringd_fido_client::{ClientData, ClientDataProviderError};
-use keyringd_ssh_agent_protocol::{SshSignature, WebAuthnEcdsaP256SshSignature};
+use keyringd_ssh_agent_protocol::{SshEllipticCurve, SshSignature};
 use std::sync::Arc;
 
 // RP ID hash (32 bytes), flags (1 byte), and signature counter (4 bytes).
@@ -13,11 +13,16 @@ const AUTHENTICATOR_DATA_HEADER_LEN: usize = 32 + 1 + 4;
 pub(crate) struct WebAuthnSkEcdsaSshSigner<S> {
     provider: S,
     origin: String,
+    curve: SshEllipticCurve,
 }
 
 impl<S: FidoAssertionProvider> WebAuthnSkEcdsaSshSigner<S> {
-    pub fn new(provider: S, origin: String) -> Self {
-        Self { provider, origin }
+    pub fn new(provider: S, origin: String, curve: SshEllipticCurve) -> Self {
+        Self {
+            provider,
+            origin,
+            curve,
+        }
     }
 
     pub(crate) async fn sign_with_options(
@@ -60,10 +65,11 @@ impl<S: FidoAssertionProvider> WebAuthnSkEcdsaSshSigner<S> {
                 "WebAuthn client data does not match the SSH message".into(),
             ));
         }
-        Ok(WebAuthnEcdsaP256SshSignature::new(
-            EcdsaP256Signature::from_der(response.signature())
-                .map_err(|error| ApplicationError::InvalidAuthenticatorResponse(error.into()))?
-                .to_ssh_signature(),
+        let signature = EcdsaSignature::from_der(self.curve, response.signature())
+            .map_err(|error| ApplicationError::InvalidAuthenticatorResponse(error.into()))?;
+        SshSignature::from_webauthn_sk_ecdsa_components(
+            self.curve,
+            (signature.r(), signature.s()),
             response.authenticator_data().flags(),
             response.authenticator_data().sign_count(),
             collected.origin().to_string(),
@@ -71,7 +77,7 @@ impl<S: FidoAssertionProvider> WebAuthnSkEcdsaSshSigner<S> {
             // Preserve the signed CBOR bytes rather than re-encoding extension values.
             response.authenticator_data().raw()[AUTHENTICATOR_DATA_HEADER_LEN..].to_vec(),
         )
-        .into_signature())
+        .map_err(|error| ApplicationError::InvariantViolation(error.into()))
     }
 }
 
@@ -106,7 +112,11 @@ mod tests {
                 timeout: std::time::Duration::from_secs(10);
                 verify "preserve the authenticator extension bytes and verify the resulting signature" {
                     for extensions in [&[][..], &[0xa1, 0x61, b'x', 0xf5][..]] {
-                        let mut signer = WebAuthnSkEcdsaSshSigner::new(TestFidoAssertionProvider::new("ssh:keyringd", extensions), "https://keyringd.example".into());
+                        let mut signer = WebAuthnSkEcdsaSshSigner::new(
+                            TestFidoAssertionProvider::new("ssh:keyringd", extensions),
+                            "https://keyringd.example".into(),
+                            SshEllipticCurve::NistP256,
+                        );
                         let message = b"SSH message";
                         let signature = signer.sign(message).await.unwrap();
                         assert_eq!(

@@ -1,4 +1,4 @@
-use super::{CredentialId, Passkey, PasskeyAttestationResponseError};
+use super::{CredentialId, Passkey, PasskeyAttestationResponseError, PasskeyPublicKey};
 use keyringd_fido::CborItem;
 use keyringd_fido::webauthn::{AttestationObject, CollectedClientData};
 use keyringd_fido_client::GetAssertionResult;
@@ -45,16 +45,17 @@ impl PasskeyAttestationResponse {
         let object = value.object()?;
         let data = object.authenticator_data();
         let client = CollectedClientData::from_json_bytes(&value.client_data_json)?;
-        if data.attested_credential_data().is_none()
-            || data.rp_id_hash() != Sha256::digest(Passkey::RP_ID.as_bytes()).as_slice()
+        if data.rp_id_hash() != Sha256::digest(Passkey::RP_ID.as_bytes()).as_slice()
             || client.ceremony_type() != "webauthn.create"
             || client.origin().to_string() != Passkey::WEB_AUTHN_ORIGIN
             || client.cross_origin() == Some(true)
         {
             return Err(PasskeyAttestationResponseError::Context);
         }
-        p256::PublicKey::from_sec1_bytes(&value.public_key()?)
-            .map_err(|_| PasskeyAttestationResponseError::Context)?;
+        let attested = data
+            .attested_credential_data()
+            .ok_or(PasskeyAttestationResponseError::Context)?;
+        PasskeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
         Ok(value)
     }
     pub fn attestation_object(&self) -> &[u8] {
@@ -68,56 +69,37 @@ impl PasskeyAttestationResponse {
             &self.attestation_object,
         )?)
     }
-    pub(crate) fn public_key(&self) -> Result<Vec<u8>, PasskeyAttestationResponseError> {
-        Ok(self
-            .object()?
+    fn attested_key(&self) -> Result<(Vec<u8>, PasskeyPublicKey), PasskeyAttestationResponseError> {
+        let object = self.object()?;
+        let attested = object
             .authenticator_data()
             .attested_credential_data()
-            .ok_or(PasskeyAttestationResponseError::Context)?
-            .credential_public_key()
-            .es256_sec1_public_key()?
-            .to_vec())
+            .ok_or(PasskeyAttestationResponseError::Context)?;
+        let key = PasskeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
+        Ok((attested.credential_id().to_vec(), key))
     }
     pub(crate) fn matches(&self, id: &CredentialId, key: &[u8]) -> bool {
-        let Ok(object) = self.object() else {
-            return false;
-        };
-        let Some(attested) = object.authenticator_data().attested_credential_data() else {
-            return false;
-        };
-        attested.credential_id() == id.as_bytes()
-            && p256::PublicKey::from_sec1_bytes(key).ok()
-                == self
-                    .public_key()
-                    .ok()
-                    .and_then(|q| p256::PublicKey::from_sec1_bytes(&q).ok())
+        self.attested_key()
+            .is_ok_and(|(attested_id, attested_key)| {
+                attested_id == id.as_bytes() && attested_key.matches_sec1(key)
+            })
     }
     pub(crate) fn verify_assertion(
         &self,
         assertion: &GetAssertionResult,
     ) -> Result<Vec<u8>, PasskeyAttestationResponseError> {
-        use p256::ecdsa::signature::Verifier;
-        let key = self.public_key()?;
+        let (id, key) = self.attested_key()?;
         if assertion.response().authenticator_data().rp_id_hash()
             != Sha256::digest(Passkey::RP_ID.as_bytes()).as_slice()
         {
             return Err(PasskeyAttestationResponseError::Context);
         }
-        if !self.matches(
-            &CredentialId::new(assertion.credential().id().to_vec()),
-            &key,
-        ) {
+        if id != assertion.credential().id() {
             return Err(PasskeyAttestationResponseError::Context);
         }
         let data = assertion.signed_data();
-        let verifier = p256::ecdsa::VerifyingKey::from_sec1_bytes(&key)
-            .map_err(|_| PasskeyAttestationResponseError::Signature)?;
-        let signature = p256::ecdsa::Signature::from_der(assertion.response().signature())
-            .map_err(|_| PasskeyAttestationResponseError::Signature)?;
-        verifier
-            .verify(&data, &signature)
-            .map_err(|_| PasskeyAttestationResponseError::Signature)?;
-        Ok(key)
+        key.verify_der_signature(&data, assertion.response().signature())?;
+        Ok(key.to_sec1_bytes())
     }
     pub(crate) fn to_large_blob(&self) -> Result<Vec<u8>, PasskeyAttestationResponseError> {
         Ok(CborItem::Array(vec![

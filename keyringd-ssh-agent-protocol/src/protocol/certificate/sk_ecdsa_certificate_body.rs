@@ -37,16 +37,12 @@ impl SkEcdsaCertificateBody {
     }
 
     pub(super) fn algorithm(&self) -> SshKeyAlgorithm {
-        match self.curve {
-            SshEllipticCurve::NistP256 => SshKeyAlgorithm::SkEcdsaSha2NistP256Certificate,
-            SshEllipticCurve::NistP384 => {
-                unreachable!("P-384 SK certificates are not supported yet")
-            }
-        }
+        SshKeyAlgorithm::sk_ecdsa_certificate(self.curve)
+            .expect("validated SK certificate has a supported SSH algorithm")
     }
 
     pub(super) fn validate(&self) -> Result<(), SshAgentCodecError> {
-        if self.curve != SshEllipticCurve::NistP256 {
+        if SshKeyAlgorithm::sk_ecdsa_certificate(self.curve).is_none() {
             return Err(SshAgentCodecError::Unsupported {
                 field: "SK-ECDSA certificate curve",
             });

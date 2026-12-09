@@ -1,18 +1,19 @@
 use super::SshSigner;
+use super::ecdsa_signature::EcdsaSignature;
 use crate::application::ApplicationError;
-use crate::model::EcdsaP256Signature;
 use crate::signing::fido::FidoAssertionProvider;
 use keyringd_fido_client::ClientData;
-use keyringd_ssh_agent_protocol::{SkEcdsaP256SshSignature, SshSignature};
+use keyringd_ssh_agent_protocol::{SshEllipticCurve, SshSignature};
 use std::sync::Arc;
 
 pub(crate) struct SkEcdsaSshSigner<S> {
     provider: S,
+    curve: SshEllipticCurve,
 }
 
 impl<S: FidoAssertionProvider> SkEcdsaSshSigner<S> {
-    pub fn new(provider: S) -> Self {
-        Self { provider }
+    pub fn new(provider: S, curve: SshEllipticCurve) -> Self {
+        Self { provider, curve }
     }
 
     pub(crate) async fn sign_with_options(
@@ -43,14 +44,15 @@ impl<S: FidoAssertionProvider> SkEcdsaSshSigner<S> {
                 "security-key client data does not match the SSH message".into(),
             ));
         }
-        Ok(SkEcdsaP256SshSignature::new(
-            EcdsaP256Signature::from_der(response.signature())
-                .map_err(|error| ApplicationError::InvalidAuthenticatorResponse(error.into()))?
-                .to_ssh_signature(),
+        let signature = EcdsaSignature::from_der(self.curve, response.signature())
+            .map_err(|error| ApplicationError::InvalidAuthenticatorResponse(error.into()))?;
+        SshSignature::from_sk_ecdsa_components(
+            self.curve,
+            (signature.r(), signature.s()),
             response.authenticator_data().flags(),
             response.authenticator_data().sign_count(),
         )
-        .into_signature())
+        .map_err(|error| ApplicationError::InvariantViolation(error.into()))
     }
 }
 
@@ -75,8 +77,10 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
                 verify "fail signing when authenticator extensions cannot travel in the SSH signature" {
-                    let mut signer =
-                        SkEcdsaSshSigner::new(TestFidoAssertionProvider::new("ssh:keyringd", &[0xa0]));
+                    let mut signer = SkEcdsaSshSigner::new(
+                        TestFidoAssertionProvider::new("ssh:keyringd", &[0xa0]),
+                        SshEllipticCurve::NistP256,
+                    );
                     let error = signer.sign(b"SSH message").await.unwrap_err();
                     assert!(error.to_string().contains("cannot encode"));
                 }
@@ -86,7 +90,10 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
                 verify "return the authenticator signature for verification by the relying party" {
-                    let mut signer = SkEcdsaSshSigner::new(TestFidoAssertionProvider::new("ssh:different", &[]));
+                    let mut signer = SkEcdsaSshSigner::new(
+                        TestFidoAssertionProvider::new("ssh:different", &[]),
+                        SshEllipticCurve::NistP256,
+                    );
                     let signature = signer.sign(b"SSH message").await.unwrap();
                     assert_eq!(
                         signature.algorithm(),

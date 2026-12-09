@@ -1,4 +1,4 @@
-use super::{EcdsaPublicKey, SshEllipticCurve};
+use super::{EcdsaPublicKey, SshEllipticCurve, SshKeyAlgorithm};
 use crate::SshAgentCodecError;
 
 /// The curve, Q, and application fields of an SSH SK-ECDSA public key.
@@ -14,7 +14,7 @@ impl SkEcdsaPublicKey {
         q: &[u8],
         application: impl Into<Vec<u8>>,
     ) -> Result<Self, SshAgentCodecError> {
-        if curve != SshEllipticCurve::NistP256 {
+        if SshKeyAlgorithm::sk_ecdsa_public_key(curve).is_none() {
             return Err(SshAgentCodecError::Unsupported {
                 field: "SK-ECDSA public key curve",
             });
