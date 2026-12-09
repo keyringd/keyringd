@@ -44,16 +44,14 @@ mod tests {
     use p384::elliptic_curve::sec1::ToSec1Point;
 
     #[test]
-    fn rejects_p384_until_its_sk_algorithm_is_supported() {
+    fn accepts_p384_when_its_sk_algorithm_is_supported() {
         let q = p384::SecretKey::from_slice(&[1; 48])
             .unwrap()
             .public_key()
             .to_sec1_point(false);
-        assert!(matches!(
-            SkEcdsaPublicKey::new(SshEllipticCurve::NistP384, q.as_bytes(), b"ssh:"),
-            Err(SshAgentCodecError::Unsupported {
-                field: "SK-ECDSA public key curve"
-            })
-        ));
+        let key = SkEcdsaPublicKey::new(SshEllipticCurve::NistP384, q.as_bytes(), b"ssh:").unwrap();
+        assert_eq!(key.curve(), SshEllipticCurve::NistP384);
+        assert_eq!(key.q(), q.as_bytes());
+        assert_eq!(key.application(), b"ssh:");
     }
 }

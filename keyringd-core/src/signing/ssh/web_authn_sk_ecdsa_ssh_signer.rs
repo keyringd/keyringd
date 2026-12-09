@@ -105,6 +105,13 @@ mod tests {
         scalar
     }
 
+    fn scalar_p384(mpint: &[u8]) -> [u8; 48] {
+        let mpint = mpint.strip_prefix(&[0]).unwrap_or(mpint);
+        let mut scalar = [0; 48];
+        scalar[48 - mpint.len()..].copy_from_slice(mpint);
+        scalar
+    }
+
     keyringd_testkit::scenario! {
         group "WebAuthnSkEcdsaSshSigner::sign" {
             case "Transmits exact extensions and retains a verifiable signature" {
@@ -142,6 +149,36 @@ mod tests {
                             .verify(&signed_data, &Signature::from_scalars(r, s).unwrap())
                             .unwrap();
                     }
+                }
+            }
+
+            case "Signs P-384 WebAuthn data with the transmitted extensions" {
+                async: tokio;
+                timeout: std::time::Duration::from_secs(10);
+                verify "the P-384 ECDSA signature covers the exact client data and extensions" {
+                    let extensions = [0xa1, 0x61, b'x', 0xf5];
+                    let provider = TestFidoAssertionProvider::new("ssh:keyringd", &extensions)
+                        .with_curve(SshEllipticCurve::NistP384);
+                    let mut signer = WebAuthnSkEcdsaSshSigner::new(
+                        provider, "https://keyringd.example".into(),
+                        SshEllipticCurve::NistP384,
+                    );
+                    let signature = signer.sign(b"SSH message").await.unwrap();
+                    let SshSignature::WebAuthnSkEcdsaP384(signature) = signature else {
+                        panic!("expected a P-384 WebAuthn signature");
+                    };
+                    assert_eq!(signature.extensions(), extensions);
+                    let mut signed_data = Sha256::digest(b"ssh:keyringd").to_vec();
+                    signed_data.push(signature.flags());
+                    signed_data.extend_from_slice(&signature.counter().to_be_bytes());
+                    signed_data.extend_from_slice(signature.extensions());
+                    signed_data.extend_from_slice(&Sha256::digest(signature.client_data()));
+                    let r = scalar_p384(signature.signature().r());
+                    let s = scalar_p384(signature.signature().s());
+                    let key = p384::ecdsa::SigningKey::from_slice(&[1; 48]).unwrap();
+                    key.verifying_key().verify(
+                        &signed_data, &p384::ecdsa::Signature::from_scalars(r, s).unwrap(),
+                    ).unwrap();
                 }
             }
         }

@@ -171,22 +171,31 @@ mod tests {
     use p256::elliptic_curve::sec1::ToSec1Point;
 
     #[test]
-    fn ssh_public_key_preserves_compressed_sec1_encoding() {
-        let point = p256::SecretKey::from_slice(&[3; 32])
+    fn ssh_public_keys_preserve_compressed_sec1_encodings() {
+        let p256 = p256::SecretKey::from_slice(&[3; 32])
             .unwrap()
             .public_key()
             .to_sec1_point(true);
-        let passkey = Passkey::new(
-            SshSignatureAlgorithm::SkEcdsaSha2NistP256,
-            CredentialId::new(vec![1]),
-            vec![2; Passkey::USER_HANDLE_LEN],
-            point.as_bytes().to_vec(),
-        )
-        .unwrap();
-        let SshPublicKey::SkEcdsa(key) = passkey.to_ssh_public_key() else {
-            unreachable!();
-        };
-        assert_eq!(key.q(), point.as_bytes());
+        let p384 = p384::SecretKey::from_slice(&[3; 48])
+            .unwrap()
+            .public_key()
+            .to_sec1_point(true);
+        for (algorithm, bytes) in [
+            (SshSignatureAlgorithm::SkEcdsaSha2NistP256, p256.as_bytes()),
+            (SshSignatureAlgorithm::SkEcdsaSha2NistP384, p384.as_bytes()),
+        ] {
+            let passkey = Passkey::new(
+                algorithm,
+                CredentialId::new(vec![1]),
+                vec![2; Passkey::USER_HANDLE_LEN],
+                bytes.to_vec(),
+            )
+            .unwrap();
+            let SshPublicKey::SkEcdsa(key) = passkey.to_ssh_public_key() else {
+                unreachable!();
+            };
+            assert_eq!(key.q(), bytes);
+        }
     }
 
     keyringd_testkit::scenario! {
@@ -277,6 +286,31 @@ mod tests {
                         let mut encoded = serde_json::to_value(original).unwrap();
                         encoded["signatureAlgorithm"] = serde_json::to_value(format).unwrap();
                         assert_eq!(serde_json::from_value::<Passkey>(encoded).is_ok(), allowed);
+                    }
+                }
+            }
+
+
+            case "Matches P-384 algorithms to P-384 public keys when constructing or restoring" {
+                verify "P-384 Passkeys round-trip and reject a key from the other curve" {
+                    use crate::test_support::ModelProfileFixture;
+                    for format in [
+                        SshSignatureAlgorithm::SkEcdsaSha2NistP384,
+                        SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP384,
+                    ] {
+                        let passkey = ModelProfileFixture::passkey(format.clone());
+                        assert_eq!(passkey.to_ssh_public_key().algorithm(),
+                            keyringd_ssh_agent_protocol::SshKeyAlgorithm::SkEcdsaSha2NistP384);
+                        let restored: Passkey = serde_json::from_value(
+                            serde_json::to_value(&passkey).unwrap(),
+                        ).unwrap();
+                        assert_eq!(restored.signature_algorithm(), format);
+                        assert_eq!(restored.public_key(), passkey.public_key());
+                        assert!(matches!(
+                            Passkey::new(format, CredentialId::new(vec![1]), vec![7; 32],
+                                ModelProfileFixture::p256_public_key(7)),
+                            Err(PasskeyError::InvalidPublicKey(_)),
+                        ));
                     }
                 }
             }

@@ -5,7 +5,9 @@ pub enum SshSignatureAlgorithm {
     EcdsaSha2NistP256,
     EcdsaSha2NistP384,
     SkEcdsaSha2NistP256,
+    SkEcdsaSha2NistP384,
     WebAuthnSkEcdsaSha2NistP256,
+    WebAuthnSkEcdsaSha2NistP384,
     Unsupported(String),
 }
 
@@ -16,7 +18,9 @@ impl SshSignatureAlgorithm {
             "ecdsa-sha2-nistp256" => Self::EcdsaSha2NistP256,
             "ecdsa-sha2-nistp384" => Self::EcdsaSha2NistP384,
             "sk-ecdsa-sha2-nistp256@openssh.com" => Self::SkEcdsaSha2NistP256,
+            "sk-ecdsa-sha2-nistp384@openssh.com" => Self::SkEcdsaSha2NistP384,
             "webauthn-sk-ecdsa-sha2-nistp256@openssh.com" => Self::WebAuthnSkEcdsaSha2NistP256,
+            "webauthn-sk-ecdsa-sha2-nistp384@openssh.com" => Self::WebAuthnSkEcdsaSha2NistP384,
             name => Self::Unsupported(name.to_owned()),
         })
     }
@@ -26,7 +30,9 @@ impl SshSignatureAlgorithm {
             Self::EcdsaSha2NistP256 => "ecdsa-sha2-nistp256",
             Self::EcdsaSha2NistP384 => "ecdsa-sha2-nistp384",
             Self::SkEcdsaSha2NistP256 => "sk-ecdsa-sha2-nistp256@openssh.com",
+            Self::SkEcdsaSha2NistP384 => "sk-ecdsa-sha2-nistp384@openssh.com",
             Self::WebAuthnSkEcdsaSha2NistP256 => "webauthn-sk-ecdsa-sha2-nistp256@openssh.com",
+            Self::WebAuthnSkEcdsaSha2NistP384 => "webauthn-sk-ecdsa-sha2-nistp384@openssh.com",
             Self::Unsupported(name) => name,
         }
     }
@@ -40,7 +46,9 @@ impl SshSignatureAlgorithm {
             Self::EcdsaSha2NistP256
             | Self::SkEcdsaSha2NistP256
             | Self::WebAuthnSkEcdsaSha2NistP256 => Some(SshEllipticCurve::NistP256),
-            Self::EcdsaSha2NistP384 => Some(SshEllipticCurve::NistP384),
+            Self::EcdsaSha2NistP384
+            | Self::SkEcdsaSha2NistP384
+            | Self::WebAuthnSkEcdsaSha2NistP384 => Some(SshEllipticCurve::NistP384),
             Self::Unsupported(_) => None,
         }
     }
@@ -48,12 +56,18 @@ impl SshSignatureAlgorithm {
     pub fn is_sk_ecdsa(&self) -> bool {
         matches!(
             self,
-            Self::SkEcdsaSha2NistP256 | Self::WebAuthnSkEcdsaSha2NistP256
+            Self::SkEcdsaSha2NistP256
+                | Self::SkEcdsaSha2NistP384
+                | Self::WebAuthnSkEcdsaSha2NistP256
+                | Self::WebAuthnSkEcdsaSha2NistP384
         )
     }
 
     pub fn is_webauthn_sk_ecdsa(&self) -> bool {
-        matches!(self, Self::WebAuthnSkEcdsaSha2NistP256)
+        matches!(
+            self,
+            Self::WebAuthnSkEcdsaSha2NistP256 | Self::WebAuthnSkEcdsaSha2NistP384
+        )
     }
 }
 

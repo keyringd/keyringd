@@ -50,11 +50,20 @@ impl ModelProfileFixture {
     }
 
     pub(crate) fn passkey(format: SshSignatureAlgorithm) -> Passkey {
+        let public_key = if matches!(
+            format,
+            SshSignatureAlgorithm::SkEcdsaSha2NistP384
+                | SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP384
+        ) {
+            Self::p384_public_key(7)
+        } else {
+            Self::p256_public_key(7)
+        };
         Passkey::new(
             format.clone(),
             CredentialId::new(vec![1, 2]),
             vec![7; 32],
-            Self::p256_public_key(7),
+            public_key,
         )
         .unwrap()
     }

@@ -1,6 +1,6 @@
 use ecdsa::RecoveryId;
 use keyringd_ssh_agent_protocol::SshEllipticCurve;
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha256, Sha384};
 
 use super::RecoveryError;
 
@@ -58,6 +58,41 @@ impl EcKeyRecoveryCurve for p256::NistP256 {
     }
 }
 
+impl EcKeyRecoveryCurve for p384::NistP384 {
+    type Signature = p384::ecdsa::Signature;
+    type VerifyingKey = p384::ecdsa::VerifyingKey;
+
+    const RECOVERY_ID_COUNT: u8 = 4;
+
+    fn prehash(data: &[u8]) -> Vec<u8> {
+        Sha384::digest(data).to_vec()
+    }
+
+    fn signature_from_der(bytes: &[u8]) -> Result<Self::Signature, ecdsa::Error> {
+        Self::Signature::from_der(bytes)
+    }
+
+    fn recover(
+        prehash: &[u8],
+        signature: &Self::Signature,
+        id: RecoveryId,
+    ) -> Option<Self::VerifyingKey> {
+        Self::VerifyingKey::recover_from_prehash(prehash, signature, id).ok()
+    }
+
+    fn public_key_from_sec1(bytes: &[u8]) -> Result<Self::VerifyingKey, ecdsa::Error> {
+        Self::VerifyingKey::from_sec1_bytes(bytes)
+    }
+
+    fn public_key_to_sec1(key: &Self::VerifyingKey) -> Vec<u8> {
+        key.to_sec1_point(false).as_bytes().to_vec()
+    }
+
+    fn verifies(prehash: &[u8], signature: &Self::Signature, key: &Self::VerifyingKey) -> bool {
+        ecdsa::signature::hazmat::PrehashVerifier::verify_prehash(key, prehash, signature).is_ok()
+    }
+}
+
 pub(crate) fn candidates(
     curve: SshEllipticCurve,
     signed_data: &[u8],
@@ -65,7 +100,7 @@ pub(crate) fn candidates(
 ) -> Result<Vec<Vec<u8>>, RecoveryError> {
     match curve {
         SshEllipticCurve::NistP256 => candidates_for::<p256::NistP256>(signed_data, signature_der),
-        SshEllipticCurve::NistP384 => Err(RecoveryError::UnsupportedCurve),
+        SshEllipticCurve::NistP384 => candidates_for::<p384::NistP384>(signed_data, signature_der),
     }
 }
 
@@ -79,7 +114,9 @@ pub(crate) fn identify(
         SshEllipticCurve::NistP256 => {
             identify_for::<p256::NistP256>(candidates, signed_data, signature_der)
         }
-        SshEllipticCurve::NistP384 => Err(RecoveryError::UnsupportedCurve),
+        SshEllipticCurve::NistP384 => {
+            identify_for::<p384::NistP384>(candidates, signed_data, signature_der)
+        }
     }
 }
 
@@ -173,6 +210,25 @@ mod tests {
                 }
                 then "both mathematically valid public-key candidates are returned" {
                     assert_eq!(cands.len(), 2);
+                }
+            }
+        }
+    }
+
+    keyringd_testkit::scenario! {
+        group "P-384 key recovery" {
+            case "Recovers the P-384 public key from two assertions" {
+                verify "the second SHA-384 ECDSA signature identifies the correct recovery candidate" {
+                    let signing_key = p384::ecdsa::SigningKey::from_slice(&[3; 48]).unwrap();
+                    let expected = signing_key.verifying_key().to_sec1_point(false).as_bytes().to_vec();
+                    let sign_p384 = |message: &[u8]| {
+                        let (signature, _): (p384::ecdsa::Signature, _) = signing_key
+                            .sign_prehash(&Sha384::digest(message)).unwrap();
+                        signature.to_der().to_bytes().to_vec()
+                    };
+                    let candidates = candidates(SshEllipticCurve::NistP384, b"first", &sign_p384(b"first")).unwrap();
+                    assert!(candidates.len() >= 2);
+                    assert_eq!(identify(SshEllipticCurve::NistP384, &candidates, b"second", &sign_p384(b"second")).unwrap(), expected);
                 }
             }
         }

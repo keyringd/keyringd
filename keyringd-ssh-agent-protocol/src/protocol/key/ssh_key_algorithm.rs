@@ -9,6 +9,8 @@ pub enum SshKeyAlgorithm {
     EcdsaSha2NistP384Certificate,
     SkEcdsaSha2NistP256,
     SkEcdsaSha2NistP256Certificate,
+    SkEcdsaSha2NistP384,
+    SkEcdsaSha2NistP384Certificate,
     Unsupported(String),
 }
 
@@ -22,6 +24,8 @@ impl SshKeyAlgorithm {
             "ecdsa-sha2-nistp384-cert-v01@openssh.com" => Self::EcdsaSha2NistP384Certificate,
             "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com" => Self::SkEcdsaSha2NistP256Certificate,
             "sk-ecdsa-sha2-nistp256@openssh.com" => Self::SkEcdsaSha2NistP256,
+            "sk-ecdsa-sha2-nistp384-cert-v01@openssh.com" => Self::SkEcdsaSha2NistP384Certificate,
+            "sk-ecdsa-sha2-nistp384@openssh.com" => Self::SkEcdsaSha2NistP384,
             name => Self::Unsupported(name.to_owned()),
         })
     }
@@ -34,6 +38,8 @@ impl SshKeyAlgorithm {
             Self::EcdsaSha2NistP384Certificate => "ecdsa-sha2-nistp384-cert-v01@openssh.com",
             Self::SkEcdsaSha2NistP256Certificate => "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com",
             Self::SkEcdsaSha2NistP256 => "sk-ecdsa-sha2-nistp256@openssh.com",
+            Self::SkEcdsaSha2NistP384Certificate => "sk-ecdsa-sha2-nistp384-cert-v01@openssh.com",
+            Self::SkEcdsaSha2NistP384 => "sk-ecdsa-sha2-nistp384@openssh.com",
             Self::Unsupported(name) => name,
         }
     }
@@ -48,9 +54,10 @@ impl SshKeyAlgorithm {
             | Self::EcdsaSha2NistP256Certificate
             | Self::SkEcdsaSha2NistP256
             | Self::SkEcdsaSha2NistP256Certificate => Some(SshEllipticCurve::NistP256),
-            Self::EcdsaSha2NistP384 | Self::EcdsaSha2NistP384Certificate => {
-                Some(SshEllipticCurve::NistP384)
-            }
+            Self::EcdsaSha2NistP384
+            | Self::EcdsaSha2NistP384Certificate
+            | Self::SkEcdsaSha2NistP384
+            | Self::SkEcdsaSha2NistP384Certificate => Some(SshEllipticCurve::NistP384),
             Self::Unsupported(_) => None,
         }
     }
@@ -65,7 +72,7 @@ impl SshKeyAlgorithm {
     pub(crate) fn sk_ecdsa_public_key(curve: SshEllipticCurve) -> Option<Self> {
         match curve {
             SshEllipticCurve::NistP256 => Some(Self::SkEcdsaSha2NistP256),
-            SshEllipticCurve::NistP384 => None,
+            SshEllipticCurve::NistP384 => Some(Self::SkEcdsaSha2NistP384),
         }
     }
 
@@ -79,7 +86,7 @@ impl SshKeyAlgorithm {
     pub(crate) fn sk_ecdsa_certificate(curve: SshEllipticCurve) -> Option<Self> {
         match curve {
             SshEllipticCurve::NistP256 => Some(Self::SkEcdsaSha2NistP256Certificate),
-            SshEllipticCurve::NistP384 => None,
+            SshEllipticCurve::NistP384 => Some(Self::SkEcdsaSha2NistP384Certificate),
         }
     }
 
@@ -88,7 +95,7 @@ impl SshKeyAlgorithm {
     }
 
     pub(crate) fn is_sk_ecdsa_public_key(&self) -> bool {
-        matches!(self, Self::SkEcdsaSha2NistP256)
+        matches!(self, Self::SkEcdsaSha2NistP256 | Self::SkEcdsaSha2NistP384)
     }
 
     pub(crate) fn is_ecdsa_certificate(&self) -> bool {
@@ -99,7 +106,10 @@ impl SshKeyAlgorithm {
     }
 
     pub(crate) fn is_sk_ecdsa_certificate(&self) -> bool {
-        matches!(self, Self::SkEcdsaSha2NistP256Certificate)
+        matches!(
+            self,
+            Self::SkEcdsaSha2NistP256Certificate | Self::SkEcdsaSha2NistP384Certificate
+        )
     }
 }
 

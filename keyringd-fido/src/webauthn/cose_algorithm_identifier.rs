@@ -9,6 +9,7 @@ pub struct CoseAlgorithmIdentifier(i32);
 
 impl CoseAlgorithmIdentifier {
     pub const ES256: Self = Self(-7);
+    pub const ES384: Self = Self(-35);
 
     pub const fn new(value: i32) -> Self {
         Self(value)
@@ -21,6 +22,7 @@ impl CoseAlgorithmIdentifier {
     pub(crate) const fn ecdsa_curve(self) -> Option<CoseEllipticCurve> {
         match self {
             Self::ES256 => Some(CoseEllipticCurve::P256),
+            Self::ES384 => Some(CoseEllipticCurve::P384),
             _ => None,
         }
     }

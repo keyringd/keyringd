@@ -1,7 +1,8 @@
 use crate::protocol::codec::{SshAgentCodecError, SshReader, SshWriter};
 use crate::{
-    EcdsaP256SshSignature, EcdsaP384SshSignature, SkEcdsaP256SshSignature, SshEllipticCurve,
-    SshSignatureAlgorithm, WebAuthnEcdsaP256SshSignature,
+    EcdsaP256SshSignature, EcdsaP384SshSignature, SkEcdsaP256SshSignature, SkEcdsaSshSignature,
+    SshEllipticCurve, SshSignatureAlgorithm, WebAuthnEcdsaP256SshSignature,
+    WebAuthnEcdsaSshSignature,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -9,7 +10,9 @@ pub enum SshSignature {
     Ecdsa(EcdsaP256SshSignature),
     EcdsaP384(EcdsaP384SshSignature),
     SkEcdsa(SkEcdsaP256SshSignature),
+    SkEcdsaP384(SkEcdsaSshSignature<48>),
     WebAuthnSkEcdsa(WebAuthnEcdsaP256SshSignature),
+    WebAuthnSkEcdsaP384(WebAuthnEcdsaSshSignature<48>),
     Unsupported { algorithm: String, data: Vec<u8> },
 }
 
@@ -26,9 +29,11 @@ impl SshSignature {
                 flags,
                 counter,
             ))),
-            SshEllipticCurve::NistP384 => Err(SshAgentCodecError::Unsupported {
-                field: "SK signature curve",
-            }),
+            SshEllipticCurve::NistP384 => Ok(Self::SkEcdsaP384(SkEcdsaSshSignature::<48>::new(
+                EcdsaP384SshSignature::new(scalars.0, scalars.1),
+                flags,
+                counter,
+            ))),
         }
     }
 
@@ -52,9 +57,16 @@ impl SshSignature {
                     extensions,
                 )))
             }
-            SshEllipticCurve::NistP384 => Err(SshAgentCodecError::Unsupported {
-                field: "WebAuthn signature curve",
-            }),
+            SshEllipticCurve::NistP384 => Ok(Self::WebAuthnSkEcdsaP384(
+                WebAuthnEcdsaSshSignature::<48>::new(
+                    EcdsaP384SshSignature::new(scalars.0, scalars.1),
+                    flags,
+                    counter,
+                    origin,
+                    client_data,
+                    extensions,
+                ),
+            )),
         }
     }
 
@@ -74,8 +86,14 @@ impl SshSignature {
             SshSignatureAlgorithm::SkEcdsaSha2NistP256 => Ok(Self::SkEcdsa(
                 SkEcdsaP256SshSignature::from_bytes(reader.remaining())?,
             )),
+            SshSignatureAlgorithm::SkEcdsaSha2NistP384 => Ok(Self::SkEcdsaP384(
+                SkEcdsaSshSignature::<48>::from_bytes(reader.remaining())?,
+            )),
             SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256 => Ok(Self::WebAuthnSkEcdsa(
                 WebAuthnEcdsaP256SshSignature::from_bytes(reader.remaining())?,
+            )),
+            SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP384 => Ok(Self::WebAuthnSkEcdsaP384(
+                WebAuthnEcdsaSshSignature::<48>::from_bytes(reader.remaining())?,
             )),
             algorithm => {
                 let data = reader
@@ -110,7 +128,9 @@ impl SshSignature {
             Self::Ecdsa(_) => SshSignatureAlgorithm::EcdsaSha2NistP256,
             Self::EcdsaP384(_) => SshSignatureAlgorithm::EcdsaSha2NistP384,
             Self::SkEcdsa(_) => SshSignatureAlgorithm::SkEcdsaSha2NistP256,
+            Self::SkEcdsaP384(_) => SshSignatureAlgorithm::SkEcdsaSha2NistP384,
             Self::WebAuthnSkEcdsa(_) => SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256,
+            Self::WebAuthnSkEcdsaP384(_) => SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP384,
             Self::Unsupported { algorithm, .. } => {
                 SshSignatureAlgorithm::Unsupported(algorithm.clone())
             }
@@ -124,7 +144,9 @@ impl SshSignature {
             Self::Ecdsa(signature) => writer.write_string(&signature.to_bytes()),
             Self::EcdsaP384(signature) => writer.write_string(&signature.to_bytes()),
             Self::SkEcdsa(signature) => writer.write_bytes(&signature.to_bytes()),
+            Self::SkEcdsaP384(signature) => writer.write_bytes(&signature.to_bytes()),
             Self::WebAuthnSkEcdsa(signature) => writer.write_bytes(&signature.to_bytes()),
+            Self::WebAuthnSkEcdsaP384(signature) => writer.write_bytes(&signature.to_bytes()),
             Self::Unsupported { data, .. } => writer.write_string(data),
         }
         writer.into_bytes()
@@ -141,10 +163,23 @@ mod tests {
             SshSignature::Ecdsa(ecdsa.clone()),
             SshSignature::EcdsaP384(EcdsaP384SshSignature::new([0x81; 48], [2; 48])),
             SshSignature::SkEcdsa(SkEcdsaP256SshSignature::new(ecdsa.clone(), 5, 42)),
+            SshSignature::SkEcdsaP384(SkEcdsaSshSignature::<48>::new(
+                EcdsaP384SshSignature::new([1; 48], [2; 48]),
+                5,
+                44,
+            )),
             SshSignature::WebAuthnSkEcdsa(WebAuthnEcdsaP256SshSignature::new(
                 ecdsa,
                 0x85,
                 43,
+                "https://example.com".into(),
+                b"client data".to_vec(),
+                vec![0xa1, 0x61, b'x', 0xf5],
+            )),
+            SshSignature::WebAuthnSkEcdsaP384(WebAuthnEcdsaSshSignature::<48>::new(
+                EcdsaP384SshSignature::new([1; 48], [2; 48]),
+                0x85,
+                45,
                 "https://example.com".into(),
                 b"client data".to_vec(),
                 vec![0xa1, 0x61, b'x', 0xf5],
