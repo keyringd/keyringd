@@ -55,8 +55,11 @@ impl ProfileDetailsWindowDriver for LinuxProfileDetailsWindow<'_> {
         self.runtime.block_on(async {
             Ok(ProfileDetails {
                 status: self.detail_value("Status").await?,
-                signature_algorithm: self
-                    .detail_value("SSH authentication signature format")
+                device_key_signature_algorithm: self
+                    .detail_value("SSH authentication signature format (Device Key)")
+                    .await?,
+                ca_signature_algorithm: self
+                    .detail_value("SSH CA signature format (Passkey)")
                     .await?,
                 protection: self.detail_value("Local authentication").await?,
             })
