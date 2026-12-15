@@ -24,6 +24,8 @@ pub enum ApplicationError {
     DeviceKey(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error("hardware-backed Device Key storage is unavailable: {0}")]
     DeviceKeyUnavailable(#[source] Box<dyn std::error::Error + Send + Sync>),
+    #[error("PIV operation failed: {0}")]
+    Piv(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error("passkey operation failed: {0}")]
     Passkey(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error(
@@ -122,6 +124,7 @@ impl ApplicationError {
             | Self::InvalidPersistedState(_)
             | Self::InvariantViolation(_)
             | Self::DeviceKey(_)
+            | Self::Piv(_)
             | Self::Passkey(_)
             | Self::Certificate(_) => tracing::Level::ERROR,
         }
@@ -160,6 +163,7 @@ impl ApplicationError {
             Self::InvalidAuthenticatorResponse(_) | Self::InvariantViolation(_) | Self::Certificate(_) => "Could not complete the operation. Try again. If the problem continues, contact support.".into(),
             Self::DeviceKey(_) => "Could not use this PC's Device Key. Check the device unlock or key protection settings, then try again.".into(),
             Self::DeviceKeyUnavailable(_) => "Hardware-backed Device Key storage is unavailable on this computer. Check that TPM or Secure Enclave is supported, enabled, and accessible, then try again.".into(),
+            Self::Piv(_) => "Could not use the PIV key.".into(),
             Self::Passkey(_) => "Could not use the Passkey. Reconnect your security key or phone, then try again.".into(),
             Self::PasskeyHybridTunnelConnectionTimedOut(_)
             | Self::PasskeyAuthenticatorNotFound(_) | Self::PasskeySecurityKeyTimedOut(_)

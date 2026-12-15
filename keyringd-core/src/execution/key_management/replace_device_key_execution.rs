@@ -10,25 +10,25 @@ use crate::model::device_key::DeviceKey;
 use crate::service::DeviceKeyGenerationReason;
 use crate::service::DeviceKeyGenerationRequest;
 use crate::service::DeviceKeyService;
-use crate::service::{PasskeyService, SerializedPasskeyService};
+use crate::service::{PasskeyService, RoamingKeyServices};
 
 pub(crate) struct ReplaceDeviceKeyExecution<'a, D: DeviceKeyService, F> {
     scope: ExecutionScope,
     device_key_service: &'a D,
-    passkey_service: &'a SerializedPasskeyService<F>,
+    roaming_keys: &'a RoamingKeyServices<F>,
     profiles: &'a ProfileStore,
 }
 
 impl<'a, D: DeviceKeyService, F> ReplaceDeviceKeyExecution<'a, D, F> {
     pub(crate) fn new(
         device_key_service: &'a D,
-        passkey_service: &'a SerializedPasskeyService<F>,
+        roaming_keys: &'a RoamingKeyServices<F>,
         profiles: &'a ProfileStore,
     ) -> Self {
         Self {
             scope: ExecutionScope::new("replace_device_key"),
             device_key_service,
-            passkey_service,
+            roaming_keys,
             profiles,
         }
     }
@@ -75,11 +75,12 @@ where
         let mut fido_target = crate::execution::operation::FidoOperationTarget::Unselected;
         let result = async {
             let certificate = self
-                .passkey_service
+                .roaming_keys
                 .run(|passkey_service| async {
                     DeviceKeyCertificateIssuer::new(
                         PasskeyAssertionProvider::new(passkey_service, &mut fido_target),
                         profile.roaming_key(),
+                        self.roaming_keys.piv.as_ref(),
                     )
                     .issue(&public_key, profile.device_key().relying_party_id())
                     .await

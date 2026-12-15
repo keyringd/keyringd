@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "xtask",
     "keyringd-core",
+    "keyringd-piv",
     "keyringd-ui-core",
     "keyringd-fido",
     "keyringd-fido-client",
@@ -24,6 +25,7 @@ members = [
 default-members = [
     "xtask",
     "keyringd-core",
+    "keyringd-piv",
     "keyringd-ui-core",
     "keyringd-fido",
     "keyringd-fido-client",
@@ -40,6 +42,8 @@ edition = "2024"
 license = "Apache-2.0"
 
 [workspace.dependencies]
+yubikit = { version = "=1.0.0-beta.1", default-features = false, features = ["pcsc"] }
+x509-cert = { version = "0.3", features = ["builder"] }
 aes = "0.9"
 aes-gcm = "0.11.1"
 flate2 = "1.1.9"

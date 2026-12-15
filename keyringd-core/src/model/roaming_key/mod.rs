@@ -1,3 +1,5 @@
+mod piv_key;
+pub use piv_key::PivKey;
 mod passkey;
 pub use passkey::Passkey;
 mod challenge;
