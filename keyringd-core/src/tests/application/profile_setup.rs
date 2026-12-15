@@ -70,7 +70,7 @@ keyringd_testkit::scenario! {
                 let mut fido = MockPasskeyService::new();
                 fido.expect_make_credential().times(1).return_once(|options, provider| {
                     let stale_data = ClientData::try_from(
-                        CollectedClientData::create(&[7; 32], RoamingKey::WEB_AUTHN_ORIGIN).unwrap(),
+                        CollectedClientData::create(&[7; 32], Passkey::WEB_AUTHN_ORIGIN).unwrap(),
                     ).unwrap();
                     assert_ne!(provider.provide(options.challenge()).unwrap(), stale_data);
                     Box::pin(async move {
@@ -434,9 +434,9 @@ keyringd_testkit::scenario! {
                     .unwrap();
             }
             then "setup verifies the recovered key and publishes the profile" {
-                assert_eq!(profile.roaming_key().credential_id().as_bytes(), expected_credential_id);
+                assert_eq!(profile.roaming_key().passkey().credential_id().as_bytes(), expected_credential_id);
                 assert_eq!(profile.roaming_key().public_key(), expected_public_key);
-                assert_eq!(profile.roaming_key().user_handle(), expected_user_handle);
+                assert_eq!(profile.roaming_key().passkey().user_handle(), expected_user_handle);
                 assert_eq!(profile.display_name(), "Recovered");
                 assert_eq!(application.profiles().len(), 1);
                 assert!(progress.contains(&ProfileSetupProgress::DiscoveringPasskey));
@@ -495,7 +495,7 @@ parameters).await.unwrap();
                 assert!(offered.iter().any(|candidate| candidate.credential_id() == &CredentialId::new(unselected_id.clone())));
                 assert!(offered.iter().any(|candidate| candidate.credential_id() == &CredentialId::new(selected_id.clone())));
                 assert_eq!(
-                    persistence.snapshot().unwrap().profiles[0].roaming_key().credential_id().as_bytes(),
+                    persistence.snapshot().unwrap().profiles[0].roaming_key().passkey().credential_id().as_bytes(),
                     selected_id
                 );
                 let requests = fido.requested_credential_ids();
@@ -683,10 +683,21 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
             )
             .await
             .unwrap();
-        assert!(original.roaming_key().attestation_response().is_some());
+        assert!(
+            original
+                .roaming_key()
+                .passkey()
+                .attestation_response()
+                .is_some()
+        );
         if corrupt {
             fido.set_large_blob(
-                original.roaming_key().credential_id().as_bytes().to_vec(),
+                original
+                    .roaming_key()
+                    .passkey()
+                    .credential_id()
+                    .as_bytes()
+                    .to_vec(),
                 b"invalid registration data".to_vec(),
             );
         }
@@ -737,24 +748,28 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
             original.roaming_key().public_key()
         );
         assert_eq!(
-            recovered.roaming_key().user_handle(),
-            original.roaming_key().user_handle()
+            recovered.roaming_key().passkey().user_handle(),
+            original.roaming_key().passkey().user_handle()
         );
         assert_eq!(
-            recovered.roaming_key().attestation_response().is_some(),
+            recovered
+                .roaming_key()
+                .passkey()
+                .attestation_response()
+                .is_some(),
             supported && !corrupt
         );
         if supported && !corrupt {
             assert_eq!(
-                recovered.roaming_key().attestation_response(),
-                original.roaming_key().attestation_response()
+                recovered.roaming_key().passkey().attestation_response(),
+                original.roaming_key().passkey().attestation_response()
             );
         }
         let encoded = serde_json::to_vec(&recovered).unwrap();
         let restored: Profile = serde_json::from_slice(&encoded).unwrap();
         assert_eq!(
-            restored.roaming_key().attestation_response(),
-            recovered.roaming_key().attestation_response()
+            restored.roaming_key().passkey().attestation_response(),
+            recovered.roaming_key().passkey().attestation_response()
         );
     }
 }

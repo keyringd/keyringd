@@ -1,3 +1,5 @@
+mod passkey;
+pub use passkey::Passkey;
 mod challenge;
 mod credential_id;
 #[allow(clippy::module_inception)]

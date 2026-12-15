@@ -93,7 +93,7 @@ where
             SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256 => {
                 WebAuthnSkEcdsaSshSigner::new(
                     provider,
-                    crate::model::roaming_key::RoamingKey::WEB_AUTHN_ORIGIN.to_owned(),
+                    crate::model::roaming_key::Passkey::WEB_AUTHN_ORIGIN.to_owned(),
                     SshEllipticCurve::NistP256,
                 )
                 .sign(data)

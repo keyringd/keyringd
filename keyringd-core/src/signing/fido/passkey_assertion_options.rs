@@ -1,4 +1,4 @@
-use crate::model::roaming_key::RoamingKey;
+use crate::model::roaming_key::Passkey;
 use keyringd_fido::webauthn::{
     PublicKeyCredentialHint, PublicKeyCredentialRequestOptions, UserVerificationRequirement,
 };
@@ -10,7 +10,7 @@ pub(crate) fn passkey_assertion_options(
 ) -> PublicKeyCredentialRequestOptions {
     PublicKeyCredentialRequestOptions::new(challenge.to_vec())
         .with_timeout(300_000)
-        .with_relying_party_id(RoamingKey::RP_ID)
+        .with_relying_party_id(Passkey::RP_ID)
         .with_user_verification(UserVerificationRequirement::Required)
         .with_hints(hints.to_vec())
 }

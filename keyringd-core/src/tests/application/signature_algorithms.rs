@@ -36,7 +36,7 @@ fn userauth(key: &keyringd_ssh_agent_protocol::SshPublicKeyBlob) -> Vec<u8> {
 }
 
 fn verify_p384_passkey_signature(public_key: &[u8], signature: &SshSignature, message: &[u8]) {
-    use crate::model::roaming_key::RoamingKey;
+    use crate::model::roaming_key::Passkey;
     use keyringd_ssh_agent_protocol::EcdsaP384SshSignature;
     use p384::ecdsa::signature::Verifier;
     use sha2::{Digest, Sha256};
@@ -59,7 +59,7 @@ fn verify_p384_passkey_signature(public_key: &[u8], signature: &SshSignature, me
             let collected =
                 keyringd_fido::CollectedClientData::from_json_bytes(value.client_data()).unwrap();
             assert_eq!(collected.challenge_bytes().unwrap(), message);
-            assert_eq!(collected.origin().to_string(), RoamingKey::WEB_AUTHN_ORIGIN);
+            assert_eq!(collected.origin().to_string(), Passkey::WEB_AUTHN_ORIGIN);
             (
                 value.signature(),
                 value.flags(),
@@ -70,7 +70,7 @@ fn verify_p384_passkey_signature(public_key: &[u8], signature: &SshSignature, me
         }
         _ => panic!("expected a P-384 Passkey signature"),
     };
-    let mut signed_data = Sha256::digest(RoamingKey::RP_ID.as_bytes()).to_vec();
+    let mut signed_data = Sha256::digest(Passkey::RP_ID.as_bytes()).to_vec();
     signed_data.push(flags);
     signed_data.extend_from_slice(&counter.to_be_bytes());
     signed_data.extend_from_slice(extensions);
@@ -522,7 +522,7 @@ keyringd_testkit::scenario! {
                         ).await.unwrap();
                         assert_eq!(recovered.roaming_key().public_key(), original.roaming_key().public_key());
                         assert_eq!(recovered.roaming_key().signature_algorithm(), format);
-                        assert_eq!(recovered.roaming_key().attestation_response().is_some(), large_blob);
+                        assert_eq!(recovered.roaming_key().passkey().attestation_response().is_some(), large_blob);
 
                         let restored = KeyringdApplication::new(
                             SoftwareDeviceKey::generating(), TestPasskeyService::new(), store,
@@ -633,7 +633,7 @@ use crate::service::DeviceKeyProtectionChange;
                         let prepared = body.prepare().unwrap();
                         let mut target = crate::execution::operation::FidoOperationTarget::Unselected;
                         let signature = PasskeyAssertionProvider::new(fido.as_ref(), &mut target)
-                            .sign_ssh(profile.roaming_key(), prepared.signing_bytes())
+                            .sign_ssh(profile.roaming_key().passkey(), prepared.signing_bytes())
                             .await
                             .unwrap();
                         let certificate = prepared.with_signature(signature);

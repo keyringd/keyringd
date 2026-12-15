@@ -1,6 +1,6 @@
 use super::{FidoAssertionProvider, passkey_assertion_options};
 use crate::execution::operation::FidoOperationTarget;
-use crate::model::roaming_key::{PasskeyAttestationResponse, RoamingKey};
+use crate::model::roaming_key::{Passkey, PasskeyAttestationResponse};
 use crate::signing::ssh::{SkEcdsaSshSigner, WebAuthnSkEcdsaSshSigner};
 use crate::{application::ApplicationError, service::PasskeyService};
 use keyringd_fido::AuthenticatorTransport;
@@ -71,7 +71,7 @@ impl<'a, F: PasskeyService> PasskeyAssertionProvider<'a, F> {
 
     pub(crate) async fn sign_ssh(
         &mut self,
-        roaming_key: &RoamingKey,
+        roaming_key: &Passkey,
         message: &[u8],
     ) -> Result<SshSignature, ApplicationError> {
         self.sign_ssh_with_blob(roaming_key, message, None).await
@@ -79,7 +79,7 @@ impl<'a, F: PasskeyService> PasskeyAssertionProvider<'a, F> {
 
     pub(crate) async fn sign_ssh_and_try_write_attestation(
         &mut self,
-        roaming_key: &RoamingKey,
+        roaming_key: &Passkey,
         message: &[u8],
     ) -> Result<SshSignature, ApplicationError> {
         let data = roaming_key
@@ -92,7 +92,7 @@ impl<'a, F: PasskeyService> PasskeyAssertionProvider<'a, F> {
 
     async fn sign_ssh_with_blob(
         &mut self,
-        roaming_key: &RoamingKey,
+        roaming_key: &Passkey,
         message: &[u8],
         large_blob_write: Option<Vec<u8>>,
     ) -> Result<SshSignature, ApplicationError> {
@@ -110,7 +110,7 @@ impl<'a, F: PasskeyService> PasskeyAssertionProvider<'a, F> {
         }
         let curve = roaming_key.curve();
         if roaming_key.uses_webauthn_signature() {
-            WebAuthnSkEcdsaSshSigner::new(self, RoamingKey::WEB_AUTHN_ORIGIN.to_owned(), curve)
+            WebAuthnSkEcdsaSshSigner::new(self, Passkey::WEB_AUTHN_ORIGIN.to_owned(), curve)
                 .sign_with_options(options)
                 .await
         } else {
