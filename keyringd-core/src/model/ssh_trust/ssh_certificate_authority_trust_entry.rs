@@ -8,7 +8,7 @@ pub struct SshCertificateAuthorityTrustEntry(String);
 
 impl SshCertificateAuthorityTrustEntry {
     pub fn from_profile(profile: &Profile) -> Self {
-        let identity = profile.passkey();
+        let identity = profile.roaming_key();
         let blob = identity.to_ssh_public_key();
         Self(format!(
             "cert-authority{},principals=\"{}\" {} {} keyringd-ca",
@@ -88,8 +88,8 @@ mod tests {
                             ..Default::default()
                         }
                         .build();
-                        let blob = profile.passkey().to_ssh_public_key();
-                        let principal = profile.passkey().ssh_certificate_principal();
+                        let blob = profile.roaming_key().to_ssh_public_key();
+                        let principal = profile.roaming_key().ssh_certificate_principal();
                         let expected = format!(
                             "cert-authority{option},principals=\"{principal}\" sk-ecdsa-sha2-nistp256@openssh.com {} keyringd-ca",
                             encode(&blob.to_bytes())

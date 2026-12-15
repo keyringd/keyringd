@@ -1,7 +1,7 @@
 use crate::model::{
     Profile, ProfileId,
     device_key::{DeviceKey, DevicePrivateKeyHandle, DevicePublicKey, LocalAuthentication},
-    passkey::{CredentialId, Passkey},
+    roaming_key::{CredentialId, RoamingKey},
 };
 use keyringd_ssh_agent_protocol::SshCertificateFields;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
@@ -49,7 +49,7 @@ impl ModelProfileFixture {
             .to_vec()
     }
 
-    pub(crate) fn passkey(format: SshSignatureAlgorithm) -> Passkey {
+    pub(crate) fn roaming_key(format: SshSignatureAlgorithm) -> RoamingKey {
         let public_key = if matches!(
             format,
             SshSignatureAlgorithm::SkEcdsaSha2NistP384
@@ -59,7 +59,7 @@ impl ModelProfileFixture {
         } else {
             Self::p256_public_key(7)
         };
-        Passkey::new(
+        RoamingKey::new(
             format.clone(),
             CredentialId::new(vec![1, 2]),
             vec![7; 32],
@@ -69,14 +69,14 @@ impl ModelProfileFixture {
     }
 
     pub(crate) fn build(&self) -> Profile {
-        let passkey = Self::passkey(SshSignatureAlgorithm::SkEcdsaSha2NistP256);
+        let roaming_key = Self::roaming_key(SshSignatureAlgorithm::SkEcdsaSha2NistP256);
         let device_public_key = if self.format == SshSignatureAlgorithm::EcdsaSha2NistP384 {
             DevicePublicKey::from_ecdsa_p384(&Self::p384_public_key(self.key_seed)).unwrap()
         } else {
             DevicePublicKey::from_ecdsa_p256(&Self::p256_public_key(self.key_seed)).unwrap()
         };
         let public_key = device_public_key
-            .to_ssh_public_key(self.format.is_sk_ecdsa().then_some(Passkey::RP_ID))
+            .to_ssh_public_key(self.format.is_sk_ecdsa().then_some(RoamingKey::RP_ID))
             .unwrap();
         let certificate = SshCertificateBody::from_public_key(
             vec![1; 32],
@@ -91,7 +91,7 @@ impl ModelProfileFixture {
                 critical_options: vec![],
                 extensions: vec![],
                 reserved: vec![],
-                signature_key: passkey.to_ssh_public_key(),
+                signature_key: roaming_key.to_ssh_public_key(),
             },
         )
         .prepare()
@@ -111,7 +111,7 @@ impl ModelProfileFixture {
                 self.format.clone(),
             )
             .unwrap(),
-            passkey,
+            roaming_key,
         )
         .unwrap()
     }

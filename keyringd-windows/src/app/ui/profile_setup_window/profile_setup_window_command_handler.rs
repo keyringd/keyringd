@@ -70,11 +70,11 @@ impl ProfileSetupWindowCommandHandler {
                 if self.flow.get_cloned().is_some() {
                     return None;
                 }
-                let mut flow = self.coordinator.begin_profile_setup(request.passkey);
+                let mut flow = self.coordinator.begin_profile_setup(request.roaming_key);
                 let flow_id = flow.id();
                 let updates = flow.take_events();
                 let cancellation = flow.cancellation_token();
-                let session = Arc::new(ProfileSetupSession::new(request.passkey, cancellation));
+                let session = Arc::new(ProfileSetupSession::new(request.roaming_key, cancellation));
                 self.session.set(Some(session.clone()));
                 self.flow.set(Some(flow_id));
                 let notifications = self.runtime.spawn(session.clone().receive_authentication(

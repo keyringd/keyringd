@@ -1,7 +1,7 @@
 mod ssh_certificate_authority_trust_entry;
 mod ssh_device_key_trust_entry;
-mod ssh_passkey_trust_entry;
+mod ssh_roaming_key_trust_entry;
 
 pub use ssh_certificate_authority_trust_entry::SshCertificateAuthorityTrustEntry;
 pub use ssh_device_key_trust_entry::SshDeviceKeyTrustEntry;
-pub use ssh_passkey_trust_entry::SshPasskeyTrustEntry;
+pub use ssh_roaming_key_trust_entry::SshRoamingKeyTrustEntry;

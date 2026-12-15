@@ -1,6 +1,6 @@
 use crate::application::ApplicationError;
 use crate::application::PasskeyCredentialCandidate;
-use crate::model::passkey::CredentialId;
+use crate::model::roaming_key::CredentialId;
 
 /// Selects one of the offered credentials, or reports cancellation or failure.
 /// The selection future may be dropped when profile setup is canceled.

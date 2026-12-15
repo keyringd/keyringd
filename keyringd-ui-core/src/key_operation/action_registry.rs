@@ -176,7 +176,7 @@ impl Default for ActionRegistry {
 mod tests {
     use super::*;
     use crate::runtime::UiEventSender;
-    use keyringd_core::application::PasskeyChoice;
+    use keyringd_core::application::RoamingKeyChoice;
     use std::time::Duration;
 
     keyringd_testkit::scenario! {
@@ -187,7 +187,7 @@ mod tests {
                 verify "route each action's events by its own ID and cancel the actions independently" {
                     let registry = ActionRegistry::new();
                     let mut first = registry.begin_owned(KeyOperationKind::ProfileSetup {
-                        passkey: PasskeyChoice::Existing,
+                        roaming_key: RoamingKeyChoice::Existing,
                     });
                     let mut second = registry.begin_owned(KeyOperationKind::DeviceKeyReplacement {
                         profile_name: "Work".into(),

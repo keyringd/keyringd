@@ -8,13 +8,13 @@ pub(super) use crate::test_support::failing_assertion_fido;
 pub(super) use crate::test_support::{TrackedDeviceKeyOperationContext, TrackingDeviceKeyService};
 
 pub(super) use crate::model::device_key::{DevicePrivateKeyHandle, LocalAuthentication};
-pub(super) use crate::model::passkey::Passkey;
+pub(super) use crate::model::roaming_key::RoamingKey;
 pub(super) use crate::service::DeviceKeyService;
 pub(super) use crate::service::PasskeyService;
 pub(super) use crate::test_support::TestPasskeyService;
 
-pub(super) use crate::application::PasskeyChoice;
 pub(super) use crate::application::ProfileSetupRequest;
+pub(super) use crate::application::RoamingKeyChoice;
 pub(super) use crate::model::Profile;
 pub(super) use crate::persistence::{PROFILES_SCHEMA_VERSION, ProfilesDocument};
 pub(super) use crate::test_support::MemoryProfileRepository as MemoryRepository;
@@ -84,7 +84,7 @@ where
         .setup_profile(
             &Default::default(),
             &Default::default(),
-            ProfileSetupRequest::new(display_name.to_owned(), PasskeyChoice::CreateNew),
+            ProfileSetupRequest::new(display_name.to_owned(), RoamingKeyChoice::CreateNew),
             |_| {},
             crate::test_support::reject_credential_selection,
         )
@@ -110,7 +110,7 @@ pub(super) fn passkey_make_options(
 
     (
         PublicKeyCredentialCreationOptions::new(
-            PublicKeyCredentialRpEntity::new("Keyringd").with_id(Passkey::RP_ID),
+            PublicKeyCredentialRpEntity::new("Keyringd").with_id(RoamingKey::RP_ID),
             PublicKeyCredentialUserEntity::new("keyringd-test", vec![7; 32], "keyringd test"),
             challenge.to_vec(),
             vec![PublicKeyCredentialParameters::new(
@@ -126,7 +126,7 @@ pub(super) fn passkey_make_options(
                 .with_user_verification(UserVerificationRequirement::Preferred),
         ),
         std::sync::Arc::new(|challenge: &[u8]| {
-            CollectedClientData::create(challenge, Passkey::WEB_AUTHN_ORIGIN)
+            CollectedClientData::create(challenge, RoamingKey::WEB_AUTHN_ORIGIN)
                 .and_then(ClientData::try_from)
                 .map_err(ClientDataProviderError::new)
         }),
@@ -159,7 +159,7 @@ pub(super) async fn persisted_profile(
             key.signature_algorithm(),
         )
         .unwrap(),
-        profile.passkey().clone(),
+        profile.roaming_key().clone(),
     )
     .unwrap()
 }

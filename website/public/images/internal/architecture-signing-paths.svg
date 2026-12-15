@@ -9,7 +9,7 @@
   <text x="392" y="99" text-anchor="middle" class="heading">SignWithDeviceKeyExecution</text>
   <text x="392" y="128" text-anchor="middle" class="small">Device Certificate or Device Key identity</text>
   <rect x="780" y="65" width="350" height="85" rx="10" class="execution"/>
-  <text x="955" y="99" text-anchor="middle" class="heading">SignWithPasskeyExecution</text>
+  <text x="955" y="99" text-anchor="middle" class="heading">SignWithRoamingKeyExecution</text>
   <text x="955" y="128" text-anchor="middle" class="small">Passkey identity</text>
   <path d="M205 150V233" class="line"/>
   <path d="M580 150V233" class="line"/>

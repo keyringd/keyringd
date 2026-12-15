@@ -16,7 +16,7 @@ use objc2_foundation::NSString;
 use keyringd_ui_core::runtime::UiEventTarget;
 
 use crate::app::ui::profile_setup_wizard::ProfileSetupEvent;
-use keyringd_core::application::PasskeyChoice;
+use keyringd_core::application::RoamingKeyChoice;
 use keyringd_ui_core::profile_setup_window::ProfileSetupWindowState;
 
 use super::ProfileNameFieldDelegate;
@@ -55,14 +55,14 @@ impl ProfileFormView {
         let (create_new, create_target) = ProfileSetupControls::radio(
             ui_text::PROFILE_SETUP_CREATE_PASSKEY,
             "profile-setup.create-new-passkey",
-            ProfileSetupEvent::PasskeyChanged(PasskeyChoice::CreateNew),
+            ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::CreateNew),
             events.clone(),
             mtm,
         );
         let (recover, recover_target) = ProfileSetupControls::radio(
             ui_text::PROFILE_SETUP_EXISTING_PASSKEY,
             "profile-setup.use-existing-passkey",
-            ProfileSetupEvent::PasskeyChanged(PasskeyChoice::Existing),
+            ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::Existing),
             events.clone(),
             mtm,
         );
@@ -254,13 +254,13 @@ impl ProfileFormView {
             },
         );
         self.create_new
-            .setState(if state.passkey() == PasskeyChoice::CreateNew {
+            .setState(if state.roaming_key() == RoamingKeyChoice::CreateNew {
                 NSControlStateValueOn
             } else {
                 NSControlStateValueOff
             });
         self.recover
-            .setState(if state.passkey() == PasskeyChoice::Existing {
+            .setState(if state.roaming_key() == RoamingKeyChoice::Existing {
                 NSControlStateValueOn
             } else {
                 NSControlStateValueOff

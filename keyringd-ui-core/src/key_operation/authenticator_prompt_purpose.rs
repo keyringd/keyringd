@@ -14,23 +14,23 @@ pub enum AuthenticatorPromptPurpose {
 impl AuthenticatorPromptPurpose {
     pub fn for_profile_setup(
         progress: keyringd_core::application::ProfileSetupProgress,
-        passkey: keyringd_core::application::PasskeyChoice,
+        roaming_key: keyringd_core::application::RoamingKeyChoice,
     ) -> Option<Self> {
-        use keyringd_core::application::{PasskeyChoice, ProfileSetupProgress};
-        match (passkey, progress) {
-            (PasskeyChoice::CreateNew, ProfileSetupProgress::CreatingPasskey) => {
+        use keyringd_core::application::{ProfileSetupProgress, RoamingKeyChoice};
+        match (roaming_key, progress) {
+            (RoamingKeyChoice::CreateNew, ProfileSetupProgress::CreatingPasskey) => {
                 Some(Self::CreatePasskey)
             }
-            (PasskeyChoice::CreateNew, ProfileSetupProgress::ProvisioningDeviceKey) => {
+            (RoamingKeyChoice::CreateNew, ProfileSetupProgress::ProvisioningDeviceKey) => {
                 Some(Self::AuthorizeWithNewPasskey)
             }
-            (PasskeyChoice::Existing, ProfileSetupProgress::DiscoveringPasskey) => {
+            (RoamingKeyChoice::Existing, ProfileSetupProgress::DiscoveringPasskey) => {
                 Some(Self::FindExistingPasskey)
             }
-            (PasskeyChoice::Existing, ProfileSetupProgress::RecoveringPasskeyPublicKey) => {
+            (RoamingKeyChoice::Existing, ProfileSetupProgress::RecoveringPasskeyPublicKey) => {
                 Some(Self::RecoverPasskeyPublicKey)
             }
-            (PasskeyChoice::Existing, ProfileSetupProgress::ProvisioningDeviceKey) => {
+            (RoamingKeyChoice::Existing, ProfileSetupProgress::ProvisioningDeviceKey) => {
                 Some(Self::AuthorizeWithExistingPasskey)
             }
             _ => None,

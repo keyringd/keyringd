@@ -1,4 +1,4 @@
-use crate::model::passkey::CredentialId;
+use crate::model::roaming_key::CredentialId;
 use base64::Engine;
 use keyringd_fido_client::AssertionResponse;
 use std::collections::HashSet;

@@ -194,9 +194,9 @@ impl TrustEntriesWindow {
             value: state.value(TrustEntryKind::DeviceKey),
         });
         let passkey_entry = self.entry(TrustEntryViewProps {
-            kind: TrustEntryKind::Passkey,
+            kind: TrustEntryKind::RoamingKey,
             description: ui_text::TRUST_ENTRIES_PASSKEY_DESCRIPTION,
-            value: state.value(TrustEntryKind::Passkey),
+            value: state.value(TrustEntryKind::RoamingKey),
         });
         let copy_both = self.button(
             TrustEntryKind::DirectKeys.copy_label(),
@@ -258,7 +258,7 @@ impl TrustEntriesWindow {
         let identifier = match props.kind {
             TrustEntryKind::CertificateAuthority => "trust-entries.copy-ca",
             TrustEntryKind::DeviceKey => "trust-entries.copy-device-key",
-            TrustEntryKind::Passkey => "trust-entries.copy-passkey",
+            TrustEntryKind::RoamingKey => "trust-entries.copy-passkey",
             TrustEntryKind::DirectKeys => "trust-entries.copy-direct-keys",
         };
         TrustEntryView::render(props, self.events.clone(), identifier, self.mtm)

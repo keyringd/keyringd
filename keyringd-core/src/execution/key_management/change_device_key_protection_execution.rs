@@ -116,7 +116,7 @@ where
                             crate::execution::operation::FidoOperationTarget::Unselected;
                         DeviceKeyCertificateIssuer::new(
                             PasskeyAssertionProvider::new(passkey_service, &mut fido_target),
-                            profile.passkey(),
+                            profile.roaming_key(),
                         )
                         .issue(&public_key, profile.device_key().relying_party_id())
                         .await

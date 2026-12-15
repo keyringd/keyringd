@@ -14,7 +14,7 @@ use crate::execution::profile_management::{
     SetProfileOrderExecution,
 };
 use crate::execution::profile_setup::SetupProfileExecution;
-use crate::execution::signing::{SignWithDeviceKeyExecution, SignWithPasskeyExecution};
+use crate::execution::signing::{SignWithDeviceKeyExecution, SignWithRoamingKeyExecution};
 use crate::model::Profile;
 use crate::model::ProfileId;
 use crate::persistence::ProfileRepository;
@@ -183,12 +183,12 @@ where
             .await
     }
 
-    pub(crate) async fn sign_with_passkey(
+    pub(crate) async fn sign_with_roaming_key(
         &self,
         profile_id: &ProfileId,
         request: &SshAgentSignRequest,
     ) -> Result<SshSignature, ApplicationError> {
-        SignWithPasskeyExecution::new(&self.passkey_service, &self.profiles)
+        SignWithRoamingKeyExecution::new(&self.passkey_service, &self.profiles)
             .execute(profile_id, request)
             .await
     }

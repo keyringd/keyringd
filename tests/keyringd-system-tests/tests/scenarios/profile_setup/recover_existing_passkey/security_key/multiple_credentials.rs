@@ -94,7 +94,7 @@ scenario! {
                     .unwrap();
                     let stored = environment.application().stored_profiles().unwrap();
                     assert_eq!(stored.len(), if index == 1 { 3 } else { 4 });
-                    assert_eq!(stored.last().unwrap()["passkey"], sources.passkeys[index]);
+                    assert_eq!(stored.last().unwrap()["roamingKey"], sources.passkeys[index]);
                     let trust = scenario_steps::profile_management::public_keys::read(
                         &mut environment,
                         name,
@@ -114,8 +114,8 @@ scenario! {
             }
             then "Only selected Passkey Profiles are added without changing the original 2" {
                 let stored = environment.application().stored_profiles().unwrap();
-                assert_eq!(stored[0]["passkey"], sources.passkeys[0]);
-                assert_eq!(stored[1]["passkey"], sources.passkeys[1]);
+                assert_eq!(stored[0]["roamingKey"], sources.passkeys[0]);
+                assert_eq!(stored[1]["roamingKey"], sources.passkeys[1]);
             }
         }
 
@@ -229,7 +229,7 @@ scenario! {
                 let stored = environment.application().stored_profiles().unwrap();
                 assert_eq!(stored.len(), 3);
                 assert_eq!(&stored[..2], original.as_slice());
-                assert_eq!(stored[2]["passkey"], sources.passkeys[1]);
+                assert_eq!(stored[2]["roamingKey"], sources.passkeys[1]);
                 let ca = scenario_steps::profile_management::public_keys::copy_ca(
                     &mut environment,
                     "after-selection-cancel",

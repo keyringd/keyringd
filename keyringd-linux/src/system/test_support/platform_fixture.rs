@@ -2,8 +2,8 @@ use std::path::Path;
 use std::sync::{Arc, MutexGuard};
 
 use keyringd_core::application::KeyringdApplication;
-use keyringd_core::application::PasskeyChoice;
 use keyringd_core::application::ProfileSetupRequest;
+use keyringd_core::application::RoamingKeyChoice;
 use keyringd_core::model::ProfileId;
 use keyringd_core::persistence::ProfileRepository;
 use tempfile::TempDir;
@@ -44,7 +44,7 @@ impl PlatformFixture {
             .setup_profile(
                 &Default::default(),
                 &Default::default(),
-                ProfileSetupRequest::new("Default".to_owned(), PasskeyChoice::CreateNew),
+                ProfileSetupRequest::new("Default".to_owned(), RoamingKeyChoice::CreateNew),
                 |_| {},
                 keyringd_core::test_support::reject_credential_selection,
             )

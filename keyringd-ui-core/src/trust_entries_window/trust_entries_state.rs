@@ -1,7 +1,7 @@
 use super::{TrustEntriesCommand, TrustEntriesEvent, TrustEntryKind};
 use crate::ComponentModel;
 use keyringd_core::model::ssh_trust::{
-    SshCertificateAuthorityTrustEntry, SshDeviceKeyTrustEntry, SshPasskeyTrustEntry,
+    SshCertificateAuthorityTrustEntry, SshDeviceKeyTrustEntry, SshRoamingKeyTrustEntry,
 };
 use keyringd_core::model::{Profile, ProfileId};
 
@@ -12,7 +12,7 @@ pub struct TrustEntriesState {
     profile_name: String,
     ca: String,
     device_key: String,
-    passkey: String,
+    roaming_key: String,
     registration_notice: Option<String>,
     closed: bool,
 }
@@ -24,7 +24,7 @@ impl TrustEntriesState {
             profile_name: profile.display_name().to_owned(),
             ca: SshCertificateAuthorityTrustEntry::from_profile(profile).to_string(),
             device_key: SshDeviceKeyTrustEntry::from_profile(profile).to_string(),
-            passkey: SshPasskeyTrustEntry::from_profile(profile).to_string(),
+            roaming_key: SshRoamingKeyTrustEntry::from_profile(profile).to_string(),
             registration_notice: None,
             closed: false,
         }
@@ -46,8 +46,8 @@ impl TrustEntriesState {
         match kind {
             TrustEntryKind::CertificateAuthority => self.ca.clone(),
             TrustEntryKind::DeviceKey => self.device_key.clone(),
-            TrustEntryKind::Passkey => self.passkey.clone(),
-            TrustEntryKind::DirectKeys => format!("{}\n{}", self.device_key, self.passkey),
+            TrustEntryKind::RoamingKey => self.roaming_key.clone(),
+            TrustEntryKind::DirectKeys => format!("{}\n{}", self.device_key, self.roaming_key),
         }
     }
 }
@@ -91,7 +91,7 @@ mod tests {
             profile_name: "Work".into(),
             ca: "ca".into(),
             device_key: key.into(),
-            passkey: "passkey".into(),
+            roaming_key: "passkey".into(),
             registration_notice: None,
             closed: false,
         }
@@ -105,7 +105,7 @@ mod tests {
                     for (kind, expected) in [
                         (TrustEntryKind::CertificateAuthority, "ca"),
                         (TrustEntryKind::DeviceKey, "device"),
-                        (TrustEntryKind::Passkey, "passkey"),
+                        (TrustEntryKind::RoamingKey, "passkey"),
                         (TrustEntryKind::DirectKeys, "device\npasskey"),
                     ] {
                         assert_eq!(

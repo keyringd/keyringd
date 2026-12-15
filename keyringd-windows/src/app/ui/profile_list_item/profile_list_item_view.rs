@@ -206,7 +206,7 @@ mod tests {
                         &Default::default(),
                         keyringd_core::application::ProfileSetupRequest::new(
                             name.to_owned(),
-                            keyringd_core::application::PasskeyChoice::CreateNew,
+                            keyringd_core::application::RoamingKeyChoice::CreateNew,
                         ),
                         |_| {},
                         keyringd_core::test_support::reject_credential_selection,

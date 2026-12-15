@@ -83,7 +83,7 @@ impl RecoverySources {
         assert_eq!(stored.len(), 2);
         let passkeys = ["first-passkey", "second-passkey"].map(|name| {
             stored.iter().find(|profile| profile["displayName"] == name)
-                .unwrap_or_else(|| panic!("missing recovery source {name:?}: {stored:?}"))["passkey"].clone()
+                .unwrap_or_else(|| panic!("missing recovery source {name:?}: {stored:?}"))["roamingKey"].clone()
         });
         assert_ne!(passkeys[0], passkeys[1]);
         Self {

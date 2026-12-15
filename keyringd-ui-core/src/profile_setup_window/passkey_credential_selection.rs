@@ -1,5 +1,5 @@
 use keyringd_core::application::PasskeyCredentialCandidate;
-use keyringd_core::model::passkey::CredentialId;
+use keyringd_core::model::roaming_key::CredentialId;
 
 #[derive(Clone, PartialEq)]
 pub struct PasskeyCredentialSelection {

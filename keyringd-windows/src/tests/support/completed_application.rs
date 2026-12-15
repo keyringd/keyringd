@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use keyringd_core::application::KeyringdApplication;
-use keyringd_core::application::PasskeyChoice;
 use keyringd_core::application::ProfileSetupRequest;
+use keyringd_core::application::RoamingKeyChoice;
 use keyringd_core::test_support::TestPasskeyService;
 
 use super::MemoryProfileRepository;
@@ -22,7 +22,7 @@ pub async fn completed_application(
         .setup_profile(
             &Default::default(),
             &Default::default(),
-            ProfileSetupRequest::new("Default".to_owned(), PasskeyChoice::CreateNew),
+            ProfileSetupRequest::new("Default".to_owned(), RoamingKeyChoice::CreateNew),
             |_| {},
             keyringd_core::test_support::reject_credential_selection,
         )

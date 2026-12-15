@@ -139,7 +139,7 @@ mod tests {
     fn ready() -> SshConnectionTestState {
         SshConnectionTestState::new(vec![
             ProfileSshIdentityKind::DeviceKey,
-            ProfileSshIdentityKind::Passkey,
+            ProfileSshIdentityKind::RoamingKey,
         ])
     }
 
@@ -184,9 +184,9 @@ mod tests {
                     ));
                     assert_eq!(state.identity(), ProfileSshIdentityKind::DeviceKey);
                     state.update(SshConnectionTestEvent::IdentitySelected(
-                        ProfileSshIdentityKind::Passkey,
+                        ProfileSshIdentityKind::RoamingKey,
                     ));
-                    assert_eq!(state.identity(), ProfileSshIdentityKind::Passkey);
+                    assert_eq!(state.identity(), ProfileSshIdentityKind::RoamingKey);
                 }
             }
         }
@@ -204,13 +204,13 @@ mod tests {
                     }
                     state.update(SshConnectionTestEvent::HostChanged(" user@host ".into()));
                     state.update(SshConnectionTestEvent::IdentitySelected(
-                        ProfileSshIdentityKind::Passkey,
+                        ProfileSshIdentityKind::RoamingKey,
                     ));
                     assert_eq!(
                         state.update(SshConnectionTestEvent::TestRequested),
                         Some(SshConnectionTestCommand::Test {
                             target: "user@host".into(),
-                            identity: ProfileSshIdentityKind::Passkey,
+                            identity: ProfileSshIdentityKind::RoamingKey,
                         })
                     );
                     state.update(SshConnectionTestEvent::HostChanged("other".into()));
@@ -218,7 +218,7 @@ mod tests {
                         ProfileSshIdentityKind::DeviceKey,
                     ));
                     assert_eq!(state.host(), "user@host");
-                    assert_eq!(state.identity(), ProfileSshIdentityKind::Passkey);
+                    assert_eq!(state.identity(), ProfileSshIdentityKind::RoamingKey);
                 }
             }
         }

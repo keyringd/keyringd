@@ -1,5 +1,5 @@
-use crate::application::PasskeyChoice;
 use crate::application::ProfileSetupRequest;
+use crate::application::RoamingKeyChoice;
 use crate::application::{ApplicationError, KeyringdApplication};
 use crate::model::device_key::DeviceKeyAlgorithm;
 use crate::model::device_key::{DevicePrivateKeyHandle, DevicePublicKey, LocalAuthentication};
@@ -51,7 +51,7 @@ async fn application(
     app.setup_profile(
         &Default::default(),
         &Default::default(),
-        ProfileSetupRequest::new("Test".into(), PasskeyChoice::CreateNew),
+        ProfileSetupRequest::new("Test".into(), RoamingKeyChoice::CreateNew),
         |_| {},
         crate::test_support::reject_credential_selection,
     )

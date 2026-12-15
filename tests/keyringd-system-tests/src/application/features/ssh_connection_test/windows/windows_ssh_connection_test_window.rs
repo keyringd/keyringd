@@ -90,6 +90,6 @@ fn native_identity(identity: SshConnectionIdentity) -> ProfileSshIdentityKind {
     match identity {
         SshConnectionIdentity::DeviceCertificate => ProfileSshIdentityKind::DeviceCertificate,
         SshConnectionIdentity::DeviceKey => ProfileSshIdentityKind::DeviceKey,
-        SshConnectionIdentity::Passkey => ProfileSshIdentityKind::Passkey,
+        SshConnectionIdentity::Passkey => ProfileSshIdentityKind::RoamingKey,
     }
 }

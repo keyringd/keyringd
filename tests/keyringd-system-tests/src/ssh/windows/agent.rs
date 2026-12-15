@@ -71,7 +71,7 @@ pub fn agent_identity(
             " device key@{}",
             gethostname::gethostname().to_string_lossy()
         ),
-        ProfileSshIdentityKind::Passkey => " passkey".to_owned(),
+        ProfileSshIdentityKind::RoamingKey => " passkey".to_owned(),
     };
     agent_identities(app)?
         .into_iter()

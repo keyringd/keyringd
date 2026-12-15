@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use crate::agent::KeyringdAgentRequestHandler;
 use crate::application::KeyringdApplication;
-use crate::application::PasskeyChoice;
 use crate::application::ProfileSetupRequest;
+use crate::application::RoamingKeyChoice;
 use crate::model::{ProfileSshIdentity, ProfileSshIdentityKind};
 use crate::service::{DeviceKeyService, PasskeyService};
 use crate::test_support::MemoryProfileRepository;
@@ -31,7 +31,7 @@ async fn completed_application()
         .setup_profile(
             &Default::default(),
             &Default::default(),
-            ProfileSetupRequest::new("Default".to_owned(), PasskeyChoice::CreateNew),
+            ProfileSetupRequest::new("Default".to_owned(), RoamingKeyChoice::CreateNew),
             |_| {},
             crate::test_support::reject_credential_selection,
         )
@@ -116,13 +116,13 @@ keyringd_testkit::scenario! {
 
             given "a completed profile and a userauth payload whose algorithm and public-key blob identify its Passkey" {
                 let application = completed_application().await;
-                let passkey = profile_identity(&application, ProfileSshIdentityKind::Passkey);
-                let data = userauth_payload(SshKeyAlgorithm::SkEcdsaSha2NistP256.as_bytes(), &passkey);
+                let roaming_key = profile_identity(&application, ProfileSshIdentityKind::RoamingKey);
+                let data = userauth_payload(SshKeyAlgorithm::SkEcdsaSha2NistP256.as_bytes(), &roaming_key);
                 let handler = KeyringdAgentRequestHandler::new(application);
             }
             when "the agent receives a signing request for that Passkey and payload" {
                 let response = handler.handle(SshAgentRequest::Sign(SshAgentSignRequest::new(
-                    passkey,
+                    roaming_key,
                     data,
                     SshAgentSignFlags::default(),
                 ))).await;

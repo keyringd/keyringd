@@ -1,6 +1,6 @@
 use keyringd_core::application::ApplicationError;
 use keyringd_core::application::PasskeyCredentialCandidate;
-use keyringd_core::model::passkey::CredentialId;
+use keyringd_core::model::roaming_key::CredentialId;
 use std::sync::Mutex;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;

@@ -3,8 +3,10 @@ use crate::app::{AuthenticationPromptCommandHandler, LinuxApplication};
 use gtk4::glib::object::Cast;
 use gtk4::prelude::GtkWindowExt;
 use keyringd_core::application::ProfileSetupRequest;
-use keyringd_core::application::{ActionId, ApplicationError, PasskeyChoice, ProfileSetupFailure};
-use keyringd_core::model::passkey::CredentialId;
+use keyringd_core::application::{
+    ActionId, ApplicationError, ProfileSetupFailure, RoamingKeyChoice,
+};
+use keyringd_core::model::roaming_key::CredentialId;
 use keyringd_ui_core::key_operation::KeyOperationCoordinator;
 use keyringd_ui_core::profile_setup_window::{
     ProfileSetupSession, ProfileSetupWindowCommand, ProfileSetupWindowEvent,
@@ -105,7 +107,7 @@ impl ProfileSetupWindowCommandHandler {
     }
     fn begin(
         &self,
-        choice: PasskeyChoice,
+        choice: RoamingKeyChoice,
         cancellation: tokio_util::sync::CancellationToken,
     ) -> Arc<ProfileSetupSession> {
         let session = Arc::new(ProfileSetupSession::new(choice, cancellation));
@@ -147,7 +149,7 @@ impl ProfileSetupWindowCommandHandler {
         request: keyringd_core::application::ProfileSetupRequest,
         on_event: UiEventTarget<ProfileSetupWindowEvent>,
     ) {
-        let mut action = self.prompts.begin_profile_setup(request.passkey);
+        let mut action = self.prompts.begin_profile_setup(request.roaming_key);
         let id = action.id();
         assert!(
             self.flow.replace(Some(id)).is_none(),
@@ -155,7 +157,7 @@ impl ProfileSetupWindowCommandHandler {
         );
         let mut key_events = action.take_events();
         let cancellation = action.cancellation_token();
-        let session = self.begin(request.passkey, cancellation.clone());
+        let session = self.begin(request.roaming_key, cancellation.clone());
         // Progress, authentication and completion share one ordered UI stream.
         let (updates, mut receiver) = UiEventSender::channel();
         let authentication_updates = updates.clone();

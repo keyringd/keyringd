@@ -2,7 +2,7 @@
 use crate::text;
 use keyringd_core::application::ProfileSetupFailure;
 use keyringd_core::application::ProfileSetupRequest;
-use keyringd_core::application::{PasskeyChoice, ProfileSetupProgress};
+use keyringd_core::application::{ProfileSetupProgress, RoamingKeyChoice};
 use keyringd_core::model::Profile;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
@@ -26,7 +26,7 @@ use keyringd_fido_client::InteractionId;
 pub enum ProfileSetupWindowState {
     Editing {
         display_name: String,
-        passkey: PasskeyChoice,
+        roaming_key: RoamingKeyChoice,
         signature_algorithm: SshSignatureAlgorithm,
         advanced_settings: bool,
         notice: Option<ProfileSetupNotice>,
@@ -34,7 +34,7 @@ pub enum ProfileSetupWindowState {
     },
     Running {
         display_name: String,
-        passkey: PasskeyChoice,
+        roaming_key: RoamingKeyChoice,
         signature_algorithm: SshSignatureAlgorithm,
         advanced_settings: bool,
         progress: ProfileSetupProgress,
@@ -52,7 +52,7 @@ impl PartialEq for ProfileSetupWindowState {
             (
                 Self::Editing {
                     display_name: a_display_name,
-                    passkey: a_passkey,
+                    roaming_key: a_roaming_key,
                     signature_algorithm: a_signature_algorithm,
                     advanced_settings: a_advanced_settings,
                     notice: a_notice,
@@ -60,7 +60,7 @@ impl PartialEq for ProfileSetupWindowState {
                 },
                 Self::Editing {
                     display_name: b_display_name,
-                    passkey: b_passkey,
+                    roaming_key: b_roaming_key,
                     signature_algorithm: b_signature_algorithm,
                     advanced_settings: b_advanced_settings,
                     notice: b_notice,
@@ -68,7 +68,7 @@ impl PartialEq for ProfileSetupWindowState {
                 },
             ) => {
                 a_display_name == b_display_name
-                    && a_passkey == b_passkey
+                    && a_roaming_key == b_roaming_key
                     && a_signature_algorithm == b_signature_algorithm
                     && a_advanced_settings == b_advanced_settings
                     && a_notice == b_notice
@@ -77,7 +77,7 @@ impl PartialEq for ProfileSetupWindowState {
             (
                 Self::Running {
                     display_name: a_display_name,
-                    passkey: a_passkey,
+                    roaming_key: a_roaming_key,
                     signature_algorithm: a_signature_algorithm,
                     advanced_settings: a_advanced_settings,
                     progress: a_progress,
@@ -85,7 +85,7 @@ impl PartialEq for ProfileSetupWindowState {
                 },
                 Self::Running {
                     display_name: b_display_name,
-                    passkey: b_passkey,
+                    roaming_key: b_roaming_key,
                     signature_algorithm: b_signature_algorithm,
                     advanced_settings: b_advanced_settings,
                     progress: b_progress,
@@ -93,7 +93,7 @@ impl PartialEq for ProfileSetupWindowState {
                 },
             ) => {
                 a_display_name == b_display_name
-                    && a_passkey == b_passkey
+                    && a_roaming_key == b_roaming_key
                     && a_signature_algorithm == b_signature_algorithm
                     && a_advanced_settings == b_advanced_settings
                     && a_progress == b_progress
@@ -130,7 +130,7 @@ impl ProfileSetupWindowState {
     pub fn editing() -> Self {
         Self::Editing {
             display_name: String::new(),
-            passkey: PasskeyChoice::CreateNew,
+            roaming_key: RoamingKeyChoice::CreateNew,
             signature_algorithm: SshSignatureAlgorithm::EcdsaSha2NistP256,
             advanced_settings: false,
             notice: None,
@@ -170,8 +170,10 @@ impl ProfileSetupWindowState {
     pub fn operation_purpose(&self) -> Option<AuthenticatorPromptPurpose> {
         match self {
             Self::Running {
-                progress, passkey, ..
-            } => AuthenticatorPromptPurpose::for_profile_setup(*progress, *passkey),
+                progress,
+                roaming_key,
+                ..
+            } => AuthenticatorPromptPurpose::for_profile_setup(*progress, *roaming_key),
             Self::Editing { .. } | Self::Completed { .. } => None,
         }
     }
@@ -234,10 +236,10 @@ impl ProfileSetupWindowState {
         matches!(self, Self::Running { .. })
     }
 
-    pub fn passkey(&self) -> PasskeyChoice {
+    pub fn roaming_key(&self) -> RoamingKeyChoice {
         match self {
-            Self::Editing { passkey, .. } | Self::Running { passkey, .. } => *passkey,
-            Self::Completed { .. } => PasskeyChoice::CreateNew,
+            Self::Editing { roaming_key, .. } | Self::Running { roaming_key, .. } => *roaming_key,
+            Self::Completed { .. } => RoamingKeyChoice::CreateNew,
         }
     }
 
@@ -276,13 +278,13 @@ impl ProfileSetupWindowState {
         let Self::Running {
             prompt,
             progress,
-            passkey,
+            roaming_key,
             ..
         } = self
         else {
             return Presentation::Hidden;
         };
-        let purpose = AuthenticatorPromptPurpose::for_profile_setup(*progress, *passkey);
+        let purpose = AuthenticatorPromptPurpose::for_profile_setup(*progress, *roaming_key);
         let status = crate::profile_setup_window::progress_message(*progress);
         let authenticator_prompt = |transport, stage| Presentation::AuthenticatorPrompt {
             transport,
@@ -467,14 +469,16 @@ impl ProfileSetupWindowState {
                     }
                 }
             }
-            Event::PasskeyChanged(choice) => {
+            Event::RoamingKeyChanged(choice) => {
                 if let Self::Editing {
-                    passkey, notice, ..
+                    roaming_key,
+                    notice,
+                    ..
                 } = self
-                    && *passkey != choice
+                    && *roaming_key != choice
                 {
-                    *passkey = choice;
-                    if choice == PasskeyChoice::Existing
+                    *roaming_key = choice;
+                    if choice == RoamingKeyChoice::Existing
                         || !matches!(
                             notice,
                             Some(ProfileSetupNotice::NewPasskeyAfterFailedRecovery)
@@ -601,7 +605,7 @@ impl ProfileSetupWindowState {
             Self::Completed { .. } => return Some(Command::CloseWindow),
             Self::Editing {
                 display_name,
-                passkey,
+                roaming_key,
                 signature_algorithm,
                 advanced_settings,
                 notice,
@@ -611,7 +615,7 @@ impl ProfileSetupWindowState {
                     match choice {
                         PasskeyNotFoundChoice::TryAnotherDevice => *page = EditingPage::Form,
                         PasskeyNotFoundChoice::CreateNewPasskey => {
-                            *passkey = PasskeyChoice::CreateNew;
+                            *roaming_key = RoamingKeyChoice::CreateNew;
                             *page = EditingPage::Form;
                             *notice = Some(ProfileSetupNotice::NewPasskeyAfterFailedRecovery);
                             return None;
@@ -623,11 +627,11 @@ impl ProfileSetupWindowState {
                     return None;
                 }
                 let mut request =
-                    ProfileSetupRequest::new(display_name.trim().to_owned(), *passkey);
+                    ProfileSetupRequest::new(display_name.trim().to_owned(), *roaming_key);
                 request.device_key_signature_algorithm = signature_algorithm.clone();
                 *self = Self::Running {
                     display_name: request.display_name.clone(),
-                    passkey: request.passkey,
+                    roaming_key: request.roaming_key,
                     signature_algorithm: request.device_key_signature_algorithm.clone(),
                     advanced_settings: *advanced_settings,
                     progress: ProfileSetupProgress::Starting,
@@ -646,7 +650,7 @@ impl ProfileSetupWindowState {
         let close_window = self.is_closing();
         let Self::Running {
             display_name,
-            passkey,
+            roaming_key,
             signature_algorithm,
             advanced_settings,
             ..
@@ -676,7 +680,7 @@ impl ProfileSetupWindowState {
                 };
                 Self::Editing {
                     display_name: display_name.clone(),
-                    passkey: *passkey,
+                    roaming_key: *roaming_key,
                     signature_algorithm: signature_algorithm.clone(),
                     advanced_settings: *advanced_settings,
                     notice: Some(notice),
@@ -712,7 +716,7 @@ impl ProfileSetupWindowState {
         let Self::Running {
             prompt,
             progress,
-            passkey,
+            roaming_key,
             ..
         } = self
         else {
@@ -745,7 +749,8 @@ impl ProfileSetupWindowState {
             } => {
                 // Recovery can skip public-key confirmation when largeBlob supplies it.
                 // The prompt purpose follows progress rather than the QR request count.
-                let context = super::ProfileSetupStep::for_progress(*progress, *passkey).purpose();
+                let context =
+                    super::ProfileSetupStep::for_progress(*progress, *roaming_key).purpose();
                 *prompt = ProfileSetupPrompt::Hybrid(HybridPrompt {
                     operation_id: prompt_id.operation_id(),
                     value,
@@ -877,7 +882,7 @@ mod tests {
 
                     for (choice, steps) in [
                         (
-                            PasskeyChoice::CreateNew,
+                            RoamingKeyChoice::CreateNew,
                             vec![
                                 (
                                     ProfileSetupProgress::CreatingPasskey,
@@ -890,7 +895,7 @@ mod tests {
                             ],
                         ),
                         (
-                            PasskeyChoice::Existing,
+                            RoamingKeyChoice::Existing,
                             vec![
                                 (
                                     ProfileSetupProgress::DiscoveringPasskey,
@@ -909,7 +914,7 @@ mod tests {
                     ] {
                         let mut state = ProfileSetupWindowState::editing();
                         state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
-                        state.update(ProfileSetupEvent::PasskeyChanged(choice).into());
+                        state.update(ProfileSetupEvent::RoamingKeyChanged(choice).into());
                         state.update(ProfileSetupEvent::SetupRequested.into());
                         assert_eq!(state.operation_purpose(), None);
                         for (progress, expected) in steps {
@@ -938,7 +943,7 @@ mod tests {
                             attempts_left: Some(8),
                         } });
 
-                    state.update(key(KeyOperationCommand::ShowAuthenticatorPrompt { operation: KeyOperationKind::ProfileSetup { passkey: PasskeyChoice::CreateNew },
+                    state.update(key(KeyOperationCommand::ShowAuthenticatorPrompt { operation: KeyOperationKind::ProfileSetup { roaming_key: RoamingKeyChoice::CreateNew },
                             transport: AuthenticatorTransport::usb(),
                             prompt_kind: AuthenticatorPromptKind::UserPresence,
                         }));
@@ -971,7 +976,7 @@ mod tests {
 
                     state.update(key(KeyOperationCommand::ShowAuthenticatorPrompt {
                         operation: KeyOperationKind::ProfileSetup {
-                            passkey: PasskeyChoice::CreateNew,
+                            roaming_key: RoamingKeyChoice::CreateNew,
                         },
                         transport: AuthenticatorTransport::usb(),
                         prompt_kind: AuthenticatorPromptKind::UserPresence,
@@ -1079,7 +1084,7 @@ mod tests {
                 verify "map the two choices to separate recovery and creation actions" {
                     let mut state = ProfileSetupWindowState::editing();
                     state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
-                    state.update(ProfileSetupEvent::PasskeyChanged(PasskeyChoice::Existing).into());
+                    state.update(ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::Existing).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     state.update(ProfileSetupWindowEvent::Finished(std::sync::Arc::new(Err(
                         ProfileSetupFailure::PasskeyNotFound,
@@ -1095,7 +1100,7 @@ mod tests {
                     assert!(matches!(
                         retry,
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
-                            passkey: PasskeyChoice::Existing,
+                            roaming_key: RoamingKeyChoice::Existing,
                             ..
                         }))
                     ));
@@ -1112,7 +1117,7 @@ mod tests {
                     assert!(matches!(
                         state,
                         ProfileSetupWindowState::Editing {
-                            passkey: PasskeyChoice::CreateNew,
+                            roaming_key: RoamingKeyChoice::CreateNew,
                             ..
                         }
                     ));
@@ -1194,14 +1199,14 @@ mod tests {
                         SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                     ).into());
                     state.update(ProfileSetupEvent::AdvancedSettingsToggled.into());
-                    state.update(ProfileSetupEvent::PasskeyChanged(PasskeyChoice::Existing).into());
+                    state.update(ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::Existing).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     state.update(ProfileSetupWindowEvent::Finished(std::sync::Arc::new(Err(
                         ProfileSetupFailure::Failed(ApplicationError::InvariantViolation("test failure".into())),
                     ))));
                     assert!(state.advanced_settings());
                     assert_eq!(state.signature_algorithm(), SshSignatureAlgorithm::SkEcdsaSha2NistP256);
-                    assert_eq!(state.passkey(), PasskeyChoice::Existing);
+                    assert_eq!(state.roaming_key(), RoamingKeyChoice::Existing);
                     let settled = state.clone();
                     state.update(ProfileSetupWindowEvent::Finished(std::sync::Arc::new(Err(
                         ProfileSetupFailure::Cancelled,
@@ -1211,7 +1216,7 @@ mod tests {
                         state.update(ProfileSetupEvent::SetupRequested.into()),
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
                             device_key_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP256,
-                            passkey: PasskeyChoice::Existing,
+                            roaming_key: RoamingKeyChoice::Existing,
                             ..
                         }))
                     ));
@@ -1244,7 +1249,7 @@ mod tests {
                     ));
                     for event in [
                         ProfileSetupEvent::NameChanged("Work".into()),
-                        ProfileSetupEvent::PasskeyChanged(PasskeyChoice::CreateNew),
+                        ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::CreateNew),
                         ProfileSetupEvent::SignatureAlgorithmChanged(SshSignatureAlgorithm::EcdsaSha2NistP256),
                     ] {
                         state.update(event.into());
@@ -1253,7 +1258,7 @@ mod tests {
                     assert!(matches!(
                         state.update(ProfileSetupEvent::SetupRequested.into()),
                         Some(ProfileSetupWindowCommand::Start(request))
-                            if request.display_name == "Work" && request.passkey == PasskeyChoice::CreateNew
+                            if request.display_name == "Work" && request.roaming_key == RoamingKeyChoice::CreateNew
                     ));
                 }
             }
@@ -1266,7 +1271,7 @@ mod tests {
                 verify "remove the displayed setup error when a field value changes" {
                     for event in [
                         ProfileSetupEvent::NameChanged("Personal".into()),
-                        ProfileSetupEvent::PasskeyChanged(PasskeyChoice::Existing),
+                        ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::Existing),
                     ] {
                         let mut state = failed_form();
                         state.update(event.into());
@@ -1280,10 +1285,10 @@ mod tests {
     keyringd_testkit::scenario! {
         group "ProfileSetupWindowState::update" {
             case "Start Setup with a valid request and issue a command" {
-                given "Prepare ProfileSetupWindowState, ProfileSetupEvent, PasskeyChoice" {
+                given "Prepare ProfileSetupWindowState, ProfileSetupEvent, RoamingKeyChoice" {
                     let mut state = ProfileSetupWindowState::editing();
                     state.update(ProfileSetupEvent::NameChanged(" Work ".to_owned()).into());
-                    state.update(ProfileSetupEvent::PasskeyChanged(PasskeyChoice::Existing).into());
+                    state.update(ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::Existing).into());
                 }
                 when "Call State.Update" {
                     let command = state.update(ProfileSetupEvent::SetupRequested.into());
@@ -1293,7 +1298,7 @@ mod tests {
                         command,
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
                             display_name,
-                            passkey: PasskeyChoice::Existing,
+                            roaming_key: RoamingKeyChoice::Existing,
                             ..
                         })) if display_name == "Work"
                     ));
@@ -1319,7 +1324,7 @@ mod tests {
                 given "Prepare ProfileSetupWindowState, ProfileSetUpEvent" {
                     let mut state = ProfileSetupWindowState::editing();
                     state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
-                    state.update(ProfileSetupEvent::PasskeyChanged(PasskeyChoice::Existing).into());
+                    state.update(ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::Existing).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                 }
                 when "Call State.Update" {
@@ -1401,7 +1406,7 @@ mod tests {
                     state.update(key(KeyOperationCommand::UpdateOperation {
                         transport: AuthenticatorTransport::usb(),
                     }));
-                    state.update(key(KeyOperationCommand::ShowAuthenticatorPrompt { operation: KeyOperationKind::ProfileSetup { passkey: PasskeyChoice::CreateNew },
+                    state.update(key(KeyOperationCommand::ShowAuthenticatorPrompt { operation: KeyOperationKind::ProfileSetup { roaming_key: RoamingKeyChoice::CreateNew },
                             transport: AuthenticatorTransport::usb(),
                             prompt_kind: AuthenticatorPromptKind::UserPresence,
                         }));
@@ -1567,8 +1572,8 @@ mod tests {
             case "Recovery certificate QR uses progress when public-key confirmation is skipped" {
                 verify "the second QR describes certificate authorization rather than verification" {
                     let mut state = running();
-                    if let ProfileSetupWindowState::Running { passkey, .. } = &mut state {
-                        *passkey = PasskeyChoice::Existing;
+                    if let ProfileSetupWindowState::Running { roaming_key, .. } = &mut state {
+                        *roaming_key = RoamingKeyChoice::Existing;
                     }
                     state.update(ProfileSetupWindowEvent::Progressed(
                         ProfileSetupProgress::ProvisioningDeviceKey,
@@ -1745,7 +1750,7 @@ mod tests {
                 verify "restart recovery directly on Retry and return to editing on Create New" {
                     let mut state = ProfileSetupWindowState::default();
                     state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
-                    state.update(ProfileSetupEvent::PasskeyChanged(PasskeyChoice::Existing).into());
+                    state.update(ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::Existing).into());
                     state.update(ProfileSetupEvent::SignatureAlgorithmChanged(SshSignatureAlgorithm::SkEcdsaSha2NistP256).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     let missing = || {
@@ -1755,7 +1760,7 @@ mod tests {
                     assert!(matches!(
                         state.update(ProfileSetupEvent::PasskeyNotFoundChoiceConfirmed.into()),
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
-                            passkey: PasskeyChoice::Existing,
+                            roaming_key: RoamingKeyChoice::Existing,
                             device_key_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                             ..
                         }))
@@ -1770,11 +1775,11 @@ mod tests {
                             .update(ProfileSetupEvent::PasskeyNotFoundChoiceConfirmed.into())
                             .is_none()
                     );
-                    assert_eq!(state.passkey(), PasskeyChoice::CreateNew);
+                    assert_eq!(state.roaming_key(), RoamingKeyChoice::CreateNew);
                     assert!(matches!(
                         state.update(ProfileSetupEvent::SetupRequested.into()),
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
-                            passkey: PasskeyChoice::CreateNew,
+                            roaming_key: RoamingKeyChoice::CreateNew,
                             ..
                         }))
                     ));
