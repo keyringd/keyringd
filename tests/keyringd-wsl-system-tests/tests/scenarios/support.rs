@@ -121,7 +121,7 @@ fn read_profile(
     let label = match kind {
         IdentityKind::DeviceCertificate => "Certificate Authority Public Key",
         IdentityKind::DeviceKey => "Device Key Public Key",
-        IdentityKind::Passkey => "Passkey Public Key",
+        IdentityKind::RoamingKey => "Passkey Public Key",
     };
     let keys = ui
         .profiles_window()

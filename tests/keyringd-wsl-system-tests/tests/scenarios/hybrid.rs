@@ -83,7 +83,7 @@ scenario! {
     case "Authenticates through the WSL 2 proxy after Windows approves Passkey use" {
         given "WSL2 SSHD to Trust Profiles Created in Windows and Passkey" {
             let (mut app, driver, profile, phone) =
-                prepare_hybrid_ssh("wsl-profile", IdentityKind::Passkey).unwrap();
+                prepare_hybrid_ssh("wsl-profile", IdentityKind::RoamingKey).unwrap();
             let fixture =
                 WslFixture::start(&profile.trust_entry, &profile.identity, &mut app).unwrap();
         }
@@ -109,7 +109,7 @@ scenario! {
     case "Rejects a WSL 2 signing request in Windows and approves the next connection" {
         given "WSL2 SSHD Trust Windows Profile and Passkey" {
             let (mut app, driver, profile, phone) =
-                prepare_hybrid_ssh("wsl-profile", IdentityKind::Passkey).unwrap();
+                prepare_hybrid_ssh("wsl-profile", IdentityKind::RoamingKey).unwrap();
             let fixture =
                 WslFixture::start(&profile.trust_entry, &profile.identity, &mut app).unwrap();
         }
