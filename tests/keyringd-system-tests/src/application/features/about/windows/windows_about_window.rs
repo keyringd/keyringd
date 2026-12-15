@@ -48,14 +48,14 @@ impl<'a> WindowsAboutWindow<'a> {
             for index in 0..elements.Length()? {
                 let element = elements.GetElement(index)?;
                 if !element.CurrentIsOffscreen()?.as_bool() {
-                    texts.push(element.CurrentName()?.to_string());
+                    texts.push(element.CurrentName()?.display().to_string());
                 }
             }
             for name in ["Website", "Report an issue"] {
                 let element = self.driver.element_named(&self.window()?, name)?;
                 if !element.CurrentIsOffscreen()?.as_bool() && element.CurrentIsEnabled()?.as_bool()
                 {
-                    enabled_actions.push(element.CurrentName()?.to_string());
+                    enabled_actions.push(element.CurrentName()?.display().to_string());
                 }
             }
         }

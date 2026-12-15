@@ -4,7 +4,7 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiEnumDeviceInfo, SetupDiGetClassDevsW,
 };
 use windows::Win32::Foundation::ERROR_NO_MORE_ITEMS;
-use windows::core::{HRESULT, PCWSTR};
+use windows::core::PCWSTR;
 
 pub(super) struct DeviceInfoSet(HDEVINFO);
 
@@ -31,7 +31,7 @@ impl DeviceInfoSet {
             };
             match unsafe { SetupDiEnumDeviceInfo(self.0, index, &mut data) } {
                 Ok(()) => nodes.push(data.DevInst),
-                Err(error) if error.code() == HRESULT::from_win32(ERROR_NO_MORE_ITEMS.0) => break,
+                Err(error) if error.code() == ERROR_NO_MORE_ITEMS.to_hresult() => break,
                 Err(error) => return Err(io::Error::other(error)),
             }
         }
