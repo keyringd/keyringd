@@ -37,7 +37,7 @@ pub(super) fn observe_profile_setup(
                 .map(|element| {
                     element
                         .CurrentName()
-                        .map(|name| name.to_string())
+                        .map(|name| name.display().to_string())
                         .context("read profile setup heading Name")
                 })
                 .transpose()?

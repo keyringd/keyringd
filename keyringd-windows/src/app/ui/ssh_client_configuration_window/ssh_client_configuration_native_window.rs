@@ -190,12 +190,12 @@ impl SshClientConfigurationNativeWindow {
 
     unsafe extern "system" fn callback(
         window: HWND,
-        notification: windows::Win32::UI::Controls::TASKDIALOG_NOTIFICATIONS,
+        notification: u32,
         button: WPARAM,
         lparam: LPARAM,
         callback_data: isize,
     ) -> HRESULT {
-        if notification != TDN_BUTTON_CLICKED {
+        if notification != TDN_BUTTON_CLICKED.0 as u32 {
             return place_task_dialog_on_cursor_monitor(window, notification, button, lparam, 0);
         }
         let event = match button.0 as i32 {

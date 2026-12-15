@@ -86,7 +86,9 @@ impl crate::application::features::profiles::TrustEntriesWindowDriver for TrustE
         if unsafe { element.CurrentIsOffscreen()?.as_bool() } {
             return Ok(Vec::new());
         }
-        Ok(vec![unsafe { element.CurrentName()?.to_string() }])
+        Ok(vec![unsafe {
+            element.CurrentName()?.display().to_string()
+        }])
     }
     fn screenshot(&self) -> Result<std::path::PathBuf> {
         TrustEntriesWindow::screenshot(self)

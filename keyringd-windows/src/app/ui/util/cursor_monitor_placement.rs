@@ -2,7 +2,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
 };
-use windows::Win32::UI::Controls::{TASKDIALOG_NOTIFICATIONS, TDN_CREATED};
+use windows::Win32::UI::Controls::TDN_CREATED;
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetWindowRect, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
     SetWindowPos,
@@ -57,12 +57,12 @@ fn center_on_monitor_at(window: HWND, point: POINT) {
 
 pub(crate) extern "system" fn place_task_dialog_on_cursor_monitor(
     window: HWND,
-    notification: TASKDIALOG_NOTIFICATIONS,
+    notification: u32,
     _wparam: WPARAM,
     _lparam: LPARAM,
     _data: isize,
 ) -> HRESULT {
-    if notification == TDN_CREATED {
+    if notification == TDN_CREATED.0 as u32 {
         center_on_cursor_monitor(window);
     }
     HRESULT(0)

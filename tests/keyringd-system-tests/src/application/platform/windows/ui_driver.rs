@@ -159,8 +159,8 @@ impl UiDriver {
                 result.push(format!(
                     "{} | {} | {}",
                     element.CurrentControlType()?.0,
-                    element.CurrentAutomationId()?,
-                    element.CurrentName()?,
+                    element.CurrentAutomationId()?.display(),
+                    element.CurrentName()?.display(),
                 ));
             }
             Ok(result)
@@ -198,6 +198,7 @@ impl UiDriver {
                     Ok(element
                         .CurrentName()
                         .with_context(|| format!("read visible radio label Name {index}/{length}"))?
+                        .display()
                         .to_string())
                 })
                 .collect()
@@ -238,7 +239,11 @@ impl UiDriver {
             };
             let mut names = Vec::new();
             for index in 0..unsafe { elements.Length()? } {
-                names.push(unsafe { elements.GetElement(index)?.CurrentName()? }.to_string());
+                names.push(
+                    unsafe { elements.GetElement(index)?.CurrentName()? }
+                        .display()
+                        .to_string(),
+                );
             }
             if super::webauthn_dialog_matches::webauthn_dialog_matches(&names) {
                 matches.push(handle);
@@ -263,7 +268,7 @@ impl UiDriver {
         };
         let root = self.element_from_handle(*handle)?;
         ensure!(
-            unsafe { root.CurrentName()?.to_string() } == "Windows Security",
+            unsafe { root.CurrentName()? } == "Windows Security",
             "matched WebAuthn window is not Windows Security"
         );
         Ok(Some(root))
@@ -350,7 +355,7 @@ impl UiDriver {
                             fields += 1;
                         }
                     } else {
-                        let name = element.CachedName()?.to_string();
+                        let name = element.CachedName()?.display().to_string();
                         description_matches |= name.lines().any(|line| {
                             line.trim() == description
                                 || line
@@ -594,6 +599,7 @@ impl UiDriver {
                     let text = element
                         .CurrentName()
                         .with_context(|| format!("read visible text Name {index}/{length}"))?
+                        .display()
                         .to_string();
                     if !text.is_empty() {
                         texts.push(text);
@@ -631,7 +637,7 @@ impl UiDriver {
                 value.CurrentControlType()? == UIA_TextControlTypeId,
                 "{field:?} is not followed by a detail text value"
             );
-            let text = value.CurrentName()?.to_string();
+            let text = value.CurrentName()?.display().to_string();
             Ok((!text.is_empty()).then_some(text))
         })
     }
@@ -893,6 +899,7 @@ impl UiDriver {
                 .GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)?
                 .DocumentRange()?
                 .GetText(-1)?
+                .display()
                 .to_string()
                 .trim_end_matches(['\r', '\n'])
                 .to_owned())
@@ -1191,8 +1198,8 @@ impl UiDriver {
                 state.push(format!(
                     "{}|{}|{}|{},{},{},{}",
                     element.CurrentControlType()?.0,
-                    element.CurrentAutomationId()?,
-                    element.CurrentName()?,
+                    element.CurrentAutomationId()?.display(),
+                    element.CurrentName()?.display(),
                     rect.left,
                     rect.top,
                     rect.right,

@@ -86,7 +86,7 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
                 existing_passkey: selected,
                 new_passkey: new_selected,
                 create_enabled: create.CurrentIsEnabled()?.as_bool(),
-                create_label: create.CurrentName()?.to_string(),
+                create_label: create.CurrentName()?.display().to_string(),
                 messages: self
                     .driver
                     .visible_texts(&self.window)
