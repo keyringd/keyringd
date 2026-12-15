@@ -6,13 +6,13 @@ use crate::service::{PasskeyService, SerializedPasskeyService};
 use crate::signing::fido::PasskeyAssertionProvider;
 use keyringd_ssh_agent_protocol::SshAgentSignRequest;
 
-pub(crate) struct SignWithPasskeyExecution<'a, F> {
+pub(crate) struct SignWithRoamingKeyExecution<'a, F> {
     scope: ExecutionScope,
     passkey_service: &'a SerializedPasskeyService<F>,
     profiles: &'a ProfileStore,
 }
 
-impl<'a, F> SignWithPasskeyExecution<'a, F> {
+impl<'a, F> SignWithRoamingKeyExecution<'a, F> {
     pub(crate) fn new(
         passkey_service: &'a SerializedPasskeyService<F>,
         profiles: &'a ProfileStore,
@@ -25,7 +25,7 @@ impl<'a, F> SignWithPasskeyExecution<'a, F> {
     }
 }
 
-impl<F> SignWithPasskeyExecution<'_, F>
+impl<F> SignWithRoamingKeyExecution<'_, F>
 where
     F: PasskeyService,
 {
@@ -50,11 +50,11 @@ where
                     self.profiles,
                     profile_id,
                     request,
-                    &[ProfileSshIdentityKind::Passkey],
+                    &[ProfileSshIdentityKind::RoamingKey],
                 )?;
                 let mut fido_target = crate::execution::operation::FidoOperationTarget::Unselected;
                 PasskeyAssertionProvider::new(passkey_service, &mut fido_target)
-                    .sign_ssh(profile.passkey(), request.data())
+                    .sign_ssh(profile.roaming_key().passkey(), request.data())
                     .await
             })
             .await

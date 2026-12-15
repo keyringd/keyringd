@@ -29,8 +29,8 @@ impl ProfileMutationRequest {
 mod tests {
     use super::*;
     use crate::profiles_window::test_support::BlockingProfileRepository;
-    use keyringd_core::application::PasskeyChoice;
     use keyringd_core::application::ProfileSetupRequest;
+    use keyringd_core::application::RoamingKeyChoice;
     use keyringd_core::test_support::{
         MemoryProfileRepository, SoftwareDeviceKey, TestPasskeyService,
     };
@@ -52,7 +52,7 @@ mod tests {
                         .setup_profile(
                             &Default::default(),
                             &Default::default(),
-                            ProfileSetupRequest::new("Original".into(), PasskeyChoice::CreateNew),
+                            ProfileSetupRequest::new("Original".into(), RoamingKeyChoice::CreateNew),
                             |_| {},
                             keyringd_core::test_support::reject_credential_selection,
                         )

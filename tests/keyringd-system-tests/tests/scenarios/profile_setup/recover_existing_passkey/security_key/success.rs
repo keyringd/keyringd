@@ -67,7 +67,7 @@ scenario! {
                 )
                 .unwrap();
                 let source_attestation = environment.application().stored_profiles().unwrap()[0]
-                    ["passkey"]["attestationResponse"].clone();
+                    ["roamingKey"]["attestationResponse"].clone();
                 assert!(source_attestation.is_object());
                 let previous_requests = key.authenticator().request_count().unwrap();
                 assert!(
@@ -163,7 +163,7 @@ scenario! {
                 let stored = environment.application().stored_profiles().unwrap();
                 assert_eq!(stored.len(), 1);
                 assert_eq!(stored[0]["displayName"], "recovered-pc");
-                assert_eq!(stored[0]["passkey"]["attestationResponse"], source_attestation);
+                assert_eq!(stored[0]["roamingKey"]["attestationResponse"], source_attestation);
                 let recovered = scenario_steps::profile_management::public_keys::read(
                     &mut environment,
                     "recovered-pc",

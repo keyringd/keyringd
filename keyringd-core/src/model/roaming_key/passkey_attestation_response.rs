@@ -1,4 +1,4 @@
-use super::{CredentialId, Passkey, PasskeyAttestationResponseError, PasskeyPublicKey};
+use super::{CredentialId, Passkey, PasskeyAttestationResponseError, RoamingKeyPublicKey};
 use keyringd_fido::CborItem;
 use keyringd_fido::webauthn::{AttestationObject, CollectedClientData};
 use keyringd_fido_client::GetAssertionResult;
@@ -55,7 +55,7 @@ impl PasskeyAttestationResponse {
         let attested = data
             .attested_credential_data()
             .ok_or(PasskeyAttestationResponseError::Context)?;
-        PasskeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
+        RoamingKeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
         Ok(value)
     }
     pub fn attestation_object(&self) -> &[u8] {
@@ -69,13 +69,16 @@ impl PasskeyAttestationResponse {
             &self.attestation_object,
         )?)
     }
-    fn attested_key(&self) -> Result<(Vec<u8>, PasskeyPublicKey), PasskeyAttestationResponseError> {
+    fn attested_key(
+        &self,
+    ) -> Result<(Vec<u8>, RoamingKeyPublicKey), PasskeyAttestationResponseError> {
         let object = self.object()?;
         let attested = object
             .authenticator_data()
             .attested_credential_data()
             .ok_or(PasskeyAttestationResponseError::Context)?;
-        let key = PasskeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
+        let key =
+            RoamingKeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
         Ok((attested.credential_id().to_vec(), key))
     }
     pub(crate) fn matches(&self, id: &CredentialId, key: &[u8]) -> bool {
@@ -219,7 +222,7 @@ mod tests {
             evidence(&key, &[8]).verify_assertion(&assertion),
             Err(PasskeyAttestationResponseError::Context)
         ));
-        let passkey = Passkey::new(
+        let roaming_key = Passkey::new(
             keyringd_ssh_agent_protocol::SshSignatureAlgorithm::SkEcdsaSha2NistP256,
             CredentialId::new(vec![7]),
             vec![1; 32],
@@ -228,7 +231,7 @@ mod tests {
         .unwrap()
         .with_attestation_response(valid.clone())
         .unwrap();
-        let mut encoded = serde_json::to_value(passkey).unwrap();
+        let mut encoded = serde_json::to_value(roaming_key).unwrap();
         encoded["attestationResponse"] = serde_json::to_value(evidence(&other, &[7])).unwrap();
         assert!(serde_json::from_value::<Passkey>(encoded).is_err());
         let blob = valid.to_large_blob().unwrap();

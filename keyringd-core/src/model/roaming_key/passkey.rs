@@ -1,11 +1,10 @@
 use keyringd_fido::webauthn::CoseAlgorithmIdentifier;
 use keyringd_ssh_agent_protocol::{SshEllipticCurve, SshSignatureAlgorithm};
-use sha2::{Digest, Sha256};
 
-use crate::model::passkey::CredentialId;
+use crate::model::roaming_key::CredentialId;
 use keyringd_ssh_agent_protocol::SshPublicKey;
 
-use crate::model::passkey::{PasskeyError, PasskeyPublicKey};
+use crate::model::roaming_key::{RoamingKeyError, RoamingKeyPublicKey};
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -34,7 +33,7 @@ impl<'de> serde::Deserialize<'de> for Passkey {
         }
 
         let data = PasskeyJson::deserialize(deserializer)?;
-        let passkey = Self::new(
+        let roaming_key = Self::new(
             data.signature_algorithm,
             data.credential_id,
             data.user_handle,
@@ -42,10 +41,10 @@ impl<'de> serde::Deserialize<'de> for Passkey {
         )
         .map_err(serde::de::Error::custom)?;
         match data.attestation_response {
-            Some(attestation_response) => passkey
+            Some(attestation_response) => roaming_key
                 .with_attestation_response(attestation_response)
                 .map_err(serde::de::Error::custom),
-            None => Ok(passkey),
+            None => Ok(roaming_key),
         }
     }
 }
@@ -63,10 +62,10 @@ impl Passkey {
         credential_id: CredentialId,
         user_handle: Vec<u8>,
         public_key: Vec<u8>,
-    ) -> Result<Self, PasskeyError> {
+    ) -> Result<Self, RoamingKeyError> {
         let curve = Self::curve_for_signature_algorithm(&signature_algorithm)?;
         validate_user_handle(&user_handle)?;
-        PasskeyPublicKey::from_sec1(curve, &public_key)?;
+        RoamingKeyPublicKey::from_sec1(curve, &public_key)?;
         Ok(Self {
             signature_algorithm,
             credential_id,
@@ -82,9 +81,9 @@ impl Passkey {
     pub(crate) fn with_attestation_response(
         mut self,
         attestation_response: super::PasskeyAttestationResponse,
-    ) -> Result<Self, PasskeyError> {
+    ) -> Result<Self, RoamingKeyError> {
         if !attestation_response.matches(&self.credential_id, &self.public_key) {
-            return Err(PasskeyError::AttestationMismatch);
+            return Err(RoamingKeyError::AttestationMismatch);
         }
         self.attestation_response = Some(attestation_response);
         Ok(self)
@@ -101,20 +100,22 @@ impl Passkey {
 
     pub(crate) fn curve_for_signature_algorithm(
         algorithm: &SshSignatureAlgorithm,
-    ) -> Result<SshEllipticCurve, PasskeyError> {
+    ) -> Result<SshEllipticCurve, RoamingKeyError> {
         if algorithm.is_sk_ecdsa() {
             algorithm
                 .curve()
-                .ok_or(PasskeyError::UnsupportedSignatureAlgorithm)
+                .ok_or(RoamingKeyError::UnsupportedSignatureAlgorithm)
         } else {
-            Err(PasskeyError::UnsupportedSignatureAlgorithm)
+            Err(RoamingKeyError::UnsupportedSignatureAlgorithm)
         }
     }
 
     pub(crate) fn cose_algorithm_for_signature_algorithm(
         algorithm: &SshSignatureAlgorithm,
-    ) -> Result<CoseAlgorithmIdentifier, PasskeyError> {
-        PasskeyPublicKey::cose_algorithm_for_curve(Self::curve_for_signature_algorithm(algorithm)?)
+    ) -> Result<CoseAlgorithmIdentifier, RoamingKeyError> {
+        RoamingKeyPublicKey::cose_algorithm_for_curve(Self::curve_for_signature_algorithm(
+            algorithm,
+        )?)
     }
 
     pub(crate) fn uses_webauthn_signature(&self) -> bool {
@@ -135,29 +136,15 @@ impl Passkey {
 
     /// Encode the public key and RP ID in SSH security-key public-key format.
     pub fn to_ssh_public_key(&self) -> SshPublicKey {
-        PasskeyPublicKey::from_sec1(self.curve(), &self.public_key)
+        RoamingKeyPublicKey::from_sec1(self.curve(), &self.public_key)
             .expect("Passkey guarantees a valid ECDSA public key for its signature algorithm")
             .to_ssh_public_key(Self::RP_ID)
     }
-
-    /// Derive the certificate principal from the SSH public key, including its RP ID.
-    pub(crate) fn ssh_certificate_principal(&self) -> String {
-        const PREFIX: &str = "keyringd:";
-        let blob = self.to_ssh_public_key();
-        let digest = Sha256::digest(blob.to_bytes());
-        let mut principal = String::with_capacity(PREFIX.len() + digest.len() * 2);
-        principal.push_str(PREFIX);
-        for byte in digest {
-            use std::fmt::Write;
-            write!(&mut principal, "{byte:02x}").expect("writing to a String cannot fail");
-        }
-        principal
-    }
 }
 
-fn validate_user_handle(bytes: &[u8]) -> Result<(), PasskeyError> {
+fn validate_user_handle(bytes: &[u8]) -> Result<(), RoamingKeyError> {
     if bytes.len() != Passkey::USER_HANDLE_LEN {
-        Err(PasskeyError::InvalidUserHandleLength {
+        Err(RoamingKeyError::InvalidUserHandleLength {
             expected: Passkey::USER_HANDLE_LEN,
             actual: bytes.len(),
         })
@@ -184,14 +171,14 @@ mod tests {
             (SshSignatureAlgorithm::SkEcdsaSha2NistP256, p256.as_bytes()),
             (SshSignatureAlgorithm::SkEcdsaSha2NistP384, p384.as_bytes()),
         ] {
-            let passkey = Passkey::new(
+            let roaming_key = Passkey::new(
                 algorithm,
                 CredentialId::new(vec![1]),
                 vec![2; Passkey::USER_HANDLE_LEN],
                 bytes.to_vec(),
             )
             .unwrap();
-            let SshPublicKey::SkEcdsa(key) = passkey.to_ssh_public_key() else {
+            let SshPublicKey::SkEcdsa(key) = roaming_key.to_ssh_public_key() else {
                 unreachable!();
             };
             assert_eq!(key.q(), bytes);
@@ -204,7 +191,7 @@ mod tests {
                 verify "reject a serialized Passkey with an invalid P-256 point" {
                     use crate::test_support::ModelProfileFixture;
                     use base64::Engine;
-                    let mut encoded = serde_json::to_value(ModelProfileFixture::passkey(
+                    let mut encoded = serde_json::to_value(ModelProfileFixture::roaming_key(
                         SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                     ))
                     .unwrap();
@@ -218,7 +205,7 @@ mod tests {
         group "Passkey::ssh_certificate_principal" {
             case "Derives a stable product-scoped principal from a Passkey" {
                 given "a fixed Passkey and SSH relying party" {
-                    let passkey = Passkey::new(
+                    let roaming_key = Passkey::new(
                         keyringd_ssh_agent_protocol::SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                         CredentialId::new(vec![1]),
                         vec![2; Passkey::USER_HANDLE_LEN],
@@ -232,12 +219,13 @@ mod tests {
                     .unwrap();
                 }
                 when "the principal is derived twice from the same key and relying party" {
-                    let first = passkey.ssh_certificate_principal();
-                    let second = passkey.ssh_certificate_principal();
+                    let roaming_key = super::super::RoamingKey::Passkey(roaming_key);
+                    let first = roaming_key.ssh_certificate_principal();
+                    let second = roaming_key.ssh_certificate_principal();
                 }
                 then "both derivations are identical and use the keyringd product prefix" {
                     assert_eq!(first, second);
-                    assert_eq!(first, passkey.ssh_certificate_principal());
+                    assert_eq!(first, roaming_key.ssh_certificate_principal());
                     assert!(first.starts_with("keyringd:"));
                 }
             }
@@ -258,7 +246,7 @@ mod tests {
                     );
                 }
                 then "construction fails with InvalidPublicKey" {
-                    assert!(matches!(result, Err(PasskeyError::InvalidPublicKey(_))));
+                    assert!(matches!(result, Err(RoamingKeyError::InvalidPublicKey(_))));
                 }
             }
 
@@ -280,9 +268,9 @@ mod tests {
                         let allowed = matches!(format, SshSignatureAlgorithm::SkEcdsaSha2NistP256 | SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256);
                         assert_eq!(result.is_ok(), allowed);
                         if let Err(error) = result {
-                            assert!(matches!(error, PasskeyError::UnsupportedSignatureAlgorithm));
+                            assert!(matches!(error, RoamingKeyError::UnsupportedSignatureAlgorithm));
                         }
-                        let original = ModelProfileFixture::passkey(SshSignatureAlgorithm::SkEcdsaSha2NistP256);
+                        let original = ModelProfileFixture::roaming_key(SshSignatureAlgorithm::SkEcdsaSha2NistP256);
                         let mut encoded = serde_json::to_value(original).unwrap();
                         encoded["signatureAlgorithm"] = serde_json::to_value(format).unwrap();
                         assert_eq!(serde_json::from_value::<Passkey>(encoded).is_ok(), allowed);
@@ -298,18 +286,18 @@ mod tests {
                         SshSignatureAlgorithm::SkEcdsaSha2NistP384,
                         SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP384,
                     ] {
-                        let passkey = ModelProfileFixture::passkey(format.clone());
-                        assert_eq!(passkey.to_ssh_public_key().algorithm(),
+                        let roaming_key = ModelProfileFixture::roaming_key(format.clone());
+                        assert_eq!(roaming_key.to_ssh_public_key().algorithm(),
                             keyringd_ssh_agent_protocol::SshKeyAlgorithm::SkEcdsaSha2NistP384);
                         let restored: Passkey = serde_json::from_value(
-                            serde_json::to_value(&passkey).unwrap(),
+                            serde_json::to_value(&roaming_key).unwrap(),
                         ).unwrap();
                         assert_eq!(restored.signature_algorithm(), format);
-                        assert_eq!(restored.public_key(), passkey.public_key());
+                        assert_eq!(restored.public_key(), roaming_key.public_key());
                         assert!(matches!(
                             Passkey::new(format, CredentialId::new(vec![1]), vec![7; 32],
                                 ModelProfileFixture::p256_public_key(7)),
-                            Err(PasskeyError::InvalidPublicKey(_)),
+                            Err(RoamingKeyError::InvalidPublicKey(_)),
                         ));
                     }
                 }
@@ -329,10 +317,10 @@ mod tests {
                         assert_eq!(result.is_ok(), length == 32);
                         if let Err(error) = result {
                             assert!(
-                                matches!(error, PasskeyError::InvalidUserHandleLength { expected: 32, actual } if actual == length)
+                                matches!(error, RoamingKeyError::InvalidUserHandleLength { expected: 32, actual } if actual == length)
                             );
                         }
-                        let mut encoded = serde_json::to_value(ModelProfileFixture::passkey(
+                        let mut encoded = serde_json::to_value(ModelProfileFixture::roaming_key(
                             SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                         ))
                         .unwrap();
@@ -357,8 +345,8 @@ mod tests {
                         SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                         SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256,
                     ] {
-                        let passkey = ModelProfileFixture::passkey(format);
-                        assert_eq!(passkey.to_ssh_public_key(), expected);
+                        let roaming_key = ModelProfileFixture::roaming_key(format);
+                        assert_eq!(roaming_key.to_ssh_public_key(), expected);
                     }
                 }
             }

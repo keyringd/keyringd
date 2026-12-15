@@ -128,9 +128,9 @@ impl TrustEntriesWindow {
         );
         let passkey = TrustEntryView::render(
             TrustEntryViewProps {
-                kind: TrustEntryKind::Passkey,
+                kind: TrustEntryKind::RoamingKey,
                 description: ui_text::TRUST_ENTRIES_PASSKEY_DESCRIPTION,
-                value: state.value(TrustEntryKind::Passkey),
+                value: state.value(TrustEntryKind::RoamingKey),
             },
             on_event.clone(),
         );

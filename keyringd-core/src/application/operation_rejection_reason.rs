@@ -2,7 +2,7 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum OperationRejectionReason {
     #[error("Passkeys require an SK-ECDSA or WebAuthn signature algorithm")]
-    UnsupportedPasskeySignatureAlgorithm,
+    UnsupportedRoamingKeySignatureAlgorithm,
     #[error("unsupported Device Key signature algorithm")]
     UnsupportedDeviceKeySignatureAlgorithm,
     #[error("the profile is disabled")]

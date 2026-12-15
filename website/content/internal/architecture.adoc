@@ -118,7 +118,7 @@ image::/images/internal/architecture-execution-map.svg[UI and SSH Agents to Keyr
 === Launch: Combine OS implementations
 
 Each OS entry point configures its endpoint and logging, creates the async runtime, key service, FIDO client, and authentication UI, and assembles a ``KeyringdApplication``.
-The application reads the profile in ``ProfileRepository::load`` and then shares it from the UI and the Agent.
+The UI and agent share the profiles loaded by ``ProfileRepository::load``. On first load, ``FileProfileRepository`` validates the entire version 1 document and atomically replaces it with version 2, renaming each ``passkey`` field to ``roamingKey``. Older releases cannot read version 2.
 
 Handler on the OS side passes Listener and ``KeyringdAgentRequestHandler`` to ``SshAgent``. ``SshAgent`` accepts connections, and the ``SshAgentConnection`` of each connection interprets the protocol and calls the common handler. The implementation of the communication mouth and the decision to allow the request are divided here. Since the received frame fragments are retained by the ``SshAgentRequestReader`` in the connection, it will not be lost even if the response is completed first and the waiting reception is interrupted.
 
@@ -131,7 +131,7 @@ The screen sums up the input to ``ProfileSetupRequest`` and calls ``ProfileSetup
 . *Issue the certificate.* Build an SSH user certificate body with the Device Key public key and a principal derived from the Passkey. The Passkey signs the certificate as the CA.
 . *Save the profile.* Build a complete profile from the Passkey and certified Device Key, then publish the shared state after saving.
 
-The values during registration are ``ProfileDraft``, ``PasskeyReadyProfileDraft``, and ``DeviceKeyReadyProfileDraft``. It becomes a Profile after all the required keys and certificates are available.
+The values during registration are ``ProfileDraft``, ``RoamingKeyReadyProfileDraft``, and ``DeviceKeyReadyProfileDraft``. It becomes a Profile after all the required keys and certificates are available.
 If the certificate issuing or saving fails after generating the Device Key, try to delete the unregistered Device Key. If the deletion also fails, leave a warning log in the context of execution and return the reason for the failure of the operation to ``ProfileSetupFailure``.
 
 The progress is ``ProfileSetupProgressReporter``, and multiple credential selections are returned to the screen through ``PasskeyCredentialSelector``. It is not structured in which the Core opens a specific dialog directly.
@@ -149,7 +149,7 @@ image::/images/internal/architecture-signing-paths.svg[A diagram that includes t
 
 Signature Execution rejects unsupported Flags or uninterpreted signatures. Accepted signatures are SSH User Authentication and SSHSIG. User authentication also checks whether the public key in the signed is the allowed identity with that signature key. Do not sign with invalid profiles or unmatched keys.
 
-``SignWithDeviceKeyExecution`` is the route for the device key, and ``SignWithPasskeyExecution`` is responsible for the passkey route. Even with a connection using a certificate, you don't recreate the certificate with Passkey for each connection, but use the already saved certificate and Device Key.
+``SignWithDeviceKeyExecution`` is the route for the device key, and ``SignWithRoamingKeyExecution`` is responsible for the passkey route. Even with a connection using a certificate, you don't recreate the certificate with Passkey for each connection, but use the already saved certificate and Device Key.
 
 In normal ECDSA format, ``EcdsaSshSigner`` passes the signed SHA-256 to ``DeviceKeyService``. In Security Key/WebAuthn format, ``SkEcdsaSshSigner`` or ``WebAuthnSkEcdsaSshSigner`` requests an assertion to ``FidoAssertionProvider``.
 
@@ -414,7 +414,7 @@ For key exchange/protection changes, get the update lock for Profile first. Each
 Follow these source links in order to trace the main dependencies and responsibilities.
 
 . Review the workspace in link:{repo}/Cargo.toml[``Cargo.toml``], then follow the entry point in your OS crate’s ``src/main.rs``.
-. Read link:{repo}/keyringd-core/src/model/passkey/passkey.rs[``Passkey``] and link:{repo}/keyringd-core/src/model/device_key/device_key.rs[``DeviceKey``] from link:{repo}/keyringd-core/src/model/profile.rs[``Profile``]. Here we hold down the information stored and the relationship between identity.
+. Read link:{repo}/keyringd-core/src/model/roaming_key/roaming_key.rs[``RoamingKey``] and link:{repo}/keyringd-core/src/model/device_key/device_key.rs[``DeviceKey``] from link:{repo}/keyringd-core/src/model/profile.rs[``Profile``]. Here we hold down the information stored and the relationship between identity.
 . Look at the operations that can be called from the outside with link:{repo}/keyringd-core/src/application/keyringd_application.rs[``KeyringdApplication``] and follow the registration cycle with link:{repo}/keyringd-core/src/execution/profile_setup/setup_profile_execution.rs[``SetupProfileExecution``].
 . Read the distribution of signatures from link:{repo}/keyringd-core/src/agent/keyringd_agent_request_handler.rs[``KeyringdAgentRequestHandler``] and see the boundary with connection processing with link:{repo}/keyringd-ssh-agent-protocol/src/ssh_agent.rs[``SshAgent``].
 . Read link:{repo}/keyringd-fido-client/src/client/fido_client.rs[``FidoClient``] and link:{repo}/keyringd-ui-core/src/key_operation/key_operation_coordinator.rs[``KeyOperationCoordinator``] and follow the routes for interacting with the authenticator to reach the screen.

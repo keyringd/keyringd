@@ -1,7 +1,7 @@
 use crate::system::test_support::PlatformFixture;
 use base64::Engine;
 use keyringd_core::model::ssh_trust::{
-    SshCertificateAuthorityTrustEntry, SshDeviceKeyTrustEntry, SshPasskeyTrustEntry,
+    SshCertificateAuthorityTrustEntry, SshDeviceKeyTrustEntry, SshRoamingKeyTrustEntry,
 };
 use keyringd_core::persistence::FileProfileRepository;
 use keyringd_core::persistence::ProfileRepository;
@@ -58,7 +58,7 @@ keyringd_testkit::scenario! {
             let fixture = PlatformFixture::new().await;
             fixture.complete_initial_profile().await;
             let profile = fixture.application.profiles()[0].clone();
-            let passkey = SshPasskeyTrustEntry::from_profile(&profile);
+            let passkey = SshRoamingKeyTrustEntry::from_profile(&profile);
             let sshd = TestSshd::start(&format!("no-touch-required {passkey}"));
             let agent = TestAgentServer::start(fixture.data_dir(), Arc::clone(&fixture.application));
 

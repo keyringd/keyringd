@@ -56,7 +56,7 @@ scenario! {
                 .capture_screenshot("Profile setup result")
                 .unwrap();
             let source_attestation = environment.application().stored_profiles().unwrap()[0]
-                ["passkey"]["attestationResponse"].clone();
+                ["roamingKey"]["attestationResponse"].clone();
             assert!(source_attestation.is_object());
         }
         when "Prepare an empty save destination equivalent to a new PC while leaving the phone credentials" {
@@ -112,7 +112,7 @@ scenario! {
                     .public_key
             );
             let saved = environment.application().stored_profiles().unwrap();
-            assert!(saved[0]["passkey"]["attestationResponse"].is_null());
+            assert!(saved[0]["roamingKey"]["attestationResponse"].is_null());
             assert_eq!(saved.len(), 1);
             assert_eq!(saved[0]["displayName"], "pxp-recovered");
             evidence_text!("Preserved Certificate Authority Public Key", &recovered.ca);

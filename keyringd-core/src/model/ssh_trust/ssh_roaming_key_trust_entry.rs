@@ -4,11 +4,11 @@ use crate::util::base64::encode;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SshPasskeyTrustEntry(String);
+pub struct SshRoamingKeyTrustEntry(String);
 
-impl SshPasskeyTrustEntry {
+impl SshRoamingKeyTrustEntry {
     pub fn from_profile(profile: &Profile) -> Self {
-        let blob = profile.passkey().to_ssh_public_key();
+        let blob = profile.roaming_key().to_ssh_public_key();
         Self(format!(
             "{} {} keyringd {} passkey",
             blob.algorithm(),
@@ -22,13 +22,13 @@ impl SshPasskeyTrustEntry {
     }
 }
 
-impl std::fmt::Display for SshPasskeyTrustEntry {
+impl std::fmt::Display for SshRoamingKeyTrustEntry {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(self.as_str())
     }
 }
 
-impl AsRef<str> for SshPasskeyTrustEntry {
+impl AsRef<str> for SshRoamingKeyTrustEntry {
     fn as_ref(&self) -> &str {
         self.as_str()
     }
@@ -40,14 +40,14 @@ mod tests {
     use crate::test_support::ModelProfileFixture;
 
     keyringd_testkit::scenario! {
-        group "SshPasskeyTrustEntry::from_profile" {
+        group "SshRoamingKeyTrustEntry::from_profile" {
             case "Registers the Passkey independently of Device Key authentication settings" {
                 verify "generate the same Passkey trust entry for either Device Key authentication policy" {
                     use crate::model::{ device_key::LocalAuthentication};
                     let original = ModelProfileFixture::default().build();
                     let expected = format!(
                         "sk-ecdsa-sha2-nistp256@openssh.com {} keyringd Work passkey",
-                        encode(&original.passkey().to_ssh_public_key().to_bytes())
+                        encode(&original.roaming_key().to_ssh_public_key().to_bytes())
                     );
                     for format in [
                         SshSignatureAlgorithm::EcdsaSha2NistP256,
@@ -65,7 +65,7 @@ mod tests {
                                 ..Default::default()
                             }
                             .build();
-                            let entry = SshPasskeyTrustEntry::from_profile(&profile);
+                            let entry = SshRoamingKeyTrustEntry::from_profile(&profile);
                             assert_eq!(entry.as_str(), expected);
                             assert_eq!(entry.to_string(), expected);
                             assert_eq!(AsRef::<str>::as_ref(&entry), expected);

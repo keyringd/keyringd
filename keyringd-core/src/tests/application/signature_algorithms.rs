@@ -1,13 +1,13 @@
 use crate::model::ssh_trust::{
-    SshCertificateAuthorityTrustEntry, SshDeviceKeyTrustEntry, SshPasskeyTrustEntry,
+    SshCertificateAuthorityTrustEntry, SshDeviceKeyTrustEntry, SshRoamingKeyTrustEntry,
 };
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 use std::sync::Arc;
 
 use crate::agent::KeyringdAgentRequestHandler;
 use crate::application::KeyringdApplication;
-use crate::application::PasskeyChoice;
 use crate::application::ProfileSetupRequest;
+use crate::application::RoamingKeyChoice;
 use crate::model::{ProfileSshIdentity, ProfileSshIdentityKind};
 use keyringd_ssh_agent_protocol::{
     SshAgentRequest, SshAgentRequestHandler, SshAgentResponse, SshAgentSignFlags,
@@ -36,7 +36,7 @@ fn userauth(key: &keyringd_ssh_agent_protocol::SshPublicKeyBlob) -> Vec<u8> {
 }
 
 fn verify_p384_passkey_signature(public_key: &[u8], signature: &SshSignature, message: &[u8]) {
-    use crate::model::passkey::Passkey;
+    use crate::model::roaming_key::Passkey;
     use keyringd_ssh_agent_protocol::EcdsaP384SshSignature;
     use p384::ecdsa::signature::Verifier;
     use sha2::{Digest, Sha256};
@@ -103,7 +103,7 @@ use crate::model::device_key::LocalAuthentication;
                     let application =
                         KeyringdApplication::new(device_service, TestPasskeyService::new(), store.clone())
                             .unwrap();
-                    let mut request = ProfileSetupRequest::new("Policy".into(), PasskeyChoice::CreateNew);
+                    let mut request = ProfileSetupRequest::new("Policy".into(), RoamingKeyChoice::CreateNew);
                     request.device_key_signature_algorithm = SshSignatureAlgorithm::SkEcdsaSha2NistP256;
                     let original = application
                         .setup_profile(
@@ -163,8 +163,8 @@ use crate::model::device_key::LocalAuthentication;
                             serde_json::to_value(&current).unwrap()
                         );
                         assert_eq!(
-                            serde_json::to_value(current.passkey()).unwrap(),
-                            serde_json::to_value(original.passkey()).unwrap()
+                            serde_json::to_value(current.roaming_key()).unwrap(),
+                            serde_json::to_value(original.roaming_key()).unwrap()
                         );
                         assert_eq!(
                             current.device_key().certificate().public_key()
@@ -198,7 +198,7 @@ keyringd_testkit::scenario! {
                         store.clone(),
                     )
                     .unwrap();
-                    let mut request = ProfileSetupRequest::new("Work".into(), PasskeyChoice::CreateNew);
+                    let mut request = ProfileSetupRequest::new("Work".into(), RoamingKeyChoice::CreateNew);
                     request.device_key_signature_algorithm = format.clone();
                     let profile = application
                         .setup_profile(
@@ -328,10 +328,10 @@ keyringd_testkit::scenario! {
     group "ProfileSetupRequest::new" {
         case "New profiles default to ecdsa device signatures and security key passkey signatures" {
             verify "new profiles default to ecdsa device signatures and security key passkey signatures" {
-                let request = ProfileSetupRequest::new("Work".into(), PasskeyChoice::CreateNew);
+                let request = ProfileSetupRequest::new("Work".into(), RoamingKeyChoice::CreateNew);
                 assert_eq!(request.device_key_signature_algorithm, SshSignatureAlgorithm::EcdsaSha2NistP256);
                 assert_eq!(
-                    request.passkey_signature_algorithm,
+                    request.roaming_key_signature_algorithm,
                     SshSignatureAlgorithm::SkEcdsaSha2NistP256
                 );
             }
@@ -355,14 +355,14 @@ keyringd_testkit::scenario! {
                     Arc::new(MemoryProfileRepository::default()),
                 )
                 .unwrap();
-                for choice in [PasskeyChoice::CreateNew, PasskeyChoice::Existing] {
-                  for (passkey_algorithm, device_algorithm, reason) in [
-                    (SshSignatureAlgorithm::EcdsaSha2NistP256, SshSignatureAlgorithm::EcdsaSha2NistP256, OperationRejectionReason::UnsupportedPasskeySignatureAlgorithm),
-                    (SshSignatureAlgorithm::Unsupported("unknown".into()), SshSignatureAlgorithm::EcdsaSha2NistP256, OperationRejectionReason::UnsupportedPasskeySignatureAlgorithm),
+                for choice in [RoamingKeyChoice::CreateNew, RoamingKeyChoice::Existing] {
+                  for (roaming_key_algorithm, device_algorithm, reason) in [
+                    (SshSignatureAlgorithm::EcdsaSha2NistP256, SshSignatureAlgorithm::EcdsaSha2NistP256, OperationRejectionReason::UnsupportedRoamingKeySignatureAlgorithm),
+                    (SshSignatureAlgorithm::Unsupported("unknown".into()), SshSignatureAlgorithm::EcdsaSha2NistP256, OperationRejectionReason::UnsupportedRoamingKeySignatureAlgorithm),
                     (SshSignatureAlgorithm::SkEcdsaSha2NistP256, SshSignatureAlgorithm::Unsupported("unknown".into()), OperationRejectionReason::UnsupportedDeviceKeySignatureAlgorithm),
                   ] {
                     let mut request = ProfileSetupRequest::new("Work".into(), choice);
-                    request.passkey_signature_algorithm = passkey_algorithm;
+                    request.roaming_key_signature_algorithm = roaming_key_algorithm;
                     request.device_key_signature_algorithm = device_algorithm;
                     assert!(matches!(
                         application
@@ -397,8 +397,8 @@ keyringd_testkit::scenario! {
                     Arc::new(MemoryProfileRepository::default()),
                 )
                 .unwrap();
-                let mut request = ProfileSetupRequest::new("WebAuthn passkey".into(), PasskeyChoice::CreateNew);
-                request.passkey_signature_algorithm = SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256;
+                let mut request = ProfileSetupRequest::new("WebAuthn passkey".into(), RoamingKeyChoice::CreateNew);
+                request.roaming_key_signature_algorithm = SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256;
                 let original = application
                     .setup_profile(
                         &Default::default(),
@@ -410,8 +410,8 @@ keyringd_testkit::scenario! {
                     .await
                     .unwrap();
                 let mut recovery =
-                    ProfileSetupRequest::new("Recovered WebAuthn passkey".into(), PasskeyChoice::Existing);
-                recovery.passkey_signature_algorithm = original.passkey().signature_algorithm();
+                    ProfileSetupRequest::new("Recovered WebAuthn passkey".into(), RoamingKeyChoice::Existing);
+                recovery.roaming_key_signature_algorithm = original.roaming_key().signature_algorithm();
                 let recovered = application
                     .setup_profile(
                         &Default::default(),
@@ -423,8 +423,8 @@ keyringd_testkit::scenario! {
                     .await
                     .unwrap();
                 assert_eq!(
-                    recovered.passkey().public_key(),
-                    original.passkey().public_key()
+                    recovered.roaming_key().public_key(),
+                    original.roaming_key().public_key()
                 );
                 let handler = KeyringdAgentRequestHandler::new(application);
                 let SshAgentResponse::IdentitiesAnswer { identities } =
@@ -437,11 +437,11 @@ keyringd_testkit::scenario! {
                     certificate.signature().algorithm(),
                     SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256
                 );
-                let passkey = original.passkey().to_ssh_public_key().into_key_blob();
+                let roaming_key = original.roaming_key().to_ssh_public_key().into_key_blob();
                 let SshAgentResponse::Signature { signature } = handler
                     .handle(SshAgentRequest::Sign(SshAgentSignRequest::new(
-                        passkey.clone(),
-                        userauth(&passkey),
+                        roaming_key.clone(),
+                        userauth(&roaming_key),
                         SshAgentSignFlags::default(),
                     )))
                     .await
@@ -477,19 +477,19 @@ keyringd_testkit::scenario! {
                         let application = KeyringdApplication::new(
                             SoftwareDeviceKey::generating(), fido, store.clone(),
                         ).unwrap();
-                        let mut request = ProfileSetupRequest::new("P-384 Passkey".into(), PasskeyChoice::CreateNew);
-                        request.passkey_signature_algorithm = format.clone();
+                        let mut request = ProfileSetupRequest::new("P-384 Passkey".into(), RoamingKeyChoice::CreateNew);
+                        request.roaming_key_signature_algorithm = format.clone();
                         let original = application.setup_profile(
                             &Default::default(), &Default::default(), request, |_| {},
                             crate::test_support::reject_credential_selection,
                         ).await.unwrap();
-                        assert_eq!(original.passkey().signature_algorithm(), format);
-                        assert_eq!(original.passkey().public_key().len(), 97);
+                        assert_eq!(original.roaming_key().signature_algorithm(), format);
+                        assert_eq!(original.roaming_key().public_key().len(), 97);
                         assert_eq!(
-                            original.passkey().to_ssh_public_key().algorithm(),
+                            original.roaming_key().to_ssh_public_key().algorithm(),
                             SshKeyAlgorithm::SkEcdsaSha2NistP384,
                         );
-                        assert!(SshPasskeyTrustEntry::from_profile(&original).as_str()
+                        assert!(SshRoamingKeyTrustEntry::from_profile(&original).as_str()
                             .starts_with("sk-ecdsa-sha2-nistp384@openssh.com "));
                         assert!(SshCertificateAuthorityTrustEntry::from_profile(&original).as_str()
                             .contains(" sk-ecdsa-sha2-nistp384@openssh.com "));
@@ -499,12 +499,12 @@ keyringd_testkit::scenario! {
                         assert_eq!(certificate.signature().algorithm(), format);
                         let signing_bytes = certificate.body().clone().prepare().unwrap().signing_bytes().to_vec();
                         verify_p384_passkey_signature(
-                            original.passkey().public_key(), certificate.signature(), &signing_bytes,
+                            original.roaming_key().public_key(), certificate.signature(), &signing_bytes,
                         );
                         assert_eq!(SshCertificate::from_bytes(&certificate.to_bytes()).unwrap(), *certificate);
 
                         let handler = KeyringdAgentRequestHandler::new(application.clone());
-                        let key = original.passkey().to_ssh_public_key().into_key_blob();
+                        let key = original.roaming_key().to_ssh_public_key().into_key_blob();
                         let message = userauth(&key);
                         let SshAgentResponse::Signature { signature } = handler.handle(
                             SshAgentRequest::Sign(SshAgentSignRequest::new(
@@ -512,24 +512,24 @@ keyringd_testkit::scenario! {
                             )),
                         ).await else { panic!("missing P-384 Passkey signature") };
                         assert_eq!(signature.algorithm(), format);
-                        verify_p384_passkey_signature(original.passkey().public_key(), &signature, &message);
+                        verify_p384_passkey_signature(original.roaming_key().public_key(), &signature, &message);
 
-                        let mut recovery = ProfileSetupRequest::new("Recovered P-384 Passkey".into(), PasskeyChoice::Existing);
-                        recovery.passkey_signature_algorithm = format.clone();
+                        let mut recovery = ProfileSetupRequest::new("Recovered P-384 Passkey".into(), RoamingKeyChoice::Existing);
+                        recovery.roaming_key_signature_algorithm = format.clone();
                         let recovered = application.setup_profile(
                             &Default::default(), &Default::default(), recovery, |_| {},
                             crate::test_support::reject_credential_selection,
                         ).await.unwrap();
-                        assert_eq!(recovered.passkey().public_key(), original.passkey().public_key());
-                        assert_eq!(recovered.passkey().signature_algorithm(), format);
-                        assert_eq!(recovered.passkey().attestation_response().is_some(), large_blob);
+                        assert_eq!(recovered.roaming_key().public_key(), original.roaming_key().public_key());
+                        assert_eq!(recovered.roaming_key().signature_algorithm(), format);
+                        assert_eq!(recovered.roaming_key().passkey().attestation_response().is_some(), large_blob);
 
                         let restored = KeyringdApplication::new(
                             SoftwareDeviceKey::generating(), TestPasskeyService::new(), store,
                         ).unwrap();
                         let saved = restored.profile(original.id()).unwrap();
-                        assert_eq!(saved.passkey().signature_algorithm(), format);
-                        assert_eq!(saved.passkey().public_key(), original.passkey().public_key());
+                        assert_eq!(saved.roaming_key().signature_algorithm(), format);
+                        assert_eq!(saved.roaming_key().public_key(), original.roaming_key().public_key());
                         assert_eq!(saved.device_key().certificate().signature().algorithm(), format);
                     }
                 }
@@ -576,28 +576,28 @@ keyringd_testkit::scenario! {
                 let context = Default::default();
                 let profile = application.profile(&id).unwrap();
                 let device_key = profile.device_key().certificate().public_key().into_key_blob();
-                let passkey = profile.passkey().to_ssh_public_key().into_key_blob();
+                let roaming_key = profile.roaming_key().to_ssh_public_key().into_key_blob();
                 let device_request = SshAgentSignRequest::new(device_key.clone(), userauth(&device_key), Default::default());
-                let passkey_request = SshAgentSignRequest::new(passkey.clone(), userauth(&passkey), Default::default());
+                let passkey_request = SshAgentSignRequest::new(roaming_key.clone(), userauth(&roaming_key), Default::default());
                 for result in [
                     application.sign_with_device_key(&context, &id, &passkey_request).await,
-                    application.sign_with_passkey(&id, &device_request).await,
+                    application.sign_with_roaming_key(&id, &device_request).await,
                 ] {
                     assert!(matches!(result, Err(ApplicationError::OperationRejected(OperationRejectionReason::SshIdentityUnavailable))));
                 }
                 application.sign_with_device_key(&context, &id, &device_request).await.unwrap();
-                application.sign_with_passkey(&id, &passkey_request).await.unwrap();
+                application.sign_with_roaming_key(&id, &passkey_request).await.unwrap();
                 application.set_profile_enabled(&id, false).unwrap();
                 for result in [
                     application.sign_with_device_key(&context, &id, &device_request).await,
-                    application.sign_with_passkey(&id, &passkey_request).await,
+                    application.sign_with_roaming_key(&id, &passkey_request).await,
                 ] {
                     assert!(matches!(result, Err(ApplicationError::OperationRejected(OperationRejectionReason::ProfileDisabled))));
                 }
                 application.remove_profile(&context, &id).await.unwrap();
                 for result in [
                     application.sign_with_device_key(&context, &id, &device_request).await,
-                    application.sign_with_passkey(&id, &passkey_request).await,
+                    application.sign_with_roaming_key(&id, &passkey_request).await,
                 ] {
                     assert!(matches!(result, Err(ApplicationError::NotFound("profile"))));
                 }
@@ -623,7 +623,7 @@ use crate::service::DeviceKeyProtectionChange;
                         let service = if replaces_key { SoftwareDeviceKey::generating() } else { SoftwareDeviceKey::new(11, b"fixed-key") };
                         let fido = Arc::new(TestPasskeyService::new());
                         let initial = KeyringdApplication::new(service.clone(), fido.clone(), Arc::new(MemoryProfileRepository::default())).unwrap();
-                        let mut request = ProfileSetupRequest::new("Application".into(), PasskeyChoice::CreateNew);
+                        let mut request = ProfileSetupRequest::new("Application".into(), RoamingKeyChoice::CreateNew);
                         request.device_key_signature_algorithm = algorithm.clone();
                         let mut profile = initial.setup_profile(&Default::default(), &Default::default(), request, |_| {}, crate::test_support::reject_credential_selection).await.unwrap();
                         let original = profile.device_key();
@@ -633,7 +633,7 @@ use crate::service::DeviceKeyProtectionChange;
                         let prepared = body.prepare().unwrap();
                         let mut target = crate::execution::operation::FidoOperationTarget::Unselected;
                         let signature = PasskeyAssertionProvider::new(fido.as_ref(), &mut target)
-                            .sign_ssh(profile.passkey(), prepared.signing_bytes())
+                            .sign_ssh(profile.roaming_key().passkey(), prepared.signing_bytes())
                             .await
                             .unwrap();
                         let certificate = prepared.with_signature(signature);

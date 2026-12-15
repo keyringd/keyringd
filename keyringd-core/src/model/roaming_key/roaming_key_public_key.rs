@@ -2,32 +2,35 @@ use keyringd_fido::webauthn::{CoseAlgorithmIdentifier, CredentialPublicKey};
 use keyringd_ssh_agent_protocol::{SshEllipticCurve, SshPublicKey};
 use p256::elliptic_curve::sec1::ToSec1Point;
 
-use super::{PasskeyAttestationResponseError, PasskeyError};
+use super::{PasskeyAttestationResponseError, RoamingKeyError};
 
 /// A validated EC point with its curve preserved across attestation and signing.
-pub(super) enum PasskeyPublicKey {
+pub(super) enum RoamingKeyPublicKey {
     P256(p256::PublicKey, Vec<u8>),
     P384(p384::PublicKey, Vec<u8>),
 }
 
-impl PasskeyPublicKey {
+impl RoamingKeyPublicKey {
     pub(super) fn cose_algorithm_for_curve(
         curve: SshEllipticCurve,
-    ) -> Result<CoseAlgorithmIdentifier, PasskeyError> {
+    ) -> Result<CoseAlgorithmIdentifier, RoamingKeyError> {
         Ok(match curve {
             SshEllipticCurve::NistP256 => CoseAlgorithmIdentifier::ES256,
             SshEllipticCurve::NistP384 => CoseAlgorithmIdentifier::ES384,
         })
     }
 
-    pub(super) fn from_sec1(curve: SshEllipticCurve, bytes: &[u8]) -> Result<Self, PasskeyError> {
+    pub(super) fn from_sec1(
+        curve: SshEllipticCurve,
+        bytes: &[u8],
+    ) -> Result<Self, RoamingKeyError> {
         match curve {
             SshEllipticCurve::NistP256 => p256::PublicKey::from_sec1_bytes(bytes)
                 .map(|key| Self::P256(key, bytes.to_vec()))
-                .map_err(PasskeyError::InvalidPublicKey),
+                .map_err(RoamingKeyError::InvalidPublicKey),
             SshEllipticCurve::NistP384 => p384::PublicKey::from_sec1_bytes(bytes)
                 .map(|key| Self::P384(key, bytes.to_vec()))
-                .map_err(PasskeyError::InvalidPublicKey),
+                .map_err(RoamingKeyError::InvalidPublicKey),
         }
     }
 

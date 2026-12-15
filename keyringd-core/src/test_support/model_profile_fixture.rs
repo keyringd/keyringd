@@ -1,7 +1,8 @@
+use crate::model::roaming_key::RoamingKey;
 use crate::model::{
     Profile, ProfileId,
     device_key::{DeviceKey, DevicePrivateKeyHandle, DevicePublicKey, LocalAuthentication},
-    passkey::{CredentialId, Passkey},
+    roaming_key::{CredentialId, Passkey},
 };
 use keyringd_ssh_agent_protocol::SshCertificateFields;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
@@ -49,7 +50,7 @@ impl ModelProfileFixture {
             .to_vec()
     }
 
-    pub(crate) fn passkey(format: SshSignatureAlgorithm) -> Passkey {
+    pub(crate) fn roaming_key(format: SshSignatureAlgorithm) -> Passkey {
         let public_key = if matches!(
             format,
             SshSignatureAlgorithm::SkEcdsaSha2NistP384
@@ -69,7 +70,7 @@ impl ModelProfileFixture {
     }
 
     pub(crate) fn build(&self) -> Profile {
-        let passkey = Self::passkey(SshSignatureAlgorithm::SkEcdsaSha2NistP256);
+        let roaming_key = Self::roaming_key(SshSignatureAlgorithm::SkEcdsaSha2NistP256);
         let device_public_key = if self.format == SshSignatureAlgorithm::EcdsaSha2NistP384 {
             DevicePublicKey::from_ecdsa_p384(&Self::p384_public_key(self.key_seed)).unwrap()
         } else {
@@ -91,7 +92,7 @@ impl ModelProfileFixture {
                 critical_options: vec![],
                 extensions: vec![],
                 reserved: vec![],
-                signature_key: passkey.to_ssh_public_key(),
+                signature_key: roaming_key.to_ssh_public_key(),
             },
         )
         .prepare()
@@ -111,7 +112,7 @@ impl ModelProfileFixture {
                 self.format.clone(),
             )
             .unwrap(),
-            passkey,
+            RoamingKey::Passkey(roaming_key),
         )
         .unwrap()
     }

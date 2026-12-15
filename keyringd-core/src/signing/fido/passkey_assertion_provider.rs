@@ -1,6 +1,6 @@
 use super::{FidoAssertionProvider, passkey_assertion_options};
 use crate::execution::operation::FidoOperationTarget;
-use crate::model::passkey::{Passkey, PasskeyAttestationResponse};
+use crate::model::roaming_key::{Passkey, PasskeyAttestationResponse};
 use crate::signing::ssh::{SkEcdsaSshSigner, WebAuthnSkEcdsaSshSigner};
 use crate::{application::ApplicationError, service::PasskeyService};
 use keyringd_fido::AuthenticatorTransport;
@@ -71,34 +71,34 @@ impl<'a, F: PasskeyService> PasskeyAssertionProvider<'a, F> {
 
     pub(crate) async fn sign_ssh(
         &mut self,
-        passkey: &Passkey,
+        roaming_key: &Passkey,
         message: &[u8],
     ) -> Result<SshSignature, ApplicationError> {
-        self.sign_ssh_with_blob(passkey, message, None).await
+        self.sign_ssh_with_blob(roaming_key, message, None).await
     }
 
     pub(crate) async fn sign_ssh_and_try_write_attestation(
         &mut self,
-        passkey: &Passkey,
+        roaming_key: &Passkey,
         message: &[u8],
     ) -> Result<SshSignature, ApplicationError> {
-        let data = passkey
+        let data = roaming_key
             .attestation_response()
             .map(PasskeyAttestationResponse::to_large_blob)
             .transpose()
             .map_err(|error| ApplicationError::InvariantViolation(error.into()))?;
-        self.sign_ssh_with_blob(passkey, message, data).await
+        self.sign_ssh_with_blob(roaming_key, message, data).await
     }
 
     async fn sign_ssh_with_blob(
         &mut self,
-        passkey: &Passkey,
+        roaming_key: &Passkey,
         message: &[u8],
         large_blob_write: Option<Vec<u8>>,
     ) -> Result<SshSignature, ApplicationError> {
         let credential = PublicKeyCredentialDescriptor::new(
             PublicKeyCredentialType::PublicKey,
-            passkey.credential_id().as_bytes().to_vec(),
+            roaming_key.credential_id().as_bytes().to_vec(),
         );
         let mut options = passkey_assertion_options(message, &self.target.hints())
             .with_allow_credentials(vec![credential]);
@@ -108,8 +108,8 @@ impl<'a, F: PasskeyService> PasskeyAssertionProvider<'a, F> {
                     .with_large_blob(LargeBlobInput::request_write(data)),
             );
         }
-        let curve = passkey.curve();
-        if passkey.uses_webauthn_signature() {
+        let curve = roaming_key.curve();
+        if roaming_key.uses_webauthn_signature() {
             WebAuthnSkEcdsaSshSigner::new(self, Passkey::WEB_AUTHN_ORIGIN.to_owned(), curve)
                 .sign_with_options(options)
                 .await

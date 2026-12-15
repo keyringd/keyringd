@@ -2,7 +2,7 @@ use super::fixture::*;
 
 keyringd_testkit::scenario! {
     group "Profile persistence format" {
-        case "Stores and restores each key with its own settings in schema version one" {
+        case "Stores and restores each key with its own settings in schema version two" {
             async: tokio;
             timeout: std::time::Duration::from_secs(10);
             given "a profile with a Device Key handle and a complete Passkey credential" {
@@ -21,13 +21,14 @@ keyringd_testkit::scenario! {
                 ).unwrap();
             }
             then "metadata is separate from the camelCase key records and startup preserves the key policies" {
-                assert_eq!(json["schemaVersion"], 1);
+                assert_eq!(json["schemaVersion"], 2);
                 let profile = json["profiles"][0].as_object().unwrap();
-                assert_eq!(profile.keys().map(String::as_str).collect::<Vec<_>>(), ["deviceKey", "displayName", "enabled", "id", "passkey"]);
+                assert_eq!(profile.keys().map(String::as_str).collect::<Vec<_>>(), ["deviceKey", "displayName", "enabled", "id", "roamingKey"]);
                 assert_eq!(profile["deviceKey"].as_object().unwrap().keys().map(String::as_str).collect::<Vec<_>>(), ["certificate", "handle", "localAuthentication", "signatureAlgorithm"]);
-                assert_eq!(profile["passkey"].as_object().unwrap().keys().map(String::as_str).collect::<Vec<_>>(), ["attestationResponse", "credentialId", "publicKey", "signatureAlgorithm", "userHandle"]);
+                assert_eq!(profile["roamingKey"].as_object().unwrap().keys().map(String::as_str).collect::<Vec<_>>(), ["attestationResponse", "credentialId", "publicKey", "signatureAlgorithm", "type", "userHandle"]);
+                assert_eq!(profile["roamingKey"]["type"], "passkey");
                 assert_eq!(profile["deviceKey"]["signatureAlgorithm"], "ecdsa-sha2-nistp256");
-                assert_eq!(profile["passkey"]["signatureAlgorithm"], "sk-ecdsa-sha2-nistp256@openssh.com");
+                assert_eq!(profile["roamingKey"]["signatureAlgorithm"], "sk-ecdsa-sha2-nistp256@openssh.com");
                 let restored = &application.profiles()[0];
                 assert_eq!(serde_json::to_value(restored).unwrap(), serde_json::to_value(&document.profiles[0]).unwrap());
             }
@@ -35,7 +36,7 @@ keyringd_testkit::scenario! {
         case "Rejects obsolete profile fields and snake_case credential fields instead of accepting aliases" {
             async: tokio;
             timeout: std::time::Duration::from_secs(10);
-            given "a schema version one document" {
+            given "a schema version two document" {
                 let record = persisted_profile(ProfileId::new(), "Stored", DevicePrivateKeyHandle::new(b"stored-key".to_vec())).await;
                 let document = ProfilesDocument { schema_version: PROFILES_SCHEMA_VERSION, profiles: vec![record] };
                 let json = serde_json::to_value(&document).unwrap();
@@ -45,9 +46,9 @@ keyringd_testkit::scenario! {
                 obsolete["profiles"][0]["deviceKeyUserVerification"] = serde_json::json!("notRequired");
                 let obsolete_result = serde_json::from_value::<ProfilesDocument>(obsolete);
                 let mut snake_case = json;
-                let passkey = snake_case["profiles"][0]["passkey"].as_object_mut().unwrap();
-                let credential = passkey.remove("credentialId").unwrap();
-                passkey.insert("credential_id".into(), credential);
+                let roaming_key = snake_case["profiles"][0]["roamingKey"].as_object_mut().unwrap();
+                let credential = roaming_key.remove("credentialId").unwrap();
+                roaming_key.insert("credential_id".into(), credential);
                 let snake_case_result = serde_json::from_value::<ProfilesDocument>(snake_case);
             }
             then "both obsolete forms fail deserialization" {
@@ -88,17 +89,17 @@ keyringd_testkit::scenario! {
                         "profile name",
                     ),
                     (
-                        "/profiles/0/passkey/userHandle",
+                        "/profiles/0/roamingKey/userHandle",
                         serde_json::json!(""),
                         "user handle",
                     ),
                     (
-                        "/profiles/0/passkey/publicKey",
+                        "/profiles/0/roamingKey/publicKey",
                         serde_json::json!("AA"),
                         "public key",
                     ),
                     (
-                        "/profiles/0/passkey/signatureAlgorithm",
+                        "/profiles/0/roamingKey/signatureAlgorithm",
                         serde_json::json!("ecdsa-sha2-nistp256"),
                         "signature algorithm",
                     ),

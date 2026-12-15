@@ -48,7 +48,7 @@ scenario! {
                     .create_security_key(Default::default())
                     .unwrap();
                 let original_profiles = environment.application().stored_profiles().unwrap();
-                let mut expected_passkey = original_profiles[0]["passkey"].clone();
+                let mut expected_passkey = original_profiles[0]["roamingKey"].clone();
                 if cfg!(windows) {
                     // The Windows test service has no largeBlob storage for registration evidence.
                     expected_passkey["attestationResponse"] = serde_json::Value::Null;
@@ -173,7 +173,7 @@ scenario! {
                 let stored = environment.application().stored_profiles().unwrap();
                 assert_eq!(stored.len(), 2);
                 assert_eq!(stored[0], original_profiles[0]);
-                assert_eq!(stored[1]["passkey"], expected_passkey);
+                assert_eq!(stored[1]["roamingKey"], expected_passkey);
                 let recovered = scenario_steps::profile_management::public_keys::read(
                     &mut environment,
                     "missing-passkey",

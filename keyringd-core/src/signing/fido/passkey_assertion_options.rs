@@ -1,4 +1,4 @@
-use crate::model::passkey::Passkey;
+use crate::model::roaming_key::Passkey;
 use keyringd_fido::webauthn::{
     PublicKeyCredentialHint, PublicKeyCredentialRequestOptions, UserVerificationRequirement,
 };

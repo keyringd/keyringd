@@ -10,7 +10,7 @@ use crate::key_operation::Action;
 use crate::key_operation::ActionRegistry;
 use crate::key_operation::KeyOperationKind;
 use crate::runtime::UiEventReceiver;
-use keyringd_core::application::PasskeyChoice;
+use keyringd_core::application::RoamingKeyChoice;
 use keyringd_fido_client::OperationId;
 
 /// Coordinates action interactions, UI event delivery, and cancellation.
@@ -74,8 +74,8 @@ impl KeyOperationCoordinator {
         )
     }
 
-    pub fn begin_profile_setup(&self, passkey: PasskeyChoice) -> Action {
-        self.begin_action(KeyOperationKind::ProfileSetup { passkey })
+    pub fn begin_profile_setup(&self, roaming_key: RoamingKeyChoice) -> Action {
+        self.begin_action(KeyOperationKind::ProfileSetup { roaming_key })
     }
 
     pub fn begin_device_key_protection_change(&self, profile_name: String) -> Action {
@@ -494,7 +494,7 @@ impl keyringd_core::test_support::TestFidoInteractionHandler for KeyOperationCoo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use keyringd_core::application::PasskeyChoice;
+    use keyringd_core::application::RoamingKeyChoice;
 
     keyringd_testkit::scenario! {
         group "KeyOperationCoordinator::run_agent_action" {
@@ -577,7 +577,7 @@ mod tests {
                 verify "delay the UI dismissal event until QR acknowledgement and keep the action route active" {
                     for cancel_before_ack in [false, true] {
                         let (handle, _standalone_events) = KeyOperationCoordinator::channel();
-                        let mut owner = handle.begin_profile_setup(PasskeyChoice::Existing);
+                        let mut owner = handle.begin_profile_setup(RoamingKeyChoice::Existing);
                         let action_id = owner.id();
                         let mut events = owner.take_events();
                         let _cancellation = owner.cancellation_token();
@@ -756,7 +756,7 @@ mod tests {
                 timeout: std::time::Duration::from_secs(10);
                 given "Prepare KeyOperationCoordinator, PassKeyChoice, and KeyOperationEvent" {
                     let (interaction, _standalone_events) = KeyOperationCoordinator::channel();
-                    let mut first = interaction.begin_profile_setup(PasskeyChoice::Existing);
+                    let mut first = interaction.begin_profile_setup(RoamingKeyChoice::Existing);
                     let mut second = interaction.begin_device_key_protection_change("test".to_owned());
                     let first_id = first.id();
                     let second_id = second.id();
@@ -844,7 +844,7 @@ mod tests {
                 timeout: std::time::Duration::from_secs(10);
                 given "Prepare KeyOperationCoordinator, PassKeyChoice, InteractionID" {
                     let (interaction, _standalone_events) = KeyOperationCoordinator::channel();
-                    let first = interaction.begin_profile_setup(PasskeyChoice::Existing);
+                    let first = interaction.begin_profile_setup(RoamingKeyChoice::Existing);
                     let second = interaction.begin_device_key_protection_change("test".to_owned());
                 }
                 when "Cancel the second while waiting for the cancellation of the first action" {
@@ -881,7 +881,7 @@ mod tests {
                 timeout: std::time::Duration::from_secs(10);
                 given "Prepare KeyOperationCoordinator, PassKeyChoice, InteractionID" {
                     let (interaction, _standalone_events) = KeyOperationCoordinator::channel();
-                    let mut action = interaction.begin_profile_setup(PasskeyChoice::Existing);
+                    let mut action = interaction.begin_profile_setup(RoamingKeyChoice::Existing);
                     let action_id = action.id();
                     let mut requests = action.take_events();
                     let _cancellation = action.cancellation_token();
@@ -949,7 +949,7 @@ mod tests {
                 timeout: std::time::Duration::from_secs(10);
                 given "Start Profile Setup Session with Existing Passkey" {
                     let (interaction, _standalone_events) = KeyOperationCoordinator::channel();
-                    let mut action = interaction.begin_profile_setup(PasskeyChoice::Existing);
+                    let mut action = interaction.begin_profile_setup(RoamingKeyChoice::Existing);
                     let action_id = action.id();
                     let mut requests = action.take_events();
                     let _cancellation = action.cancellation_token();
@@ -994,7 +994,7 @@ mod tests {
     mod fido_interaction_handler {
         use super::*;
 
-        use keyringd_core::application::PasskeyChoice;
+        use keyringd_core::application::RoamingKeyChoice;
         use keyringd_fido_client::OperationId;
 
         keyringd_testkit::scenario! {
@@ -1006,7 +1006,7 @@ mod tests {
                         for new_pin in [false, true] {
                             for answer in [None, Some("1234".to_owned())] {
                                 let (handle, _standalone) = KeyOperationCoordinator::channel();
-                                let mut action = handle.begin_profile_setup(PasskeyChoice::Existing);
+                                let mut action = handle.begin_profile_setup(RoamingKeyChoice::Existing);
                                 let id = action.id();
                                 let mut events = action.take_events();
                                 let _cancellation = action.cancellation_token();
@@ -1051,7 +1051,7 @@ mod tests {
                     timeout: std::time::Duration::from_secs(60);
                     verify "return a handler error if the PIN request cannot be delivered" {
                         let (handle, _standalone) = KeyOperationCoordinator::channel();
-                        let mut action = handle.begin_profile_setup(PasskeyChoice::Existing);
+                        let mut action = handle.begin_profile_setup(RoamingKeyChoice::Existing);
                         let id = action.id();
                         let events = action.take_events();
                         let _cancellation = action.cancellation_token();
@@ -1081,7 +1081,7 @@ mod tests {
                     timeout: std::time::Duration::from_secs(60);
                     verify "return a handler error if the response sender disappears without replying" {
                         let (handle, _standalone) = KeyOperationCoordinator::channel();
-                        let mut action = handle.begin_profile_setup(PasskeyChoice::Existing);
+                        let mut action = handle.begin_profile_setup(RoamingKeyChoice::Existing);
                         let id = action.id();
                         let mut events = action.take_events();
                         let _cancellation = action.cancellation_token();
@@ -1114,7 +1114,7 @@ mod tests {
                     timeout: std::time::Duration::from_secs(60);
                     verify "return a handler error when QR presentation cannot be acknowledged" {
                         let (handle, _standalone) = KeyOperationCoordinator::channel();
-                        let mut action = handle.begin_profile_setup(PasskeyChoice::Existing);
+                        let mut action = handle.begin_profile_setup(RoamingKeyChoice::Existing);
                         let id = action.id();
                         let mut events = action.take_events();
                         let _cancellation = action.cancellation_token();
@@ -1147,7 +1147,7 @@ mod tests {
                     timeout: std::time::Duration::from_secs(60);
                     verify "report explicit Hybrid cancellation as a cancellation result" {
                         let (handle, _standalone) = KeyOperationCoordinator::channel();
-                        let mut action = handle.begin_profile_setup(PasskeyChoice::Existing);
+                        let mut action = handle.begin_profile_setup(RoamingKeyChoice::Existing);
                         let id = action.id();
                         let mut events = action.take_events();
                         let cancellation = action.cancellation_token();

@@ -9,9 +9,9 @@ use crate::{
 };
 use keyringd_core::application::ActionId;
 use keyringd_core::application::ApplicationError;
-use keyringd_core::application::PasskeyChoice;
 use keyringd_core::application::PasskeyCredentialCandidate;
-use keyringd_core::model::passkey::CredentialId;
+use keyringd_core::application::RoamingKeyChoice;
+use keyringd_core::model::roaming_key::CredentialId;
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
 
@@ -89,13 +89,13 @@ impl ProfileSetupSession {
         }
     }
 
-    pub fn new(choice: PasskeyChoice, cancellation: CancellationToken) -> Self {
+    pub fn new(choice: RoamingKeyChoice, cancellation: CancellationToken) -> Self {
         Self {
             cancellation: cancellation.clone(),
             authentication: Mutex::new(Authentication::default()),
             operation: match choice {
-                PasskeyChoice::CreateNew => ProfileSetupOperation::Create,
-                PasskeyChoice::Existing => ProfileSetupOperation::Recover(
+                RoamingKeyChoice::CreateNew => ProfileSetupOperation::Create,
+                RoamingKeyChoice::Existing => ProfileSetupOperation::Recover(
                     PasskeyCredentialSelectionInteraction::new(cancellation),
                 ),
             },
@@ -261,7 +261,7 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "keep the credential selector idle while creating a new Passkey" {
-                    let session = ProfileSetupSession::new(PasskeyChoice::CreateNew, CancellationToken::new());
+                    let session = ProfileSetupSession::new(RoamingKeyChoice::CreateNew, CancellationToken::new());
                     assert!(matches!(
                         session
                             .select_credential(vec![], |_| panic!("creation must not prompt for recovery"))
@@ -273,7 +273,7 @@ mod tests {
         }
     }
     fn session() -> ProfileSetupSession {
-        ProfileSetupSession::new(PasskeyChoice::Existing, CancellationToken::new())
+        ProfileSetupSession::new(RoamingKeyChoice::Existing, CancellationToken::new())
     }
     fn request_pin(
         session: &ProfileSetupSession,
@@ -360,10 +360,10 @@ mod tests {
                 timeout: std::time::Duration::from_secs(60);
                 verify "reject post-cancellation input and still acknowledge dismissal" {
                     let (coordinator, _) = KeyOperationCoordinator::channel();
-                    let action = coordinator.begin_profile_setup(PasskeyChoice::Existing);
+                    let action = coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
                     let action_id = action.id();
                     let cancellation = action.cancellation_token();
-                    let session = ProfileSetupSession::new(PasskeyChoice::Existing, cancellation);
+                    let session = ProfileSetupSession::new(RoamingKeyChoice::Existing, cancellation);
                     session.cancel();
                     let (response, receiver) = tokio::sync::oneshot::channel();
                     assert!(
@@ -415,11 +415,11 @@ mod tests {
                 verify "deliver events only for the session's action and stop when the channel closes" {
                     use keyringd_fido_client::InteractionId;
                     let (coordinator, _) = KeyOperationCoordinator::channel();
-                    let action = coordinator.begin_profile_setup(PasskeyChoice::CreateNew);
+                    let action = coordinator.begin_profile_setup(RoamingKeyChoice::CreateNew);
                     let action_id = action.id();
                     let cancellation = action.cancellation_token();
                     let session = Arc::new(ProfileSetupSession::new(
-                        PasskeyChoice::CreateNew,
+                        RoamingKeyChoice::CreateNew,
                         cancellation,
                     ));
                     let (input, key_events) = UiEventSender::channel();

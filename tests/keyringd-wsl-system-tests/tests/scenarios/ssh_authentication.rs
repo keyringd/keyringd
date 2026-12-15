@@ -85,7 +85,7 @@ scenario! {
                 .create_security_key(Default::default())
                 .unwrap();
             let (mut app, driver, profile) =
-                prepare_ssh("wsl-profile", IdentityKind::Passkey).unwrap();
+                prepare_ssh("wsl-profile", IdentityKind::RoamingKey).unwrap();
             let fixture =
                 WslFixture::start(&profile.trust_entry, &profile.identity, &mut app).unwrap();
         }
@@ -124,7 +124,7 @@ scenario! {
                 .create_security_key(Default::default())
                 .unwrap();
             let (mut app, driver, profile) =
-                prepare_ssh("wsl-profile", IdentityKind::Passkey).unwrap();
+                prepare_ssh("wsl-profile", IdentityKind::RoamingKey).unwrap();
             let fixture =
                 WslFixture::start(&profile.trust_entry, &profile.identity, &mut app).unwrap();
         }

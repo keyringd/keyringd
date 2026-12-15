@@ -1,6 +1,6 @@
 use crate::application::ApplicationError;
 use crate::model::device_key::DevicePublicKey;
-use crate::model::passkey::Passkey;
+use crate::model::roaming_key::RoamingKey;
 use crate::service::PasskeyService;
 use crate::signing::fido::PasskeyAssertionProvider;
 use keyringd_ssh_agent_protocol::SshCertificateFields;
@@ -14,15 +14,18 @@ const CERTIFICATE_VALID_DURATION_SECS: u64 = 100 * 365 * 24 * 60 * 60;
 /// Issues Device Key certificates using Keyringd's principal, validity, and permission policy.
 pub(in crate::execution) struct DeviceKeyCertificateIssuer<'a, F> {
     provider: PasskeyAssertionProvider<'a, F>,
-    passkey: &'a Passkey,
+    roaming_key: &'a RoamingKey,
 }
 
 impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
     pub(in crate::execution) fn new(
         provider: PasskeyAssertionProvider<'a, F>,
-        passkey: &'a Passkey,
+        roaming_key: &'a RoamingKey,
     ) -> Self {
-        Self { provider, passkey }
+        Self {
+            provider,
+            roaming_key,
+        }
     }
 
     pub(in crate::execution) async fn issue(
@@ -33,7 +36,7 @@ impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
         let request = self.prepare(public_key, application)?;
         let signature = self
             .provider
-            .sign_ssh(self.passkey, request.signing_bytes())
+            .sign_ssh(self.roaming_key.passkey(), request.signing_bytes())
             .await?;
         Ok(request.with_signature(signature))
     }
@@ -46,7 +49,7 @@ impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
         let request = self.prepare(public_key, application)?;
         let signature = self
             .provider
-            .sign_ssh_and_try_write_attestation(self.passkey, request.signing_bytes())
+            .sign_ssh_and_try_write_attestation(self.roaming_key.passkey(), request.signing_bytes())
             .await?;
         Ok(request.with_signature(signature))
     }
@@ -60,7 +63,7 @@ impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
             .to_ssh_public_key(application)
             .map_err(|error| ApplicationError::Certificate(error.into()))?;
         const CLOCK_SKEW_ALLOWANCE_SECS: u64 = 5 * 60;
-        let principal = self.passkey.ssh_certificate_principal();
+        let principal = self.roaming_key.ssh_certificate_principal();
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
@@ -85,7 +88,7 @@ impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
         if application.is_some() {
             extensions.insert(0, SshCertificateExtension::empty("no-touch-required"));
         }
-        let signature_key = self.passkey.to_ssh_public_key();
+        let signature_key = self.roaming_key.to_ssh_public_key();
         SshCertificateBody::from_public_key(
             nonce,
             public_key,

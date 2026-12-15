@@ -62,7 +62,7 @@ impl FidoOperationContext {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use keyringd_core::application::PasskeyChoice;
+    use keyringd_core::application::RoamingKeyChoice;
 
     keyringd_testkit::scenario! {
         group "FidoOperationContext::scope" {
@@ -71,7 +71,7 @@ mod tests {
                 timeout: std::time::Duration::from_secs(60);
                 verify "preserve the execution ID across FIDO contexts and keep the action registered" {
                     let (handle, _events) = KeyOperationCoordinator::channel();
-                    let action = handle.begin_profile_setup(PasskeyChoice::Existing);
+                    let action = handle.begin_profile_setup(RoamingKeyChoice::Existing);
                     let id = action.id();
                     id.scope(keyringd_core::test_support::run_test_execution(async {
                         let execution_id = ExecutionId::current().unwrap();

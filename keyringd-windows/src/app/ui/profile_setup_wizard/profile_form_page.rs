@@ -1,4 +1,4 @@
-use keyringd_core::application::PasskeyChoice;
+use keyringd_core::application::RoamingKeyChoice;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 use keyringd_ui_core::text as ui_text;
 
@@ -61,16 +61,16 @@ impl ProfileFormPage {
                 ui_text::PROFILE_SETUP_EXISTING_CHOICE,
             ])
             .automation_id("profile-setup-passkey-choice")
-            .selected_index(if state.passkey() == PasskeyChoice::CreateNew {
+            .selected_index(if state.roaming_key() == RoamingKeyChoice::CreateNew {
                 0
             } else {
                 1
             })
             .on_selection_changed(move |index| {
-                choice_event.send(FormEvent::PasskeyChanged(if index == 0 {
-                    PasskeyChoice::CreateNew
+                choice_event.send(FormEvent::RoamingKeyChanged(if index == 0 {
+                    RoamingKeyChoice::CreateNew
                 } else {
-                    PasskeyChoice::Existing
+                    RoamingKeyChoice::Existing
                 }));
             }),
             Expander::new(

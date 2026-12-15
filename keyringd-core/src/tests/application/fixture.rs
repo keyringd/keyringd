@@ -8,13 +8,13 @@ pub(super) use crate::test_support::failing_assertion_fido;
 pub(super) use crate::test_support::{TrackedDeviceKeyOperationContext, TrackingDeviceKeyService};
 
 pub(super) use crate::model::device_key::{DevicePrivateKeyHandle, LocalAuthentication};
-pub(super) use crate::model::passkey::Passkey;
+pub(super) use crate::model::roaming_key::Passkey;
 pub(super) use crate::service::DeviceKeyService;
 pub(super) use crate::service::PasskeyService;
 pub(super) use crate::test_support::TestPasskeyService;
 
-pub(super) use crate::application::PasskeyChoice;
 pub(super) use crate::application::ProfileSetupRequest;
+pub(super) use crate::application::RoamingKeyChoice;
 pub(super) use crate::model::Profile;
 pub(super) use crate::persistence::{PROFILES_SCHEMA_VERSION, ProfilesDocument};
 pub(super) use crate::test_support::MemoryProfileRepository as MemoryRepository;
@@ -84,7 +84,7 @@ where
         .setup_profile(
             &Default::default(),
             &Default::default(),
-            ProfileSetupRequest::new(display_name.to_owned(), PasskeyChoice::CreateNew),
+            ProfileSetupRequest::new(display_name.to_owned(), RoamingKeyChoice::CreateNew),
             |_| {},
             crate::test_support::reject_credential_selection,
         )
@@ -159,7 +159,7 @@ pub(super) async fn persisted_profile(
             key.signature_algorithm(),
         )
         .unwrap(),
-        profile.passkey().clone(),
+        profile.roaming_key().clone(),
     )
     .unwrap()
 }
