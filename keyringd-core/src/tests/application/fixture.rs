@@ -8,7 +8,7 @@ pub(super) use crate::test_support::failing_assertion_fido;
 pub(super) use crate::test_support::{TrackedDeviceKeyOperationContext, TrackingDeviceKeyService};
 
 pub(super) use crate::model::device_key::{DevicePrivateKeyHandle, LocalAuthentication};
-pub(super) use crate::model::roaming_key::RoamingKey;
+pub(super) use crate::model::roaming_key::Passkey;
 pub(super) use crate::service::DeviceKeyService;
 pub(super) use crate::service::PasskeyService;
 pub(super) use crate::test_support::TestPasskeyService;
@@ -110,7 +110,7 @@ pub(super) fn passkey_make_options(
 
     (
         PublicKeyCredentialCreationOptions::new(
-            PublicKeyCredentialRpEntity::new("Keyringd").with_id(RoamingKey::RP_ID),
+            PublicKeyCredentialRpEntity::new("Keyringd").with_id(Passkey::RP_ID),
             PublicKeyCredentialUserEntity::new("keyringd-test", vec![7; 32], "keyringd test"),
             challenge.to_vec(),
             vec![PublicKeyCredentialParameters::new(
@@ -126,7 +126,7 @@ pub(super) fn passkey_make_options(
                 .with_user_verification(UserVerificationRequirement::Preferred),
         ),
         std::sync::Arc::new(|challenge: &[u8]| {
-            CollectedClientData::create(challenge, RoamingKey::WEB_AUTHN_ORIGIN)
+            CollectedClientData::create(challenge, Passkey::WEB_AUTHN_ORIGIN)
                 .and_then(ClientData::try_from)
                 .map_err(ClientDataProviderError::new)
         }),

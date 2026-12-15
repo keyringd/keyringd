@@ -25,7 +25,8 @@ keyringd_testkit::scenario! {
                 let profile = json["profiles"][0].as_object().unwrap();
                 assert_eq!(profile.keys().map(String::as_str).collect::<Vec<_>>(), ["deviceKey", "displayName", "enabled", "id", "roamingKey"]);
                 assert_eq!(profile["deviceKey"].as_object().unwrap().keys().map(String::as_str).collect::<Vec<_>>(), ["certificate", "handle", "localAuthentication", "signatureAlgorithm"]);
-                assert_eq!(profile["roamingKey"].as_object().unwrap().keys().map(String::as_str).collect::<Vec<_>>(), ["attestationResponse", "credentialId", "publicKey", "signatureAlgorithm", "userHandle"]);
+                assert_eq!(profile["roamingKey"].as_object().unwrap().keys().map(String::as_str).collect::<Vec<_>>(), ["attestationResponse", "credentialId", "publicKey", "signatureAlgorithm", "type", "userHandle"]);
+                assert_eq!(profile["roamingKey"]["type"], "passkey");
                 assert_eq!(profile["deviceKey"]["signatureAlgorithm"], "ecdsa-sha2-nistp256");
                 assert_eq!(profile["roamingKey"]["signatureAlgorithm"], "sk-ecdsa-sha2-nistp256@openssh.com");
                 let restored = &application.profiles()[0];

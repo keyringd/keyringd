@@ -57,7 +57,7 @@ impl ProfilesDocument {
             display_name: String,
             enabled: bool,
             device_key: DeviceKey,
-            passkey: RoamingKey,
+            passkey: crate::model::roaming_key::Passkey,
         }
 
         #[derive(Deserialize)]
@@ -78,7 +78,7 @@ impl ProfilesDocument {
                     record.display_name,
                     record.enabled,
                     record.device_key,
-                    record.passkey,
+                    RoamingKey::Passkey(record.passkey),
                 )
                 .map_err(invalid_data)
             })

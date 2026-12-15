@@ -48,11 +48,27 @@ mod tests {
         let mut legacy = serde_json::to_value(&document).unwrap();
         legacy["schemaVersion"] = 1.into();
         let record = legacy["profiles"][0].as_object_mut().unwrap();
-        let key = record.remove("roamingKey").unwrap();
+        let mut key = record.remove("roamingKey").unwrap();
+        assert_eq!(
+            key.as_object_mut().unwrap().remove("type").unwrap(),
+            "passkey"
+        );
         record.insert("passkey".into(), key);
         (legacy, document)
     }
 
+    #[test]
+    fn v2_requires_a_known_roaming_key_type() {
+        let (_, doc) = legacy_document();
+        let mut json = serde_json::to_value(doc).unwrap();
+        json["profiles"][0]["roamingKey"]
+            .as_object_mut()
+            .unwrap()
+            .remove("type");
+        assert!(ProfilesDocument::decode(&serde_json::to_vec(&json).unwrap()).is_err());
+        json["profiles"][0]["roamingKey"]["type"] = "unknown".into();
+        assert!(ProfilesDocument::decode(&serde_json::to_vec(&json).unwrap()).is_err());
+    }
     #[test]
     fn load_migrates_v1_once_without_changing_key_material() {
         let (legacy, document) = legacy_document();

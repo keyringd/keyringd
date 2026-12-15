@@ -18,6 +18,7 @@ use crate::model::device_key::DeviceKey;
 use crate::model::device_key::LocalAuthentication;
 use crate::model::roaming_key::Challenge;
 use crate::model::roaming_key::CredentialId;
+use crate::model::roaming_key::Passkey;
 use crate::model::roaming_key::PasskeyAttestationResponse;
 use crate::model::roaming_key::RoamingKey;
 use crate::service::DeviceKeyGenerationReason;
@@ -131,7 +132,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         &self,
         request: &ProfileSetupRequest,
     ) -> Result<ProfileDraft, ApplicationError> {
-        RoamingKey::curve_for_signature_algorithm(&request.roaming_key_signature_algorithm)
+        Passkey::curve_for_signature_algorithm(&request.roaming_key_signature_algorithm)
             .map_err(|_| OperationRejectionReason::UnsupportedRoamingKeySignatureAlgorithm)?;
         DeviceKey::validate_signature_algorithm(&request.device_key_signature_algorithm)
             .map_err(|_| OperationRejectionReason::UnsupportedDeviceKeySignatureAlgorithm)?;
@@ -157,21 +158,21 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
             .run_with_cancellable_wait(cancellation, |passkey_service| async {
                 let challenge = Challenge::generate().into_bytes();
                 let expected_client_data =
-                    CollectedClientData::create(&challenge, RoamingKey::WEB_AUTHN_ORIGIN)
+                    CollectedClientData::create(&challenge, Passkey::WEB_AUTHN_ORIGIN)
                         .and_then(ClientData::try_from)
                         .map_err(|error| {
                             ApplicationError::InvalidAuthenticatorResponse(error.into())
                         })?;
                 let request_client_data = expected_client_data.clone();
                 let user = new_user_entity();
-                let cose_algorithm = RoamingKey::cose_algorithm_for_signature_algorithm(
+                let cose_algorithm = Passkey::cose_algorithm_for_signature_algorithm(
                     &draft.roaming_key_signature_algorithm(),
                 )
                 .expect("Passkey algorithm was validated before setup");
                 let result = passkey_service
                     .make_credential(
                         PublicKeyCredentialCreationOptions::new(
-                            PublicKeyCredentialRpEntity::new("Keyringd").with_id(RoamingKey::RP_ID),
+                            PublicKeyCredentialRpEntity::new("Keyringd").with_id(Passkey::RP_ID),
                             user.clone(),
                             challenge,
                             vec![PublicKeyCredentialParameters::new(
@@ -248,7 +249,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                         .map_err(|error| {
                             ApplicationError::InvalidAuthenticatorResponse(error.into())
                         })?;
-                let roaming_key = RoamingKey::new(
+                let roaming_key = Passkey::new(
                     draft.roaming_key_signature_algorithm(),
                     CredentialId::new(credential.raw_id().to_vec()),
                     user.id().to_vec(),
@@ -258,7 +259,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                 let roaming_key = roaming_key
                     .with_attestation_response(attestation)
                     .map_err(|e| ApplicationError::InvalidAuthenticatorResponse(e.into()))?;
-                Ok(draft.with_roaming_key(roaming_key))
+                Ok(draft.with_roaming_key(RoamingKey::Passkey(roaming_key)))
             })
             .await
     }
@@ -364,13 +365,13 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                     "passkey credential did not return a user handle".into(),
                 )
             })?;
-        if user_handle.len() != RoamingKey::USER_HANDLE_LEN {
+        if user_handle.len() != Passkey::USER_HANDLE_LEN {
             return Err(ApplicationError::InvalidAuthenticatorResponse(
                 "passkey credential uses an unsupported user identity".into(),
             ));
         }
         let credential = assertion.credential();
-        let roaming_key = RoamingKey::new(
+        let roaming_key = Passkey::new(
             draft.roaming_key_signature_algorithm(),
             CredentialId::new(credential.id().to_vec()),
             user_handle,
@@ -384,7 +385,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         } else {
             roaming_key
         };
-        Ok(draft.with_roaming_key(roaming_key))
+        Ok(draft.with_roaming_key(RoamingKey::Passkey(roaming_key)))
     }
 
     async fn recover_public_key(
@@ -397,7 +398,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         self.passkey_service
             .run_with_cancellable_wait(cancellation, |passkey_service| async {
                 let signed_data1 = assertion1.signed_data();
-                let curve = RoamingKey::curve_for_signature_algorithm(algorithm)
+                let curve = Passkey::curve_for_signature_algorithm(algorithm)
                     .expect("Passkey algorithm was validated before setup");
                 let candidates = crypto::RecoveryCandidates::from_signature(
                     curve,
@@ -461,7 +462,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                     let application = draft
                         .device_key_signature_algorithm()
                         .is_sk_ecdsa()
-                        .then_some(RoamingKey::RP_ID);
+                        .then_some(Passkey::RP_ID);
                     let mut issuer = DeviceKeyCertificateIssuer::new(
                         PasskeyAssertionProvider::new(passkey_service, fido_target),
                         draft.roaming_key(),
@@ -531,14 +532,14 @@ fn new_user_entity() -> PublicKeyCredentialUserEntity {
             "[year]-[month]-[day] [hour]:[minute]:[second]"
         ))
         .expect("the Passkey timestamp format must be valid");
-    let mut user_handle = [0; RoamingKey::USER_HANDLE_LEN];
+    let mut user_handle = [0; Passkey::USER_HANDLE_LEN];
     getrandom::fill(&mut user_handle)
         .expect("the operating system random source must be available");
     user_entity_at(user_handle, &created_at)
 }
 
 fn user_entity_at(
-    user_handle: [u8; RoamingKey::USER_HANDLE_LEN],
+    user_handle: [u8; Passkey::USER_HANDLE_LEN],
     created_at: &str,
 ) -> PublicKeyCredentialUserEntity {
     let display_name = format!("Keyringd — {created_at}");

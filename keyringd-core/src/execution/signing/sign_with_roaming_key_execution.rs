@@ -54,7 +54,7 @@ where
                 )?;
                 let mut fido_target = crate::execution::operation::FidoOperationTarget::Unselected;
                 PasskeyAssertionProvider::new(passkey_service, &mut fido_target)
-                    .sign_ssh(profile.roaming_key(), request.data())
+                    .sign_ssh(profile.roaming_key().passkey(), request.data())
                     .await
             })
             .await

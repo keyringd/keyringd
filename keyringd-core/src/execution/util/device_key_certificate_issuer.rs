@@ -36,7 +36,7 @@ impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
         let request = self.prepare(public_key, application)?;
         let signature = self
             .provider
-            .sign_ssh(self.roaming_key, request.signing_bytes())
+            .sign_ssh(self.roaming_key.passkey(), request.signing_bytes())
             .await?;
         Ok(request.with_signature(signature))
     }
@@ -49,7 +49,7 @@ impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
         let request = self.prepare(public_key, application)?;
         let signature = self
             .provider
-            .sign_ssh_and_try_write_attestation(self.roaming_key, request.signing_bytes())
+            .sign_ssh_and_try_write_attestation(self.roaming_key.passkey(), request.signing_bytes())
             .await?;
         Ok(request.with_signature(signature))
     }
