@@ -2,7 +2,7 @@ use super::{CompletionPage, PasskeyNotFoundPage, PasskeySelectionPage, ProfileFo
 use crate::app::ui::profile_setup_interaction::ProfileSetupInteractionPage;
 use gtk4::glib::object::{Cast, ObjectExt};
 use gtk4::prelude::{AccessibleExtManual, ButtonExt, CheckButtonExt, EditableExt, WidgetExt};
-use keyringd_core::application::PasskeyChoice;
+use keyringd_core::application::RoamingKeyChoice;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
 use keyringd_ui_core::profile_setup_window::ProfileSetupWindowState;
@@ -69,14 +69,14 @@ impl ProfileSetupWizardView {
             }
         });
         for (button, choice) in [
-            (form.create_passkey.widget(), PasskeyChoice::CreateNew),
-            (form.existing_passkey.widget(), PasskeyChoice::Existing),
+            (form.create_passkey.widget(), RoamingKeyChoice::CreateNew),
+            (form.existing_passkey.widget(), RoamingKeyChoice::Existing),
         ] {
             let events = events.clone();
             let rendering = rendering.clone();
             button.connect_toggled(move |button| {
                 if button.is_active() && !rendering.get() {
-                    events.send(ProfileSetupEvent::PasskeyChanged(choice));
+                    events.send(ProfileSetupEvent::RoamingKeyChanged(choice));
                 }
             });
         }
@@ -165,11 +165,11 @@ impl ProfileSetupWizardView {
         self.form
             .create_passkey
             .widget()
-            .set_active(state.passkey() == PasskeyChoice::CreateNew);
+            .set_active(state.roaming_key() == RoamingKeyChoice::CreateNew);
         self.form
             .existing_passkey
             .widget()
-            .set_active(state.passkey() == PasskeyChoice::Existing);
+            .set_active(state.roaming_key() == RoamingKeyChoice::Existing);
         self.rendering.set(false);
         let presentation = state.interaction_presentation();
         self.interaction.render(&presentation);
@@ -296,7 +296,7 @@ mod tests {
                         app.setup_profile(
                             &Default::default(),
                         &Default::default(),
-                            ProfileSetupRequest::new("recovered-phone-pc".into(), PasskeyChoice::CreateNew),
+                            ProfileSetupRequest::new("recovered-phone-pc".into(), RoamingKeyChoice::CreateNew),
                             |_| {},
                             keyringd_core::test_support::reject_credential_selection,
                         )

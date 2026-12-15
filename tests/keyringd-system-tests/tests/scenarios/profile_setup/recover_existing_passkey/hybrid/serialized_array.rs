@@ -25,7 +25,7 @@ scenario! {
             }).unwrap();
             environment.application().profile_setup_window().open().unwrap();
             hybrid_profiles::create(&mut environment, &phone, "array-source").unwrap();
-            let attestation = environment.application().stored_profiles().unwrap()[0]["passkey"]["attestationResponse"].clone();
+            let attestation = environment.application().stored_profiles().unwrap()[0]["roamingKey"]["attestationResponse"].clone();
             assert!(attestation.is_object());
         }
         when "Hold the phone and erase the local profile and restore it with two authentications" {
@@ -38,7 +38,7 @@ scenario! {
             let saved = environment.application().stored_profiles().unwrap();
             assert_eq!(saved.len(), 1);
             assert_eq!(saved[0]["displayName"], "array-recovered");
-            assert_eq!(saved[0]["passkey"]["attestationResponse"], attestation);
+            assert_eq!(saved[0]["roamingKey"]["attestationResponse"], attestation);
         }
     }
 }

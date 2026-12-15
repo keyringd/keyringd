@@ -1,5 +1,5 @@
 use gtk4::prelude::{BoxExt, WidgetExt};
-use keyringd_core::model::passkey::CredentialId;
+use keyringd_core::model::roaming_key::CredentialId;
 use keyringd_ui_core::profile_setup_window::ProfileSetupEvent;
 
 use keyringd_ui_core::runtime::UiEventTarget;
@@ -130,9 +130,9 @@ mod tests {
     use std::sync::Arc;
 
     use gtk4::prelude::{CheckButtonExt, WidgetExt};
-    use keyringd_core::application::PasskeyChoice;
     use keyringd_core::application::PasskeyCredentialCandidate;
     use keyringd_core::application::ProfileSetupRequest;
+    use keyringd_core::application::RoamingKeyChoice;
     use keyringd_core::application::{ApplicationError, KeyringdApplication};
     use keyringd_core::test_support::{
         MemoryProfileRepository, SoftwareDeviceKey, TestPasskeyService,
@@ -157,7 +157,7 @@ mod tests {
                     .setup_profile(
                         &Default::default(),
                         &Default::default(),
-                        ProfileSetupRequest::new(name.into(), PasskeyChoice::CreateNew),
+                        ProfileSetupRequest::new(name.into(), RoamingKeyChoice::CreateNew),
                         |_| {},
                         keyringd_core::test_support::reject_credential_selection,
                     )
@@ -169,7 +169,7 @@ mod tests {
                 .setup_profile(
                     &Default::default(),
                     &Default::default(),
-                    ProfileSetupRequest::new("Recovered".into(), PasskeyChoice::Existing),
+                    ProfileSetupRequest::new("Recovered".into(), RoamingKeyChoice::Existing),
                     |_| {},
                     |choices| {
                         candidates = choices;

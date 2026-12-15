@@ -113,15 +113,18 @@ where
             if !profile.is_enabled() {
                 continue;
             }
-            let matches_passkey =
-                ProfileSshIdentity::from_profile_at(profile, ProfileSshIdentityKind::Passkey, now)
-                    .is_some_and(|identity| identity.key_blob() == request.key_blob());
-            if !matches_passkey {
+            let matches_roaming_key = ProfileSshIdentity::from_profile_at(
+                profile,
+                ProfileSshIdentityKind::RoamingKey,
+                now,
+            )
+            .is_some_and(|identity| identity.key_blob() == request.key_blob());
+            if !matches_roaming_key {
                 continue;
             }
             return match self
                 .application
-                .sign_with_passkey(profile.id(), &request)
+                .sign_with_roaming_key(profile.id(), &request)
                 .await
             {
                 Ok(signature) => SshAgentResponse::Signature { signature },
@@ -179,8 +182,8 @@ fn agent_identities_at(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::PasskeyChoice;
     use crate::application::ProfileSetupRequest;
+    use crate::application::RoamingKeyChoice;
     use crate::test_support::{
         MemoryProfileRepository, MockDeviceKeyService, TestPasskeyService, successful_device_keys,
     };
@@ -198,7 +201,7 @@ mod tests {
             .setup_profile(
                 &Default::default(),
                 &Default::default(),
-                ProfileSetupRequest::new("Default".to_owned(), PasskeyChoice::CreateNew),
+                ProfileSetupRequest::new("Default".to_owned(), RoamingKeyChoice::CreateNew),
                 |_| {},
                 crate::test_support::reject_credential_selection,
             )
@@ -269,7 +272,7 @@ where {
             ProfileSshIdentityKind::DeviceCertificate => {
                 SshKeyAlgorithm::EcdsaSha2NistP256Certificate
             }
-            ProfileSshIdentityKind::Passkey => SshKeyAlgorithm::SkEcdsaSha2NistP256,
+            ProfileSshIdentityKind::RoamingKey => SshKeyAlgorithm::SkEcdsaSha2NistP256,
         }
     }
 
@@ -289,7 +292,7 @@ where {
         let SshAgentResponse::Signature { signature } = sign(&handler, key, data).await else {
             panic!("expected a signature");
         };
-        let expected = if matches!(request_kind, ProfileSshIdentityKind::Passkey) {
+        let expected = if matches!(request_kind, ProfileSshIdentityKind::RoamingKey) {
             SshSignatureAlgorithm::SkEcdsaSha2NistP256
         } else {
             SshSignatureAlgorithm::EcdsaSha2NistP256
@@ -356,16 +359,16 @@ where {
                         let handler = KeyringdAgentRequestHandler::new(Arc::clone(&app));
                         for (request_kind, payload_kind) in [
                             (
-                                ProfileSshIdentityKind::Passkey,
+                                ProfileSshIdentityKind::RoamingKey,
                                 ProfileSshIdentityKind::DeviceKey,
                             ),
                             (
                                 ProfileSshIdentityKind::DeviceKey,
-                                ProfileSshIdentityKind::Passkey,
+                                ProfileSshIdentityKind::RoamingKey,
                             ),
                             (
                                 ProfileSshIdentityKind::DeviceCertificate,
-                                ProfileSshIdentityKind::Passkey,
+                                ProfileSshIdentityKind::RoamingKey,
                             ),
                         ] {
                             let data = userauth_payload(
@@ -403,7 +406,7 @@ where {
                     async: tokio;
                     timeout: std::time::Duration::from_secs(10);
                     verify "the selected signing identity returns a signature" {
-                        accepts_signature(ProfileSshIdentityKind::Passkey, None).await;
+                        accepts_signature(ProfileSshIdentityKind::RoamingKey, None).await;
                     }
                 }
             }
@@ -433,7 +436,7 @@ where {
                     timeout: std::time::Duration::from_secs(10);
                     verify "the request returns Failure" {
                         let app = completed_application().await;
-                        let key = profile_identity(&app, ProfileSshIdentityKind::Passkey);
+                        let key = profile_identity(&app, ProfileSshIdentityKind::RoamingKey);
                         let data = userauth_payload(
                             SshKeyAlgorithm::SkEcdsaSha2NistP256Certificate.as_bytes(),
                             &key,

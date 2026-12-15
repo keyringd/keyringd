@@ -1,10 +1,10 @@
 use super::AuthenticatorPromptPurpose;
-use keyringd_core::application::PasskeyChoice;
+use keyringd_core::application::RoamingKeyChoice;
 
 #[derive(Clone, Debug)]
 /// User operation represented by one key-operation flow.
 pub enum KeyOperationKind {
-    ProfileSetup { passkey: PasskeyChoice },
+    ProfileSetup { roaming_key: RoamingKeyChoice },
     DeviceKeyProtectionChange { profile_name: String },
     DeviceKeyReplacement { profile_name: String },
     AgentRequest,

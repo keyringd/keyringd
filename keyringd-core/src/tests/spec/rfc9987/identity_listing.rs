@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use crate::agent::KeyringdAgentRequestHandler;
 use crate::application::KeyringdApplication;
-use crate::application::PasskeyChoice;
 use crate::application::ProfileSetupRequest;
+use crate::application::RoamingKeyChoice;
 use keyringd_ssh_agent_protocol::{SshAgentConfig, SshAgentConnection, SshPublicKeyBlob};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -35,7 +35,7 @@ async fn application_with_profile()
         .setup_profile(
             &Default::default(),
             &Default::default(),
-            ProfileSetupRequest::new("Default".to_owned(), PasskeyChoice::CreateNew),
+            ProfileSetupRequest::new("Default".to_owned(), RoamingKeyChoice::CreateNew),
             |_| {},
             crate::test_support::reject_credential_selection,
         )
@@ -56,7 +56,7 @@ keyringd_testkit::scenario! {
             let expected_keys = [
                 profile.device_key().certificate().to_key_blob(),
                 profile.device_key().certificate().public_key().into_key_blob(),
-                profile.passkey().to_ssh_public_key().into_key_blob(),
+                profile.roaming_key().to_ssh_public_key().into_key_blob(),
             ];
             let (mut client, server) = tokio::io::duplex(4096);
             let handler = KeyringdAgentRequestHandler::new(application);

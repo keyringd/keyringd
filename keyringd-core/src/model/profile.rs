@@ -1,4 +1,4 @@
-use crate::model::{ProfileId, device_key::DeviceKey, passkey::Passkey};
+use crate::model::{ProfileId, device_key::DeviceKey, roaming_key::RoamingKey};
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -9,7 +9,7 @@ pub struct Profile {
     display_name: String,
     enabled: bool,
     device_key: DeviceKey,
-    passkey: Passkey,
+    roaming_key: RoamingKey,
 }
 
 impl Profile {
@@ -23,14 +23,14 @@ impl Profile {
         display_name: String,
         enabled: bool,
         device_key: DeviceKey,
-        passkey: Passkey,
+        roaming_key: RoamingKey,
     ) -> Result<Self, &'static str> {
         let profile = Self {
             id,
             display_name,
             enabled,
             device_key,
-            passkey,
+            roaming_key,
         };
         profile.validate()?;
         Ok(profile)
@@ -52,8 +52,8 @@ impl Profile {
         &self.device_key
     }
 
-    pub fn passkey(&self) -> &Passkey {
-        &self.passkey
+    pub fn roaming_key(&self) -> &RoamingKey {
+        &self.roaming_key
     }
 
     pub(crate) fn validate_display_name(name: &str) -> Result<(), &'static str> {
@@ -141,7 +141,7 @@ mod tests {
                         let original_name = profile.display_name().to_owned();
                         assert_eq!(Profile::new(
                             profile.id().clone(), name.clone(), profile.is_enabled(),
-                            profile.device_key().clone(), profile.passkey().clone(),
+                            profile.device_key().clone(), profile.roaming_key().clone(),
                         ).is_ok(), valid, "{name:?}");
                         assert_eq!(profile.rename(name.clone()).is_ok(), valid, "{name:?}");
                         assert_eq!(profile.display_name(), if valid { &name } else { &original_name });
@@ -163,7 +163,7 @@ mod tests {
                         let profile = ModelProfileFixture::default().build();
                         assert!(Profile::new(
                             ProfileId::from_stored(value.into()), profile.display_name().to_owned(),
-                            profile.is_enabled(), profile.device_key().clone(), profile.passkey().clone(),
+                            profile.is_enabled(), profile.device_key().clone(), profile.roaming_key().clone(),
                         ).is_err(), "{value:?}");
                         let mut encoded = serde_json::to_value(profile).unwrap();
                         encoded["id"] = serde_json::json!(value);
@@ -177,7 +177,7 @@ mod tests {
                 verify "preserve the profile ID and serialized Passkey through key replacement" {
                     let mut profile = ModelProfileFixture::default().build();
                     let original_id = profile.id().clone();
-                    let original_passkey = serde_json::to_value(profile.passkey()).unwrap();
+                    let original_roaming_key = serde_json::to_value(profile.roaming_key()).unwrap();
                     profile.rename("Renamed".into()).unwrap();
                     profile.set_enabled(false);
                     let replacement = ModelProfileFixture {
@@ -188,8 +188,8 @@ mod tests {
                     profile.replace_device_key(replacement.device_key().clone());
                     assert_eq!(profile.id(), &original_id);
                     assert_eq!(
-                        serde_json::to_value(profile.passkey()).unwrap(),
-                        original_passkey
+                        serde_json::to_value(profile.roaming_key()).unwrap(),
+                        original_roaming_key
                     );
                     assert_eq!(profile.display_name(), "Renamed");
                     assert!(!profile.is_enabled());

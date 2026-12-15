@@ -11,22 +11,22 @@ pub enum ProfileSetupStep {
 impl ProfileSetupStep {
     pub fn for_progress(
         progress: keyringd_core::application::ProfileSetupProgress,
-        choice: keyringd_core::application::PasskeyChoice,
+        choice: keyringd_core::application::RoamingKeyChoice,
     ) -> Self {
-        use keyringd_core::application::{PasskeyChoice, ProfileSetupProgress};
+        use keyringd_core::application::{ProfileSetupProgress, RoamingKeyChoice};
         match progress {
             ProfileSetupProgress::Starting | ProfileSetupProgress::CreatingPasskey => {
                 match choice {
-                    PasskeyChoice::CreateNew => Self::Create,
-                    PasskeyChoice::Existing => Self::Find,
+                    RoamingKeyChoice::CreateNew => Self::Create,
+                    RoamingKeyChoice::Existing => Self::Find,
                 }
             }
             ProfileSetupProgress::DiscoveringPasskey => Self::Find,
             ProfileSetupProgress::RecoveringPasskeyPublicKey => Self::RecoverPublicKey,
             ProfileSetupProgress::ProvisioningDeviceKey
             | ProfileSetupProgress::CommittingProfile => match choice {
-                PasskeyChoice::CreateNew => Self::AuthorizeNew,
-                PasskeyChoice::Existing => Self::AuthorizeExisting,
+                RoamingKeyChoice::CreateNew => Self::AuthorizeNew,
+                RoamingKeyChoice::Existing => Self::AuthorizeExisting,
             },
         }
     }

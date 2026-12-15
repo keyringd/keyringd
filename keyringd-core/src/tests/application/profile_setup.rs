@@ -1,7 +1,7 @@
 use super::fixture::*;
 use crate::application::ProfileSetupFailure;
 use crate::application::ProfileSetupProgress;
-use crate::model::passkey::CredentialId;
+use crate::model::roaming_key::CredentialId;
 use crate::test_support::cancelled_fido;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
@@ -47,7 +47,7 @@ keyringd_testkit::scenario! {
                     .setup_profile(
                         &Default::default(),
                         &Default::default(),
-                        ProfileSetupRequest::new("Protected".into(), PasskeyChoice::CreateNew),
+                        ProfileSetupRequest::new("Protected".into(), RoamingKeyChoice::CreateNew),
                         |_| {},
                         crate::test_support::reject_credential_selection,
                     )
@@ -70,7 +70,7 @@ keyringd_testkit::scenario! {
                 let mut fido = MockPasskeyService::new();
                 fido.expect_make_credential().times(1).return_once(|options, provider| {
                     let stale_data = ClientData::try_from(
-                        CollectedClientData::create(&[7; 32], Passkey::WEB_AUTHN_ORIGIN).unwrap(),
+                        CollectedClientData::create(&[7; 32], RoamingKey::WEB_AUTHN_ORIGIN).unwrap(),
                     ).unwrap();
                     assert_ne!(provider.provide(options.challenge()).unwrap(), stale_data);
                     Box::pin(async move {
@@ -89,7 +89,7 @@ keyringd_testkit::scenario! {
                 let result = application.setup_profile(
                     &Default::default(),
                     &Default::default(),
-                    ProfileSetupRequest::new("Test".into(), PasskeyChoice::CreateNew),
+                    ProfileSetupRequest::new("Test".into(), RoamingKeyChoice::CreateNew),
                     |_| {},
                     crate::test_support::reject_credential_selection,
                 ).await;
@@ -158,7 +158,7 @@ keyringd_testkit::scenario! {
                         .setup_profile(
                             &Default::default(),
                             &cancellation,
-                            ProfileSetupRequest::new("Work".to_owned(), PasskeyChoice::CreateNew),
+                            ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
                             |step| {
                                 if fail_certificate && step == ProfileSetupProgress::ProvisioningDeviceKey {
                                     fido.set_mode(TestFidoMode::NoCredentials);
@@ -223,7 +223,7 @@ keyringd_testkit::scenario! {
                     .setup_profile(
                         &Default::default(),
                         &Default::default(),
-                        ProfileSetupRequest::new("Work".to_owned(), PasskeyChoice::CreateNew),
+                        ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
                         |step| {
                             progress.push(step);
                         },
@@ -272,7 +272,7 @@ keyringd_testkit::scenario! {
                     .setup_profile(
                         &Default::default(),
                         &Default::default(),
-                        ProfileSetupRequest::new("Work".to_owned(), PasskeyChoice::Existing),
+                        ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::Existing),
                         |step| {
                             progress.push(step);
                         },
@@ -318,7 +318,7 @@ keyringd_testkit::scenario! {
                     .setup_profile(
                         &Default::default(),
                         &cancellation,
-                        ProfileSetupRequest::new("Work".to_owned(), PasskeyChoice::CreateNew),
+                        ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
                         |step| {
                             if step == ProfileSetupProgress::ProvisioningDeviceKey {
                                 cancellation.cancel();
@@ -359,7 +359,7 @@ keyringd_testkit::scenario! {
                     .setup_profile(
                         &Default::default(),
                         &cancellation,
-                        ProfileSetupRequest::new("Work".to_owned(), PasskeyChoice::CreateNew),
+                        ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
                         |step| {
                             if step == ProfileSetupProgress::CommittingProfile {
                                 cancellation.cancel();
@@ -424,7 +424,7 @@ keyringd_testkit::scenario! {
                     .setup_profile(
                         &Default::default(),
                         &Default::default(),
-                        ProfileSetupRequest::new("Recovered".to_owned(), PasskeyChoice::Existing),
+                        ProfileSetupRequest::new("Recovered".to_owned(), RoamingKeyChoice::Existing),
                         |step| {
                             progress.push(step);
                         },
@@ -434,9 +434,9 @@ keyringd_testkit::scenario! {
                     .unwrap();
             }
             then "setup verifies the recovered key and publishes the profile" {
-                assert_eq!(profile.passkey().credential_id().as_bytes(), expected_credential_id);
-                assert_eq!(profile.passkey().public_key(), expected_public_key);
-                assert_eq!(profile.passkey().user_handle(), expected_user_handle);
+                assert_eq!(profile.roaming_key().credential_id().as_bytes(), expected_credential_id);
+                assert_eq!(profile.roaming_key().public_key(), expected_public_key);
+                assert_eq!(profile.roaming_key().user_handle(), expected_user_handle);
                 assert_eq!(profile.display_name(), "Recovered");
                 assert_eq!(application.profiles().len(), 1);
                 assert!(progress.contains(&ProfileSetupProgress::DiscoveringPasskey));
@@ -479,7 +479,7 @@ parameters).await.unwrap();
                     .setup_profile(
                         &Default::default(),
                         &Default::default(),
-                        ProfileSetupRequest::new("Recovered".to_owned(), PasskeyChoice::Existing),
+                        ProfileSetupRequest::new("Recovered".to_owned(), RoamingKeyChoice::Existing),
                         |_| {},
                         |candidates| {
                             offered = candidates;
@@ -495,7 +495,7 @@ parameters).await.unwrap();
                 assert!(offered.iter().any(|candidate| candidate.credential_id() == &CredentialId::new(unselected_id.clone())));
                 assert!(offered.iter().any(|candidate| candidate.credential_id() == &CredentialId::new(selected_id.clone())));
                 assert_eq!(
-                    persistence.snapshot().unwrap().profiles[0].passkey().credential_id().as_bytes(),
+                    persistence.snapshot().unwrap().profiles[0].roaming_key().credential_id().as_bytes(),
                     selected_id
                 );
                 let requests = fido.requested_credential_ids();
@@ -527,7 +527,7 @@ parameters).await.unwrap();
                 let result = application.setup_profile(
                     &Default::default(),
                     &Default::default(),
-                    ProfileSetupRequest::new("Cancelled".to_owned(), PasskeyChoice::Existing),
+                    ProfileSetupRequest::new("Cancelled".to_owned(), RoamingKeyChoice::Existing),
                     |_| {},
                     |_| std::future::ready(Err(crate::application::ApplicationError::OperationCanceled)),
                 ).await;
@@ -557,14 +557,14 @@ parameters).await.unwrap();
                     application.setup_profile(
                         &(),
                         &cancellation,
-                        ProfileSetupRequest::new("Work".to_owned(), PasskeyChoice::CreateNew),
+                        ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
                         |_| {},
                         crate::test_support::reject_credential_selection,
                     ),
                     application.setup_profile(
                         &(),
                         &cancellation,
-                        ProfileSetupRequest::new("Work".to_owned(), PasskeyChoice::CreateNew),
+                        ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
                         |_| {},
                         crate::test_support::reject_credential_selection,
                     ),
@@ -598,7 +598,7 @@ parameters).await.unwrap();
                     .setup_profile(
                         &Default::default(),
                         &Default::default(),
-                        ProfileSetupRequest::new("Work".to_owned(), PasskeyChoice::CreateNew),
+                        ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
                         |_| {},
                         crate::test_support::reject_credential_selection,
                     )
@@ -635,7 +635,7 @@ keyringd_testkit::scenario! {
                 let profile = app.setup_profile(
                     &Default::default(),
                     &Default::default(),
-                    ProfileSetupRequest::new("Certificate test".into(), PasskeyChoice::CreateNew),
+                    ProfileSetupRequest::new("Certificate test".into(), RoamingKeyChoice::CreateNew),
                     |_| {},
                     crate::test_support::reject_credential_selection,
                 ).await.unwrap();
@@ -643,7 +643,7 @@ keyringd_testkit::scenario! {
                 assert_eq!(certificate.public_key(), expected_key);
                 assert_eq!(
                     certificate.signature_key(),
-                    &profile.passkey().to_ssh_public_key()
+                    &profile.roaming_key().to_ssh_public_key()
                 );
                 assert_eq!(
                     certificate.signature().algorithm(),
@@ -677,16 +677,16 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
             .setup_profile(
                 &Default::default(),
                 &Default::default(),
-                ProfileSetupRequest::new("Original".into(), PasskeyChoice::CreateNew),
+                ProfileSetupRequest::new("Original".into(), RoamingKeyChoice::CreateNew),
                 |_| {},
                 crate::test_support::reject_credential_selection,
             )
             .await
             .unwrap();
-        assert!(original.passkey().attestation_response().is_some());
+        assert!(original.roaming_key().attestation_response().is_some());
         if corrupt {
             fido.set_large_blob(
-                original.passkey().credential_id().as_bytes().to_vec(),
+                original.roaming_key().credential_id().as_bytes().to_vec(),
                 b"invalid registration data".to_vec(),
             );
         }
@@ -721,7 +721,7 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
             .setup_profile(
                 &Default::default(),
                 &Default::default(),
-                ProfileSetupRequest::new("Recovered".into(), PasskeyChoice::Existing),
+                ProfileSetupRequest::new("Recovered".into(), RoamingKeyChoice::Existing),
                 |_| {},
                 crate::test_support::reject_credential_selection,
             )
@@ -733,28 +733,28 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
             "supported={supported}, corrupt={corrupt}"
         );
         assert_eq!(
-            recovered.passkey().public_key(),
-            original.passkey().public_key()
+            recovered.roaming_key().public_key(),
+            original.roaming_key().public_key()
         );
         assert_eq!(
-            recovered.passkey().user_handle(),
-            original.passkey().user_handle()
+            recovered.roaming_key().user_handle(),
+            original.roaming_key().user_handle()
         );
         assert_eq!(
-            recovered.passkey().attestation_response().is_some(),
+            recovered.roaming_key().attestation_response().is_some(),
             supported && !corrupt
         );
         if supported && !corrupt {
             assert_eq!(
-                recovered.passkey().attestation_response(),
-                original.passkey().attestation_response()
+                recovered.roaming_key().attestation_response(),
+                original.roaming_key().attestation_response()
             );
         }
         let encoded = serde_json::to_vec(&recovered).unwrap();
         let restored: Profile = serde_json::from_slice(&encoded).unwrap();
         assert_eq!(
-            restored.passkey().attestation_response(),
-            recovered.passkey().attestation_response()
+            restored.roaming_key().attestation_response(),
+            recovered.roaming_key().attestation_response()
         );
     }
 }

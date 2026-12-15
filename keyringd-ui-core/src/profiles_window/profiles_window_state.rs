@@ -27,7 +27,8 @@ impl PartialEq for ProfilesWindowState {
                     && a.device_key().local_authentication()
                         == b.device_key().local_authentication()
                     && a.device_key().signature_algorithm() == b.device_key().signature_algorithm()
-                    && a.passkey().signature_algorithm() == b.passkey().signature_algorithm()
+                    && a.roaming_key().signature_algorithm()
+                        == b.roaming_key().signature_algorithm()
             })
             && self.device_key_availability == other.device_key_availability
             && self.revision == other.revision

@@ -1,5 +1,5 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PasskeyChoice {
+pub enum RoamingKeyChoice {
     Existing,
     CreateNew,
 }

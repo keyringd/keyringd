@@ -5,7 +5,7 @@ pub fn identity_title(identity: ProfileSshIdentityKind) -> &'static str {
     match identity {
         ProfileSshIdentityKind::DeviceCertificate => text::SSH_CONNECTION_TEST_CERTIFICATE_CHOICE,
         ProfileSshIdentityKind::DeviceKey => text::SSH_CONNECTION_TEST_DEVICE_KEY_CHOICE,
-        ProfileSshIdentityKind::Passkey => text::SSH_CONNECTION_TEST_PASSKEY_CHOICE,
+        ProfileSshIdentityKind::RoamingKey => text::SSH_CONNECTION_TEST_PASSKEY_CHOICE,
     }
 }
 
@@ -18,7 +18,7 @@ pub fn identity_description(
             text::SSH_CONNECTION_TEST_CERTIFICATE_DESCRIPTION
         }
         ProfileSshIdentityKind::DeviceKey => device_key_description,
-        ProfileSshIdentityKind::Passkey => text::SSH_CONNECTION_TEST_PASSKEY_DESCRIPTION,
+        ProfileSshIdentityKind::RoamingKey => text::SSH_CONNECTION_TEST_PASSKEY_DESCRIPTION,
     }
 }
 

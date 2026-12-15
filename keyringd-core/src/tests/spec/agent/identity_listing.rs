@@ -5,8 +5,8 @@ use keyringd_ssh_agent_protocol::{SshAgentRequest, SshAgentRequestHandler, SshAg
 
 use crate::agent::KeyringdAgentRequestHandler;
 use crate::application::KeyringdApplication;
-use crate::application::PasskeyChoice;
 use crate::application::ProfileSetupRequest;
+use crate::application::RoamingKeyChoice;
 
 use crate::test_support::MemoryProfileRepository;
 use crate::test_support::TestPasskeyService;
@@ -27,7 +27,7 @@ async fn application_with_profiles(
             .setup_profile(
                 &Default::default(),
                 &Default::default(),
-                ProfileSetupRequest::new((*name).to_owned(), PasskeyChoice::CreateNew),
+                ProfileSetupRequest::new((*name).to_owned(), RoamingKeyChoice::CreateNew),
                 |_| {},
                 crate::test_support::reject_credential_selection,
             )
@@ -54,8 +54,8 @@ keyringd_testkit::scenario! {
                     second.device_key().certificate().to_key_blob(),
                     first.device_key().certificate().public_key().into_key_blob(),
                     second.device_key().certificate().public_key().into_key_blob(),
-                    first.passkey().to_ssh_public_key().into_key_blob(),
-                    second.passkey().to_ssh_public_key().into_key_blob(),
+                    first.roaming_key().to_ssh_public_key().into_key_blob(),
+                    second.roaming_key().to_ssh_public_key().into_key_blob(),
                 ];
                 assert_ne!(expected_keys[2], expected_keys[3]);
                 let device_trust_entries = application.profiles().iter()

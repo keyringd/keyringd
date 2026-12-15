@@ -28,7 +28,7 @@
   <rect x="310" y="342" width="260" height="157" rx="10" class="execution"/>
   <text x="440" y="375" text-anchor="middle" class="heading">Signing</text>
   <text x="440" y="410" text-anchor="middle" class="code">SignWithDeviceKeyExecution</text>
-  <text x="440" y="438" text-anchor="middle" class="code">SignWithPasskeyExecution</text>
+  <text x="440" y="438" text-anchor="middle" class="code">SignWithRoamingKeyExecution</text>
   <text x="440" y="476" text-anchor="middle" class="small">Sign with the key and format</text>
   <rect x="590" y="342" width="260" height="157" rx="10" class="execution"/>
   <text x="720" y="375" text-anchor="middle" class="heading">Profile and key changes</text>

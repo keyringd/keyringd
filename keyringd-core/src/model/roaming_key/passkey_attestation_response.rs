@@ -1,4 +1,4 @@
-use super::{CredentialId, Passkey, PasskeyAttestationResponseError, PasskeyPublicKey};
+use super::{CredentialId, PasskeyAttestationResponseError, RoamingKey, RoamingKeyPublicKey};
 use keyringd_fido::CborItem;
 use keyringd_fido::webauthn::{AttestationObject, CollectedClientData};
 use keyringd_fido_client::GetAssertionResult;
@@ -45,9 +45,9 @@ impl PasskeyAttestationResponse {
         let object = value.object()?;
         let data = object.authenticator_data();
         let client = CollectedClientData::from_json_bytes(&value.client_data_json)?;
-        if data.rp_id_hash() != Sha256::digest(Passkey::RP_ID.as_bytes()).as_slice()
+        if data.rp_id_hash() != Sha256::digest(RoamingKey::RP_ID.as_bytes()).as_slice()
             || client.ceremony_type() != "webauthn.create"
-            || client.origin().to_string() != Passkey::WEB_AUTHN_ORIGIN
+            || client.origin().to_string() != RoamingKey::WEB_AUTHN_ORIGIN
             || client.cross_origin() == Some(true)
         {
             return Err(PasskeyAttestationResponseError::Context);
@@ -55,7 +55,7 @@ impl PasskeyAttestationResponse {
         let attested = data
             .attested_credential_data()
             .ok_or(PasskeyAttestationResponseError::Context)?;
-        PasskeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
+        RoamingKeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
         Ok(value)
     }
     pub fn attestation_object(&self) -> &[u8] {
@@ -69,13 +69,16 @@ impl PasskeyAttestationResponse {
             &self.attestation_object,
         )?)
     }
-    fn attested_key(&self) -> Result<(Vec<u8>, PasskeyPublicKey), PasskeyAttestationResponseError> {
+    fn attested_key(
+        &self,
+    ) -> Result<(Vec<u8>, RoamingKeyPublicKey), PasskeyAttestationResponseError> {
         let object = self.object()?;
         let attested = object
             .authenticator_data()
             .attested_credential_data()
             .ok_or(PasskeyAttestationResponseError::Context)?;
-        let key = PasskeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
+        let key =
+            RoamingKeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
         Ok((attested.credential_id().to_vec(), key))
     }
     pub(crate) fn matches(&self, id: &CredentialId, key: &[u8]) -> bool {
@@ -90,7 +93,7 @@ impl PasskeyAttestationResponse {
     ) -> Result<Vec<u8>, PasskeyAttestationResponseError> {
         let (id, key) = self.attested_key()?;
         if assertion.response().authenticator_data().rp_id_hash()
-            != Sha256::digest(Passkey::RP_ID.as_bytes()).as_slice()
+            != Sha256::digest(RoamingKey::RP_ID.as_bytes()).as_slice()
         {
             return Err(PasskeyAttestationResponseError::Context);
         }
@@ -142,7 +145,7 @@ mod tests {
 
     fn evidence(key: &SigningKey, id: &[u8]) -> PasskeyAttestationResponse {
         let q = key.verifying_key().to_sec1_point(false);
-        let mut auth = Sha256::digest(Passkey::RP_ID.as_bytes()).to_vec();
+        let mut auth = Sha256::digest(RoamingKey::RP_ID.as_bytes()).to_vec();
         auth.push(0x45);
         auth.extend_from_slice(&0u32.to_be_bytes());
         auth.extend_from_slice(&[0; 16]);
@@ -161,7 +164,7 @@ mod tests {
             )
             .to_cbor_bytes()
             .unwrap(),
-            CollectedClientData::create(&[1; 32], Passkey::WEB_AUTHN_ORIGIN)
+            CollectedClientData::create(&[1; 32], RoamingKey::WEB_AUTHN_ORIGIN)
                 .unwrap()
                 .to_json_bytes()
                 .unwrap(),
@@ -188,7 +191,7 @@ mod tests {
         let key = SigningKey::from_slice(&[3; 32]).unwrap();
         let other = SigningKey::from_slice(&[4; 32]).unwrap();
         let client_data = ClientData::from_bytes(vec![1, 2, 3]);
-        let auth = AuthenticatorData::new(Passkey::RP_ID, 5, 9).unwrap();
+        let auth = AuthenticatorData::new(RoamingKey::RP_ID, 5, 9).unwrap();
         let mut signed = auth.raw().to_vec();
         signed.extend_from_slice(&Sha256::digest(client_data.as_bytes()));
         let signature: p256::ecdsa::Signature = key.sign(&signed);
@@ -219,7 +222,7 @@ mod tests {
             evidence(&key, &[8]).verify_assertion(&assertion),
             Err(PasskeyAttestationResponseError::Context)
         ));
-        let passkey = Passkey::new(
+        let roaming_key = RoamingKey::new(
             keyringd_ssh_agent_protocol::SshSignatureAlgorithm::SkEcdsaSha2NistP256,
             CredentialId::new(vec![7]),
             vec![1; 32],
@@ -228,9 +231,9 @@ mod tests {
         .unwrap()
         .with_attestation_response(valid.clone())
         .unwrap();
-        let mut encoded = serde_json::to_value(passkey).unwrap();
+        let mut encoded = serde_json::to_value(roaming_key).unwrap();
         encoded["attestationResponse"] = serde_json::to_value(evidence(&other, &[7])).unwrap();
-        assert!(serde_json::from_value::<Passkey>(encoded).is_err());
+        assert!(serde_json::from_value::<RoamingKey>(encoded).is_err());
         let blob = valid.to_large_blob().unwrap();
         assert_eq!(
             PasskeyAttestationResponse::from_large_blob(&blob).unwrap(),

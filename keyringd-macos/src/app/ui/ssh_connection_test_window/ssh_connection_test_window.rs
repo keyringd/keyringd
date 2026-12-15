@@ -215,7 +215,7 @@ impl SshConnectionTestWindow {
                     "connection-test.identity.device-certificate"
                 }
                 ProfileSshIdentityKind::DeviceKey => "connection-test.identity.device-key",
-                ProfileSshIdentityKind::Passkey => "connection-test.identity.passkey",
+                ProfileSshIdentityKind::RoamingKey => "connection-test.identity.passkey",
             })));
             if index == 0 {
                 choice.setState(NSControlStateValueOn);

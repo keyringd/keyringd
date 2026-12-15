@@ -38,8 +38,8 @@ impl ProfileSshIdentity {
                     .into_key_blob(),
                 Self::device_key_comment(profile),
             ),
-            ProfileSshIdentityKind::Passkey => (
-                profile.passkey().to_ssh_public_key().into_key_blob(),
+            ProfileSshIdentityKind::RoamingKey => (
+                profile.roaming_key().to_ssh_public_key().into_key_blob(),
                 format!("keyringd {} passkey", profile.display_name()),
             ),
         };
@@ -63,7 +63,7 @@ impl ProfileSshIdentity {
             kinds.push(ProfileSshIdentityKind::DeviceCertificate);
         }
         kinds.push(ProfileSshIdentityKind::DeviceKey);
-        kinds.push(ProfileSshIdentityKind::Passkey);
+        kinds.push(ProfileSshIdentityKind::RoamingKey);
         kinds
     }
 
@@ -119,7 +119,7 @@ mod tests {
                         let kinds = ProfileSshIdentity::available_kinds_at(&profile, time);
                         let mut expected = vec![
                             ProfileSshIdentityKind::DeviceKey,
-                            ProfileSshIdentityKind::Passkey,
+                            ProfileSshIdentityKind::RoamingKey,
                         ];
                         if usable {
                             expected.insert(0, ProfileSshIdentityKind::DeviceCertificate);
@@ -130,7 +130,7 @@ mod tests {
                                 .is_some()
                         );
                         assert!(
-                            ProfileSshIdentity::from_profile_at(&profile, ProfileSshIdentityKind::Passkey, time)
+                            ProfileSshIdentity::from_profile_at(&profile, ProfileSshIdentityKind::RoamingKey, time)
                                 .is_some()
                         );
                     }
@@ -164,8 +164,8 @@ mod tests {
                             format!("keyringd Work device key@{hostname}"),
                         ),
                         (
-                            ProfileSshIdentityKind::Passkey,
-                            profile.passkey().to_ssh_public_key().into_key_blob(),
+                            ProfileSshIdentityKind::RoamingKey,
+                            profile.roaming_key().to_ssh_public_key().into_key_blob(),
                             "keyringd Work passkey".to_owned(),
                         ),
                     ] {
