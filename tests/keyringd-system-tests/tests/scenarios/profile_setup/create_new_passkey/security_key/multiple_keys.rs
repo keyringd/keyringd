@@ -143,7 +143,6 @@ scenario! {
                 )
                 .unwrap();
                 scenario_steps::profile_setup::form::create_device_key(&mut environment, false).unwrap();
-                scenario_steps::profile_setup::form::create_device_key(&mut environment, false).unwrap();
                 environment
                     .application()
                     .profile_setup_window()

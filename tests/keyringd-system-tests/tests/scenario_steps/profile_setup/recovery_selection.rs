@@ -76,14 +76,12 @@ pub fn approve_selected(
     Ok(())
 }
 
-pub fn discover_missing_passkey(
+pub fn expect_missing_passkey(
     environment: &mut impl SystemTestEnvironment,
     key: &UsbSecurityKey,
-    name: &str,
 ) -> Result<()> {
     #[cfg(windows)]
     let _ = key;
-    super::form::submit_recovery(environment, name)?;
     #[cfg(unix)]
     {
         approve_discovery(environment, key)?;
