@@ -975,6 +975,7 @@ impl ProfileSetupWindowState {
             prompt,
             progress,
             roaming_key,
+            wizard,
             ..
         } = self
         else {
@@ -1014,7 +1015,8 @@ impl ProfileSetupWindowState {
                     value,
                     context,
                     unavailable,
-                    security_key_available,
+                    security_key_available: security_key_available
+                        && wizard.transport != PasskeyTransport::Hybrid,
                 });
                 return Some(ProfileSetupWindowCommand::Acknowledge(presented));
             }
@@ -1138,6 +1140,31 @@ mod tests {
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
                             roaming_key: RoamingKeyChoice::Existing, transport: PasskeyTransport::Hybrid, ..
                         }))));
+                }
+            }
+        }
+    }
+
+    keyringd_testkit::scenario! {
+        group "ProfileSetupWindowState::update" {
+            case "Phone setup stays on the selected transport even when USB is available" {
+                verify "hide and reject the USB switch for an explicit phone selection" {
+                    let mut state = ProfileSetupWindowState::source_form();
+                    state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
+                    state.update(ProfileSetupEvent::TransportChanged(PasskeyTransport::Hybrid).into());
+                    state.update(ProfileSetupEvent::SetupRequested.into());
+                    state.update(ProfileSetupWindowEvent::Progressed(ProfileSetupProgress::CreatingPasskey));
+                    state.update(key(KeyOperationCommand::PresentHybridQr {
+                        prompt_id: request_id(1),
+                        presented: tokio::sync::oneshot::channel().0,
+                        replace_active: false,
+                        value: "FIDO:/test".into(),
+                        context: None,
+                        unavailable: None,
+                        security_key_available: true,
+                    }));
+                    assert!(matches!(state.interaction_presentation(), Presentation::HybridQr(qr) if !qr.security_key_available));
+                    assert!(state.update(ProfileSetupEvent::UseSecurityKeyRequested(OperationId::new(1)).into()).is_none());
                 }
             }
         }
