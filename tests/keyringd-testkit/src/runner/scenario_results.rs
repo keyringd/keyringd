@@ -59,12 +59,15 @@ impl ScenarioResults {
             .results
             .iter()
             .filter(|(_, result)| result.outcome == CaseOutcome::Failed)
-            .map(|(case, _)| case.as_str())
+            .map(|(case, result)| match &result.failure {
+                Some(message) => format!("{case}: {message}"),
+                None => case.clone(),
+            })
             .collect();
         ensure!(
             failed.is_empty(),
             "scenario cases failed: {}",
-            failed.join(", ")
+            failed.join("\n")
         );
         Ok(())
     }
