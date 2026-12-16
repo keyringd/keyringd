@@ -1,10 +1,8 @@
 use keyringd_system_tests::application::ApplicationConfiguration;
 use keyringd_system_tests::application::SystemTestApplication;
+use keyringd_system_tests::application::features::profile_setup::CompletionPageDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
-use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
-};
 
 use crate::scenario_steps;
 use keyringd_system_tests::authenticator::ApprovalMode;
@@ -38,19 +36,7 @@ scenario! {
                     "cancel-security-key-create",
                 )
                 .unwrap();
-                scenario_steps::profile_setup::transport_choices::assert_creation(&mut environment)
-                    .unwrap();
-                environment
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+
                 let request = scenario_steps::profile_setup::security_key::wait_for_request(
                     &mut environment,
                     &key,
@@ -111,17 +97,7 @@ scenario! {
                     "after-cancel",
                 )
                 .unwrap();
-                environment
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+                scenario_steps::profile_setup::form::create_device_key(&mut environment, false).unwrap();
                 environment
                     .application()
                     .profile_setup_window()

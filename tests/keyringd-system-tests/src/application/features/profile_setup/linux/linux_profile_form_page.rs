@@ -2,7 +2,7 @@ use crate::application::platform::linux::{ELEMENT_TIMEOUT, UiDriver};
 use anyhow::Result;
 use tokio::runtime::Runtime;
 
-const SUBMIT_LABELS: [&str; 2] = ["Create", "Try again"];
+const SUBMIT_LABELS: [&str; 3] = ["Next", "Try again", "Create Device Key"];
 
 pub struct LinuxProfileFormPage<'a> {
     pub(crate) runtime: &'a Runtime,
@@ -22,24 +22,12 @@ impl super::super::ProfileFormPageDriver for LinuxProfileFormPage<'_> {
 
     fn content(&mut self) -> Result<super::super::ProfileSetupForm> {
         self.runtime.block_on(async {
-            let field = self.session.named("Profile name").role(atspi::Role::Text);
-            let existing = self
-                .session
-                .named("Use an existing passkey")
-                .role(atspi::Role::RadioButton);
-            let new = self
-                .session
-                .named("Create a new passkey")
-                .role(atspi::Role::RadioButton);
             let create = self
                 .session
                 .wait_for_any_visible_action(&SUBMIT_LABELS, ELEMENT_TIMEOUT)
                 .await?;
             let (create_label, create_enabled) = self.session.action_status(&create).await?;
             Ok(super::super::ProfileSetupForm {
-                name: field.text(ELEMENT_TIMEOUT).await?,
-                existing_passkey: existing.checked(ELEMENT_TIMEOUT).await?,
-                new_passkey: new.checked(ELEMENT_TIMEOUT).await?,
                 create_enabled,
                 create_label,
                 messages: self
@@ -74,17 +62,27 @@ impl super::super::ProfileFormPageDriver for LinuxProfileFormPage<'_> {
     fn select_new_passkey(&self) -> Result<()> {
         self.runtime.block_on(
             self.session
-                .select_radio_button("Create a new passkey", ELEMENT_TIMEOUT),
+                .select_radio_button("Create a new key", ELEMENT_TIMEOUT),
         )
     }
 
     fn select_existing_passkey(&self) -> Result<()> {
         self.runtime.block_on(
             self.session
-                .select_radio_button("Use an existing passkey", ELEMENT_TIMEOUT),
+                .select_radio_button("Use an existing key", ELEMENT_TIMEOUT),
         )
     }
 
+    fn select_location(&self, phone: bool) -> Result<()> {
+        self.runtime.block_on(self.session.select_radio_button(
+            if phone {
+                "Phone or tablet"
+            } else {
+                "USB security key"
+            },
+            ELEMENT_TIMEOUT,
+        ))
+    }
     fn submit(&mut self) -> Result<()> {
         self.runtime.block_on(async {
             let create = self

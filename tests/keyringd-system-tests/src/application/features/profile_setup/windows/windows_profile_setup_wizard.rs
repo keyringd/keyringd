@@ -44,7 +44,7 @@ impl ProfileSetupWizardDriver for WindowsProfileSetupWizard<'_> {
         Self: 'a;
     fn profile_form_page(&mut self) -> Result<Self::ProfileFormPage<'_>> {
         let window = self.window()?;
-        self.driver.wait_visible(&window, "profile-setup-name")?;
+        self.driver.wait_visible(&window, "profile-setup-create")?;
         Ok(super::ProfileFormPage {
             driver: self.driver,
             window,

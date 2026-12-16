@@ -3,8 +3,7 @@ use keyringd_system_tests::application::SystemTestApplication;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
 use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileFormPageDriver, ProfileSetupInteractionPageDriver,
-    ProfileSetupQrViewDriver,
+    CompletionPageDriver, ProfileFormPageDriver,
 };
 
 use crate::scenario_steps;
@@ -42,38 +41,21 @@ scenario! {
                 .application()
                 .capture_screenshot("Profile setup page")
                 .unwrap();
-            environment
-                .application()
-                .profile_setup_window()
-                .wizard()
-                .unwrap()
-                .profile_form_page()
-                .unwrap()
-                .show_advanced_settings()
-                .unwrap();
-            environment
-                .application()
-                .capture_screenshot("Profile advanced settings")
-                .unwrap();
+
             scenario_steps::profile_setup::form::submit_creation(&mut environment, " Work ")
                 .unwrap();
         }
-        then "Shows how to create a new Passkey" {
-            scenario_steps::profile_setup::transport_choices::assert_creation(&mut environment)
-                .unwrap();
+        then "Device Key settings follow registration" {
+            scenario_steps::profile_setup::progress::wait_for_step(
+                &mut environment,
+                keyringd_system_tests::application::features::profile_setup::ProfileSetupStep::DeviceSettings,
+            ).unwrap();
+            environment.application().profile_setup_window().wizard().unwrap()
+                .profile_form_page().unwrap().show_advanced_settings().unwrap();
+            environment.application().capture_screenshot("Device Key advanced settings").unwrap();
         }
-        when "Select and Approve Security Key" {
-            environment
-                .application()
-                .profile_setup_window()
-                .wizard()
-                .unwrap()
-                .interaction_page()
-                .unwrap()
-                .qr_view()
-                .unwrap()
-                .press_use_security_key()
-                .unwrap();
+        when "Create the Device Key with the default format" {
+            scenario_steps::profile_setup::form::create_device_key(&mut environment, false).unwrap();
         }
         then "Profile name and available operations are displayed on the completion screen" {
             let completed = environment

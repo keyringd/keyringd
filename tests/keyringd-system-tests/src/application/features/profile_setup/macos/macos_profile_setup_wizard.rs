@@ -63,7 +63,10 @@ impl ProfileSetupWizardDriver for MacosProfileSetupWizard<'_> {
         super::observe_progress(&self.driver)
     }
     fn profile_form_page(&mut self) -> Result<Self::ProfileFormPage<'_>> {
-        self.driver.wait_for("profile-setup.name")?;
+        self.driver
+            .wait_until("profile-setup.create", "to be visible", |e| {
+                e.hidden == Some(false)
+            })?;
         Ok(ProfileFormPage {
             driver: self.driver.in_window(HEADING),
         })

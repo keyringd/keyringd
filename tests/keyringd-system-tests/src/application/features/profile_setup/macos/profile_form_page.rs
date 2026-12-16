@@ -17,7 +17,19 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
         );
         Ok(())
     }
+    fn select_location(&self, phone: bool) -> Result<()> {
+        let id = if phone {
+            "profile-setup.phone"
+        } else {
+            "profile-setup.usb"
+        };
+        self.driver
+            .wait_until(id, "to be visible", |e| e.hidden == Some(false))?;
+        self.driver.press(id)
+    }
     fn submit(&mut self) -> Result<()> {
+        self.driver
+            .wait_until(CREATE, "to be enabled", |e| e.enabled == Some(true))?;
         self.driver.press(CREATE)
     }
     fn show_advanced_settings(&self) -> Result<()> {
@@ -33,21 +45,6 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
     }
     fn content(&mut self) -> Result<super::super::ProfileSetupForm> {
         let create = self.driver.wait_for(CREATE)?;
-        let existing = self.driver.wait_for(USE_EXISTING_PASSKEY)?.value;
-        let new = self
-            .driver
-            .wait_for("profile-setup.create-new-passkey")?
-            .value;
-        let existing = match existing.as_deref() {
-            Some("1") => true,
-            Some("0") => false,
-            other => anyhow::bail!("existing-passkey choice has invalid state: {other:?}"),
-        };
-        let new = match new.as_deref() {
-            Some("1") => true,
-            Some("0") => false,
-            other => anyhow::bail!("new-passkey choice has invalid state: {other:?}"),
-        };
         let mut messages = Vec::new();
         if let Some(status) = self.driver.find_element("profile-setup.status")?
             && status.hidden != Some(true)
@@ -56,13 +53,6 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
             messages.push(value);
         }
         Ok(super::super::ProfileSetupForm {
-            name: self
-                .driver
-                .wait_for(NAME)?
-                .value
-                .ok_or_else(|| anyhow::anyhow!("name has no value"))?,
-            existing_passkey: existing,
-            new_passkey: new,
             create_enabled: create
                 .enabled
                 .ok_or_else(|| anyhow::anyhow!("Create has no enabled state"))?,

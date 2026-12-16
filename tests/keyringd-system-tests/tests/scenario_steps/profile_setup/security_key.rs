@@ -157,6 +157,7 @@ pub fn approve_step_with_pin(
     let mut pin_entered = false;
     let mut approved = false;
     while !super::progress::is_step_visible(environment, next)? {
+        super::progress::submit_device_form_if_visible(environment)?;
         ensure!(
             Instant::now() < deadline,
             "PIN-protected USB operation did not reach {next:?}"

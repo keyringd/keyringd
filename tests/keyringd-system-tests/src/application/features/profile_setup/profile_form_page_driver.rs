@@ -8,5 +8,6 @@ pub trait ProfileFormPageDriver {
     fn select_p384_signature_format(&self) -> Result<()>;
     fn select_new_passkey(&self) -> Result<()>;
     fn select_existing_passkey(&self) -> Result<()>;
+    fn select_location(&self, phone: bool) -> Result<()>;
     fn submit(&mut self) -> Result<()>;
 }

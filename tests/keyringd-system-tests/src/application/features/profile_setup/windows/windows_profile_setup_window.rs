@@ -27,10 +27,16 @@ impl super::super::ProfileSetupWindowDriver for WindowsProfileSetupWindow<'_> {
         Ok(())
     }
     fn close(&mut self) -> Result<()> {
-        self.driver.invoke(
-            &self.driver.window_named(self.pid, "Add SSH profile")?,
-            "profile-setup-cancel",
-        )?;
+        let window = self.driver.window_named(self.pid, "Add SSH profile")?;
+        if self
+            .driver
+            .visible_element_by_id(&window, "profile-setup-cancel")?
+            .is_some()
+        {
+            self.driver.invoke(&window, "profile-setup-cancel")?;
+        } else {
+            self.driver.close_window(&window)?;
+        }
         self.driver
             .wait_window_absent(self.pid, "Add SSH profile")?;
         self.driver

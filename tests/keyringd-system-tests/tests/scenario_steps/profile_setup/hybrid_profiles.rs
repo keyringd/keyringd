@@ -13,7 +13,7 @@ pub fn create(
     phone: &HybridPhone,
     name: &str,
 ) -> Result<[HybridAdvertisement; 2]> {
-    super::form::submit_creation(environment, name)?;
+    super::form::start(environment, name, false, true)?;
     super::transport_choices::assert_creation(environment)?;
     let (first_qr, first_advertisement) = approve_current_operation(environment, phone, None)?;
     super::progress::wait_for_step(environment, ProfileSetupStep::AuthorizeNewDevice)?;
@@ -28,7 +28,7 @@ pub fn recover(
     name: &str,
     attestation_available: bool,
 ) -> Result<()> {
-    super::form::submit_recovery(environment, name)?;
+    super::form::start(environment, name, true, true)?;
     super::transport_choices::assert_recovery(environment)?;
     let (first_qr, _) = approve_current_operation(environment, phone, None)?;
     let previous_qr = if attestation_available {
@@ -51,7 +51,7 @@ pub fn discover_credentials(
     phone: &HybridPhone,
     name: &str,
 ) -> Result<Vec<String>> {
-    super::form::submit_recovery(environment, name)?;
+    super::form::start(environment, name, true, true)?;
     super::transport_choices::assert_recovery(environment)?;
     approve_current_operation(environment, phone, None)?;
     environment

@@ -32,11 +32,24 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
     }
     fn select_new_passkey(&self) -> Result<()> {
         self.driver
+            .wait_visible(&self.window, "profile-setup-passkey-choice")?;
+        self.driver
             .select_option(&self.window, "profile-setup-passkey-choice", 0)
     }
     fn select_existing_passkey(&self) -> Result<()> {
         self.driver
+            .wait_visible(&self.window, "profile-setup-passkey-choice")?;
+        self.driver
             .select_option(&self.window, "profile-setup-passkey-choice", 1)
+    }
+    fn select_location(&self, phone: bool) -> Result<()> {
+        self.driver
+            .wait_visible(&self.window, "profile-setup-location")?;
+        self.driver.select_option(
+            &self.window,
+            "profile-setup-location",
+            if phone { 0 } else { 1 },
+        )
     }
     fn submit(&mut self) -> Result<()> {
         // ValuePattern returns before the product callback updates button state.
@@ -44,11 +57,6 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
         self.driver.invoke(&self.window, "profile-setup-create")
     }
     fn content(&mut self) -> Result<super::super::ProfileSetupForm> {
-        use windows::Win32::UI::Accessibility::{
-            IUIAutomationSelectionItemPattern, UIA_SelectionItemPatternId,
-        };
-        self.driver
-            .wait_visible(&self.window, "profile-setup-name")?;
         if self
             .driver
             .contains_automation_id(&self.window, "profile-setup-error")?
@@ -59,32 +67,9 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
                     .reveal_at_bottom(&self.window, "profile-setup-error")?;
             }
         }
-        let choice = self.driver.element_named(
-            &self.window,
-            "Use an existing passkey\nUse an existing passkey to set up SSH on this computer",
-        )?;
         let create = self.driver.element(&self.window, "profile-setup-create")?;
         unsafe {
-            let selected = choice
-                .GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(
-                    UIA_SelectionItemPatternId,
-                )?
-                .CurrentIsSelected()?
-                .as_bool();
-            let new_choice = self.driver.element_named(
-                &self.window,
-                "Create a new passkey\nSet up Keyringd for the first time",
-            )?;
-            let new_selected = new_choice
-                .GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(
-                    UIA_SelectionItemPatternId,
-                )?
-                .CurrentIsSelected()?
-                .as_bool();
             Ok(super::super::ProfileSetupForm {
-                name: self.driver.text(&self.window, "profile-setup-name")?,
-                existing_passkey: selected,
-                new_passkey: new_selected,
                 create_enabled: create.CurrentIsEnabled()?.as_bool(),
                 create_label: create.CurrentName()?.display().to_string(),
                 messages: self

@@ -1,15 +1,16 @@
 use anyhow::Result;
+#[cfg(unix)]
 use keyringd_system_tests::application::SystemTestApplication;
 #[cfg(unix)]
 use keyringd_system_tests::application::features::profile_setup::PasskeySelectionPageDriver;
 #[cfg(unix)]
-use keyringd_system_tests::application::features::profile_setup::ProfileSetupStep;
-use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
-use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
+use keyringd_system_tests::application::features::profile_setup::ProfileSetupInteractionPageDriver;
 #[cfg(unix)]
-use keyringd_system_tests::application::features::profile_setup::{
-    ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
-};
+use keyringd_system_tests::application::features::profile_setup::ProfileSetupStep;
+#[cfg(unix)]
+use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
+#[cfg(unix)]
+use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
 #[cfg(unix)]
 use keyringd_system_tests::authenticator::ApprovalMode;
 use keyringd_system_tests::authenticator::UsbSecurityKey;
@@ -50,14 +51,6 @@ pub fn discover_credentials(
     super::form::submit_recovery(environment, name)?;
     #[cfg(unix)]
     {
-        super::transport_choices::assert_recovery(environment)?;
-        environment
-            .application()
-            .profile_setup_window()
-            .wizard()?
-            .interaction_page()?
-            .qr_view()?
-            .press_use_security_key()?;
         approve_discovery(environment, key)?;
     }
     environment
@@ -75,6 +68,7 @@ pub fn approve_selected(
 ) -> Result<()> {
     #[cfg(unix)]
     {
+        super::form::create_device_key(environment, false)?;
         super::security_key::approve_step(environment, key, ProfileSetupStep::Completed)?;
         key.authenticator()
             .set_approval_mode(ApprovalMode::Automatic)?;
@@ -92,34 +86,13 @@ pub fn discover_missing_passkey(
     super::form::submit_recovery(environment, name)?;
     #[cfg(unix)]
     {
-        super::transport_choices::assert_recovery(environment)?;
-        environment
-            .application()
-            .profile_setup_window()
-            .wizard()?
-            .interaction_page()?
-            .qr_view()?
-            .press_use_security_key()?;
         approve_discovery(environment, key)?;
     }
     super::passkey_not_found::assert_visible(environment)
 }
 
 pub fn resume(environment: &mut impl SystemTestEnvironment) -> Result<()> {
-    #[cfg(unix)]
-    {
-        super::transport_choices::assert_recovery(environment)?;
-        environment
-            .application()
-            .profile_setup_window()
-            .wizard()?
-            .interaction_page()?
-            .qr_view()?
-            .press_use_security_key()?;
-    }
-    #[cfg(windows)]
-    let _ = environment;
-    Ok(())
+    super::form::create_device_key(environment, false)
 }
 
 #[cfg(unix)]
@@ -130,14 +103,7 @@ pub fn discover_on_selected_key(
     name: &str,
 ) -> Result<()> {
     super::form::submit_recovery(environment, name)?;
-    super::transport_choices::assert_recovery(environment)?;
-    environment
-        .application()
-        .profile_setup_window()
-        .wizard()?
-        .interaction_page()?
-        .qr_view()?
-        .press_use_security_key()?;
+
     super::security_key::select(environment, selected, other)?;
     let request = selected
         .authenticator()

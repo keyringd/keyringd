@@ -18,8 +18,14 @@ pub(super) async fn observe_progress(session: &UiDriver) -> Result<ProfileSetupP
     let heading = texts
         .iter()
         .find(|text| {
-            text.starts_with("Step ")
-                || text.as_str() == "Passkey Not Found"
+            matches!(
+                text.as_str(),
+                "Create Passkey"
+                    | "Find Passkey"
+                    | "Verify Passkey"
+                    | "Set up your Device Key"
+                    | "Approve this computer"
+            ) || text.as_str() == "Passkey Not Found"
                 || text.as_str() == "SSH Profile Created"
         })
         .cloned()

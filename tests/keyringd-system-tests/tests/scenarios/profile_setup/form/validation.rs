@@ -46,19 +46,7 @@ scenario! {
                 .application()
                 .capture_screenshot("Profile setup page")
                 .unwrap();
-            environment
-                .application()
-                .profile_setup_window()
-                .wizard()
-                .unwrap()
-                .profile_form_page()
-                .unwrap()
-                .show_advanced_settings()
-                .unwrap();
-            environment
-                .application()
-                .capture_screenshot("Profile advanced settings")
-                .unwrap();
+
         }
         when "Replace it with a blank name only" {
             environment
@@ -106,24 +94,7 @@ scenario! {
             let name = "p".repeat(81);
         }
         when "Start creation with 81 character name" {
-            environment
-                .application()
-                .profile_setup_window()
-                .wizard()
-                .unwrap()
-                .profile_form_page()
-                .unwrap()
-                .enter_profile_name(&name)
-                .unwrap();
-            environment
-                .application()
-                .profile_setup_window()
-                .wizard()
-                .unwrap()
-                .profile_form_page()
-                .unwrap()
-                .submit()
-                .unwrap();
+            scenario_steps::profile_setup::form::submit_creation(&mut environment,&name).unwrap();
         }
         then "Return to the edit screen with original input and selection from error" {
             scenario_steps::profile_setup::form::assert_error(
