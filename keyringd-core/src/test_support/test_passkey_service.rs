@@ -531,6 +531,14 @@ impl TestPasskeyService {
     }
 }
 
+fn test_transport(hints: &[PublicKeyCredentialHint]) -> AuthenticatorTransport {
+    if hints == [PublicKeyCredentialHint::hybrid()] {
+        AuthenticatorTransport::hybrid()
+    } else {
+        AuthenticatorTransport::usb()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::RecordingFidoHandler;
@@ -708,13 +716,5 @@ mod tests {
                 }
             }
         }
-    }
-}
-
-fn test_transport(hints: &[PublicKeyCredentialHint]) -> AuthenticatorTransport {
-    if hints == [PublicKeyCredentialHint::hybrid()] {
-        AuthenticatorTransport::hybrid()
-    } else {
-        AuthenticatorTransport::usb()
     }
 }
