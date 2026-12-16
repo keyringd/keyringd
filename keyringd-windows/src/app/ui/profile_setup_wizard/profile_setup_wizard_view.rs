@@ -21,7 +21,11 @@ impl ProfileSetupWizardView {
         events: UiEventTarget<ProfileSetupEvent>,
     ) -> Element {
         let input = cx.use_element_ref::<TextBoxHandle>();
-        Self::focus_name_input(cx, input.clone(), state.is_editing());
+        Self::focus_name_input(
+            cx,
+            input.clone(),
+            state.page() == keyringd_ui_core::profile_setup_window::WizardPage::Name,
+        );
         let primary_event = if state.credential_selection().is_some() {
             ProfileSetupEvent::CredentialSelectionConfirmed
         } else if state.completed_id().is_some() {
@@ -163,12 +167,12 @@ impl ProfileSetupWizardView {
                 .horizontal_alignment(HorizontalAlignment::Right)
                 .into(),
             )
-        } else if state.is_running() {
+        } else if state.is_running() && !state.configuring_device() {
             let cancel_events = events.clone();
             let back_events = events.clone();
             let body = ProfileSetupInteractionPage::render(interaction, events.clone());
             Self::layout(
-                ui_text::PROFILE_SETUP_TITLE,
+                state.heading(),
                 body,
                 if state.can_go_back() {
                     hstack((
@@ -185,7 +189,10 @@ impl ProfileSetupWizardView {
                     .horizontal_alignment(HorizontalAlignment::Right)
                     .into()
                 } else {
-                    Element::Empty
+                    button(ui_text::CANCEL)
+                        .automation_id("profile-setup-cancel")
+                        .on_click(move || cancel_events.send(ProfileSetupEvent::Dismissed))
+                        .into()
                 },
             )
         } else {
@@ -194,24 +201,37 @@ impl ProfileSetupWizardView {
 
             let cancel_events = enter_events.clone();
 
+            let back_events = events.clone();
+            let back: Element = if state.can_go_back() {
+                button(ui_text::BACK)
+                    .automation_id("profile-setup-back")
+                    .on_click(move || back_events.send(ProfileSetupEvent::BackRequested))
+                    .into()
+            } else {
+                Element::Empty
+            };
+            let cancel: Element = if state.is_running() {
+                button(ui_text::CANCEL)
+                    .automation_id("profile-setup-cancel")
+                    .on_click(move || cancel_events.send(ProfileSetupEvent::Dismissed))
+                    .into()
+            } else {
+                Element::Empty
+            };
             let body = ProfileFormPage::render(state, input, on_event);
             Self::layout(
-                ui_text::PROFILE_SETUP_TITLE,
+                state.heading(),
                 body,
                 hstack((
+                    back,
+                    cancel,
                     button(state.submit_label())
                         .automation_id("profile-setup-create")
-                        .with_key("setup-create")
+                        .with_key(format!("submit-{:?}", state.page()))
                         .accent()
                         .enabled(state.can_start())
                         .on_click(move || {
                             create_events.send(ProfileSetupEvent::SetupRequested);
-                        }),
-                    button(ui_text::CANCEL)
-                        .automation_id("profile-setup-cancel")
-                        .with_key("setup-cancel")
-                        .on_click(move || {
-                            cancel_events.send(ProfileSetupEvent::Dismissed);
                         }),
                 ))
                 .spacing(8.0)
@@ -220,7 +240,20 @@ impl ProfileSetupWizardView {
             )
         };
 
-        grid((content,))
+        let [name, roaming, device] = state.steps();
+        let rail = border(
+            windows_reactor::vstack((
+                text_block(name).semibold(),
+                text_block(roaming).semibold(),
+                text_block(device).semibold(),
+            ))
+            .spacing(26.0),
+        )
+        .padding(Thickness::xy(22.0, 32.0))
+        .background(ThemeRef::LayerFill)
+        .width(184.0);
+        grid((rail, border(content).grid_column(1)))
+            .columns([GridLength::Auto, GridLength::STAR])
             .keyboard_accelerator(KeyboardAccelerator::new(
                 VirtualKey::Enter,
                 VirtualKeyModifiers::None,

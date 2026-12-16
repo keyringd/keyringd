@@ -49,7 +49,7 @@ impl ProfileSetupWindow {
         let created_window = CreatedReactorWindowLocator::begin()?;
         ReactorWindow::new()
             .title(ui_text::PROFILE_SETUP_WINDOW_TITLE)
-            .inner_size(crate::app::ui::PASSKEY_DIALOG_WIDTH, 500.0)
+            .inner_size(824.0, 570.0)
             .backdrop(Backdrop::Mica)
             .render(move |cx| self.render(cx))?;
 
@@ -76,10 +76,10 @@ impl ProfileSetupWindow {
         events.bind(UiEventTarget::new(move |event| {
             Self::dispatch(&set_state, &handler, event, operation_window.get())
         }));
-        let height = if state.is_running() || state.advanced_settings() {
+        let height = if state.is_running() || state.ca_expanded() {
             690
         } else {
-            500
+            570
         };
         Self::resize(cx, self.window_handle.clone(), height);
         let interaction = state.interaction_presentation();
@@ -144,8 +144,7 @@ impl ProfileSetupWindow {
                 let mut bounds = RECT {
                     left: 0,
                     top: 0,
-                    right: ((crate::app::ui::PASSKEY_DIALOG_WIDTH * f64::from(dpi) / 96.0).round()
-                        as i32)
+                    right: ((824.0 * f64::from(dpi) / 96.0).round() as i32)
                         .max(current.right - current.left),
                     bottom: (height * dpi as i32 / 96).max(current.bottom - current.top),
                 };
