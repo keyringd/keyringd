@@ -76,7 +76,7 @@ fn approve_current_operation(
     phone: &HybridPhone,
     previous_qr: Option<&str>,
 ) -> Result<(String, HybridAdvertisement)> {
-    let (qr, _) = environment
+    let (qr, screenshot) = environment
         .application()
         .profile_setup_window()
         .wizard()?
@@ -87,6 +87,7 @@ fn approve_current_operation(
         previous_qr != Some(qr.as_str()),
         "each FIDO operation must display a fresh Hybrid session"
     );
+    keyringd_testkit::record_image("Hybrid operation", screenshot)?;
     let advertisement = phone.scan_hybrid_qr(&qr)?;
     environment
         .application()

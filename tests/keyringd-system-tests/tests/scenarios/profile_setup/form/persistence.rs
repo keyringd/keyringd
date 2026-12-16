@@ -42,16 +42,29 @@ scenario! {
                 .capture_screenshot("Profile setup page")
                 .unwrap();
 
-            scenario_steps::profile_setup::form::submit_creation(&mut environment, " Work ")
-                .unwrap();
+            environment.application().profile_setup_window().wizard().unwrap().profile_form_page().unwrap().submit().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            environment.application().capture_screenshot("Key intent").unwrap();
+            environment.application().profile_setup_window().wizard().unwrap().profile_form_page().unwrap().select_new_passkey().unwrap();
+            environment.application().profile_setup_window().wizard().unwrap().profile_form_page().unwrap().submit().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            environment.application().capture_screenshot("Roaming Key location").unwrap();
+            environment.application().profile_setup_window().wizard().unwrap().profile_form_page().unwrap().select_location(false).unwrap();
+            environment.application().profile_setup_window().wizard().unwrap().profile_form_page().unwrap().show_ca_settings().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            environment.application().capture_screenshot("CA advanced settings").unwrap();
+            environment.application().profile_setup_window().wizard().unwrap().profile_form_page().unwrap().submit().unwrap();
         }
         then "Device Key settings follow registration" {
             scenario_steps::profile_setup::progress::wait_for_step(
                 &mut environment,
                 keyringd_system_tests::application::features::profile_setup::ProfileSetupStep::DeviceSettings,
             ).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            environment.application().capture_screenshot("Device Key settings").unwrap();
             environment.application().profile_setup_window().wizard().unwrap()
                 .profile_form_page().unwrap().show_advanced_settings().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(500));
             environment.application().capture_screenshot("Device Key advanced settings").unwrap();
         }
         when "Create the Device Key with the default format" {

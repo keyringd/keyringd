@@ -32,6 +32,11 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
             .wait_until(CREATE, "to be enabled", |e| e.enabled == Some(true))?;
         self.driver.press(CREATE)
     }
+    fn show_ca_settings(&self) -> Result<()> {
+        self.driver.press("profile-setup.advanced-settings")?;
+        self.driver.wait_for("profile-setup.ca-p256")?;
+        Ok(())
+    }
     fn show_advanced_settings(&self) -> Result<()> {
         self.driver.press("profile-setup.advanced-settings")?;
         self.driver

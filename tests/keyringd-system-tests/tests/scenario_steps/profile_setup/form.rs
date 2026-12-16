@@ -121,6 +121,13 @@ pub fn start(
     }
     page.submit()?;
     page.select_location(phone)?;
+    if existing && name == "missing-passkey" {
+        std::thread::sleep(Duration::from_millis(400));
+        drop(page);
+        drop(setup);
+        window.capture_screenshot("Recovery location")?;
+        return window.wizard()?.profile_form_page()?.submit();
+    }
     page.submit()
 }
 

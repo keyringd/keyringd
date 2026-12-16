@@ -38,6 +38,19 @@ impl super::super::ProfileFormPageDriver for LinuxProfileFormPage<'_> {
         })
     }
 
+    fn show_ca_settings(&self) -> Result<()> {
+        self.runtime.block_on(async {
+            let expander = self
+                .session
+                .wait_for_visible_action("Advanced settings", ELEMENT_TIMEOUT)
+                .await?;
+            self.session.click(&expander).await?;
+            self.session
+                .wait_for_visible_name("CA signature format", ELEMENT_TIMEOUT)
+                .await?;
+            Ok(())
+        })
+    }
     fn show_advanced_settings(&self) -> Result<()> {
         self.runtime.block_on(async {
             let expander = self

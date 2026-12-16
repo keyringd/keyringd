@@ -20,6 +20,12 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
             .set_value(&self.window, "profile-setup-name", name)?;
         Ok(())
     }
+    fn show_ca_settings(&self) -> Result<()> {
+        self.driver
+            .expand(&self.window, "profile-setup-ca-settings")?;
+        self.driver
+            .wait_visible(&self.window, "profile-setup-ca-format")
+    }
     fn show_advanced_settings(&self) -> Result<()> {
         self.driver
             .expand(&self.window, "profile-setup-advanced-settings")?;
