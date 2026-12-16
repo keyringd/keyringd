@@ -2,12 +2,12 @@ use crate::app::ui::trust_entries_window::TrustEntriesWindow;
 use crate::app::{AuthenticationPromptCommandHandler, LinuxApplication};
 use gtk4::glib::object::Cast;
 use gtk4::prelude::GtkWindowExt;
-use keyringd_core::application::ProfileSetupRequest;
 use keyringd_core::application::{
     ActionId, ApplicationError, ProfileSetupFailure, RoamingKeyChoice,
 };
 use keyringd_core::model::roaming_key::CredentialId;
 use keyringd_ui_core::key_operation::KeyOperationCoordinator;
+use keyringd_ui_core::profile_setup_window::ProfileSetupInput;
 use keyringd_ui_core::profile_setup_window::{
     ProfileSetupSession, ProfileSetupWindowCommand, ProfileSetupWindowEvent,
 };
@@ -146,7 +146,7 @@ impl ProfileSetupWindowCommandHandler {
 
     fn start_setup(
         self: &Rc<Self>,
-        request: keyringd_core::application::ProfileSetupRequest,
+        request: ProfileSetupInput,
         on_event: UiEventTarget<ProfileSetupWindowEvent>,
     ) {
         let mut action = self.prompts.begin_profile_setup(request.roaming_key);
@@ -224,7 +224,7 @@ impl ProfileSetupWindowCommandHandler {
     }
     async fn execute(
         application: Arc<LinuxApplication>,
-        request: ProfileSetupRequest,
+        request: ProfileSetupInput,
         session: Arc<ProfileSetupSession>,
         action: keyringd_ui_core::key_operation::Action,
         events: keyringd_ui_core::runtime::UiEventSender<ProfileSetupWindowEvent>,
