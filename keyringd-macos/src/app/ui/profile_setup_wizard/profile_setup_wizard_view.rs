@@ -21,6 +21,7 @@ use crate::app::ui::profile_setup_wizard::{
 /// Owns one visible page, its shared heading and its navigation actions.
 pub(crate) struct ProfileSetupWizardView {
     body_minimum_height: Retained<objc2_app_kit::NSLayoutConstraint>,
+    steps: Retained<NSTextField>,
     form: ProfileFormView,
     selection: PasskeySelectionPage,
     heading: Retained<NSTextField>,
@@ -44,6 +45,18 @@ impl ProfileSetupWizardView {
         events: UiEventTarget<ProfileSetupEvent>,
         mtm: MainThreadMarker,
     ) -> Self {
+        let steps = ProfileSetupControls::label("", 13.0, true, mtm);
+        content.addSubview(&steps);
+        Layout::prepare(&steps);
+        Layout::width(&steps, 152.0);
+        steps
+            .topAnchor()
+            .constraintEqualToAnchor_constant(&content.topAnchor(), 36.0)
+            .setActive(true);
+        steps
+            .leadingAnchor()
+            .constraintEqualToAnchor_constant(&content.leadingAnchor(), 24.0)
+            .setActive(true);
         let heading = ProfileSetupControls::label(ui_text::PROFILE_SETUP_TITLE, 20.0, true, mtm);
         heading.setAccessibilityIdentifier(Some(&NSString::from_str("profile-setup.heading")));
         content.addSubview(&heading);
@@ -54,7 +67,7 @@ impl ProfileSetupWizardView {
         heading_top.setActive(true);
         heading
             .leadingAnchor()
-            .constraintEqualToAnchor_constant(&content.leadingAnchor(), 36.0)
+            .constraintEqualToAnchor_constant(&content.leadingAnchor(), 194.0)
             .setActive(true);
         heading
             .trailingAnchor()
@@ -209,6 +222,7 @@ impl ProfileSetupWizardView {
         let interaction = ProfileSetupInteractionPage::new(&body, events, mtm);
         actions.insertArrangedSubview_atIndex(interaction.pin_submit(), 1);
         Self {
+            steps,
             body_minimum_height,
             form,
             selection,
@@ -233,6 +247,8 @@ impl ProfileSetupWizardView {
     }
 
     pub(crate) fn render(&self, state: &ProfileSetupWindowState) {
+        self.steps
+            .setStringValue(&NSString::from_str(&state.steps().join("\n\n\n")));
         let screen = state.screen();
         let presentation = state.interaction_presentation();
         let entering_pin = presentation.is_security_key_pin();
@@ -274,15 +290,17 @@ impl ProfileSetupWizardView {
         match screen {
             ProfileSetupScreen::Cancelling => unreachable!("cancellation was rendered above"),
             ProfileSetupScreen::Form => {
-                self.header(
-                    ui_text::PROFILE_SETUP_TITLE,
-                    ui_text::PROFILE_SETUP_FORM_DESCRIPTION,
-                );
+                self.header(state.heading(), state.guidance());
+                // The AppKit sheet has no window close button.
                 self.cancel.setHidden(false);
                 self.cancel.setKeyEquivalent(&NSString::from_str("\u{1b}"));
                 self.submit.setHidden(false);
                 self.submit
-                    .setTitle(&NSString::from_str(state.submit_label()));
+                    .setTitle(&NSString::from_str(if state.submit_label() == "Next" {
+                        "Continue"
+                    } else {
+                        state.submit_label()
+                    }));
                 self.submit.setEnabled(state.can_start());
                 self.submit.setKeyEquivalent(&NSString::from_str("\r"));
             }

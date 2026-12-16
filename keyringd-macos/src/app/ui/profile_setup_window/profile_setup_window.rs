@@ -15,8 +15,8 @@ use std::{cell::RefCell, sync::Arc};
 
 use super::ProfileSetupWindowCommandHandler;
 use crate::app::MacOsApplication;
+use crate::app::ui::ComponentRuntime;
 use crate::app::ui::profile_setup_wizard::ProfileSetupWizardView;
-use crate::app::ui::{ComponentRuntime, PASSKEY_DIALOG_WIDTH};
 use keyringd_ui_core::key_operation::KeyOperationCoordinator;
 use keyringd_ui_core::profile_setup_window::{
     ProfileSetupWindowCommand, ProfileSetupWindowEvent, ProfileSetupWindowState,
@@ -43,10 +43,7 @@ impl ProfileSetupWindow {
         let window = unsafe {
             NSWindow::initWithContentRect_styleMask_backing_defer(
                 NSWindow::alloc(mtm),
-                NSRect::new(
-                    NSPoint::new(0.0, 0.0),
-                    NSSize::new(PASSKEY_DIALOG_WIDTH, 480.0),
-                ),
+                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(768.0, 526.0)),
                 NSWindowStyleMask::Titled,
                 NSBackingStoreType::Buffered,
                 false,
@@ -175,9 +172,7 @@ impl ProfileSetupWindow {
         // Grow the sheet for a page that needs more room, but never give the
         // room back: a later page finds the sheet already tall enough and the
         // height stops moving once the flow has shown its tallest page.
-        self.window.setContentSize(NSSize::new(
-            PASSKEY_DIALOG_WIDTH,
-            current.height.max(required.height),
-        ));
+        self.window
+            .setContentSize(NSSize::new(768.0, current.height.max(required.height)));
     }
 }
