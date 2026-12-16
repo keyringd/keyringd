@@ -886,3 +886,34 @@ keyringd_testkit::scenario! {
         }
     }
 }
+
+keyringd_testkit::scenario! {
+    group "KeyringdApplication::setup_profile" {
+        case "Keep the selected transport through registration, recovery and approval" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+            verify "send a single route hint even on the first authenticator request" {
+                use crate::application::PasskeyTransport;
+                use keyringd_fido::webauthn::PublicKeyCredentialHint;
+                for (transport, hint) in [
+                    (PasskeyTransport::Hybrid, PublicKeyCredentialHint::hybrid()),
+                    (PasskeyTransport::Usb, PublicKeyCredentialHint::security_key()),
+                ] {
+                    let fido = Arc::new(TestPasskeyService::new());
+                    for choice in [RoamingKeyChoice::CreateNew, RoamingKeyChoice::Existing] {
+                        let app = KeyringdApplication::new(
+                            TrackingDeviceKeyService::default(), fido.clone(), Arc::new(MemoryRepository::default()),
+                        ).unwrap();
+                        let mut request = ProfileSetupRequest::new("Work".into(), choice);
+                        request.transport = transport;
+                        app.setup_profile(
+                            &Default::default(), &Default::default(), request,
+                            crate::test_support::default_setup_interaction(),
+                        ).await.unwrap();
+                    }
+                    assert_eq!(fido.requested_hints(), vec![vec![hint]; 5]);
+                }
+            }
+        }
+    }
+}

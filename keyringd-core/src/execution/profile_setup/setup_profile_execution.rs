@@ -16,7 +16,6 @@ use crate::execution::util::delete_key_best_effort;
 use crate::model::Profile;
 use crate::model::ProfileId;
 use crate::model::device_key::DeviceKey;
-
 use crate::model::roaming_key::Challenge;
 use crate::model::roaming_key::CredentialId;
 use crate::model::roaming_key::Passkey;
@@ -91,7 +90,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         Passkey::curve_for_signature_algorithm(&request.roaming_key_signature_algorithm)
             .map_err(|_| OperationRejectionReason::UnsupportedRoamingKeySignatureAlgorithm)?;
         let draft = self.prepare_profile_draft(&request)?;
-        let mut fido_target = FidoOperationTarget::Unselected;
+        let mut fido_target = request.transport.into();
         let roaming_key_ready = match request.roaming_key {
             RoamingKeyChoice::CreateNew => {
                 interaction.report_progress(ProfileSetupProgress::CreatingPasskey);
@@ -233,7 +232,14 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                         .response()
                         .transports()
                         .iter()
-                        .find(|transport| transport.as_str() == "usb")
+                        .find(|transport| {
+                            transport.as_str()
+                                == if matches!(fido_target, FidoOperationTarget::Hybrid) {
+                                    "hybrid"
+                                } else {
+                                    "usb"
+                                }
+                        })
                         .or_else(|| credential.response().transports().first())
                         .expect("validated transport"),
                     result.usb_device_handle(),
@@ -366,13 +372,8 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
             interaction.report_progress(ProfileSetupProgress::RecoveringPasskeyPublicKey);
             (
                 None,
-                self.recover_public_key(
-                    cancellation,
-                    fido_target,
-                    &assertion,
-                    &draft.roaming_key_signature_algorithm(),
-                )
-                .await?,
+                self.recover_public_key(cancellation, fido_target, &assertion)
+                    .await?,
             )
         };
         let user_handle = assertion
@@ -390,8 +391,24 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
             ));
         }
         let credential = assertion.credential();
+        // Both paths above return verified uncompressed SEC1 points. The SSH
+        // encoding preference is independent of the credential's actual curve.
+        let webauthn = draft
+            .roaming_key_signature_algorithm()
+            .is_webauthn_sk_ecdsa();
+        let algorithm = match (public_key.len(), webauthn) {
+            (65, false) => SshSignatureAlgorithm::SkEcdsaSha2NistP256,
+            (97, false) => SshSignatureAlgorithm::SkEcdsaSha2NistP384,
+            (65, true) => SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256,
+            (97, true) => SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP384,
+            _ => {
+                return Err(ApplicationError::InvalidAuthenticatorResponse(
+                    "unsupported Passkey point".into(),
+                ));
+            }
+        };
         let roaming_key = Passkey::new(
-            draft.roaming_key_signature_algorithm(),
+            algorithm,
             CredentialId::new(credential.id().to_vec()),
             user_handle,
             public_key,
@@ -412,19 +429,27 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         cancellation: &CancellationToken,
         fido_target: &mut FidoOperationTarget,
         assertion1: &GetAssertionResult,
-        algorithm: &SshSignatureAlgorithm,
     ) -> Result<Vec<u8>, ApplicationError> {
         self.roaming_keys
             .run_with_cancellable_wait(cancellation, |passkey_service| async {
                 let signed_data1 = assertion1.signed_data();
-                let curve = Passkey::curve_for_signature_algorithm(algorithm)
-                    .expect("Passkey algorithm was validated before setup");
-                let candidates = crypto::RecoveryCandidates::from_signature(
-                    curve,
-                    &signed_data1,
-                    assertion1.response().signature(),
-                )
-                .map_err(|error| ApplicationError::Passkey(Box::new(error)))?;
+                use keyringd_ssh_agent_protocol::SshEllipticCurve::{NistP256, NistP384};
+                let candidates = [NistP256, NistP384]
+                    .into_iter()
+                    .filter_map(|curve| {
+                        crypto::RecoveryCandidates::from_signature(
+                            curve,
+                            &signed_data1,
+                            assertion1.response().signature(),
+                        )
+                        .ok()
+                    })
+                    .collect::<Vec<_>>();
+                if candidates.is_empty() {
+                    return Err(ApplicationError::InvalidAuthenticatorResponse(
+                        "no supported Passkey curve".into(),
+                    ));
+                }
                 let challenge2 = Challenge::generate();
                 let credential = assertion1.credential();
                 let options =
@@ -440,9 +465,16 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                     .await?;
                 let assertion2 = assertions.select(Some(credential.id()))?;
                 let signed_data2 = assertion2.signed_data();
-                candidates
-                    .identify(&signed_data2, assertion2.response().signature())
-                    .map_err(|error| ApplicationError::Passkey(Box::new(error)))
+                let mut matches = candidates.iter().filter_map(|set| {
+                    set.identify(&signed_data2, assertion2.response().signature())
+                        .ok()
+                });
+                match (matches.next(), matches.next()) {
+                    (Some(key), None) => Ok(key),
+                    _ => Err(ApplicationError::InvalidAuthenticatorResponse(
+                        "could not uniquely recover the Passkey public key".into(),
+                    )),
+                }
             })
             .await
     }

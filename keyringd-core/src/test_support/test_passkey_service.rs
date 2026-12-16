@@ -236,7 +236,7 @@ impl PasskeyService for TestPasskeyService {
         let response = AuthenticatorAttestationResponse::from_attestation_object(
             client_data.as_bytes().to_vec(),
             AttestationObject::new(authenticator_data, AttestationStatement::None),
-            vec![AuthenticatorTransport::usb()],
+            vec![test_transport(options.hints())],
         )
         .map_err(FidoClientError::backend)?;
         Ok(MakeCredentialResult::new(
@@ -348,7 +348,7 @@ impl PasskeyService for TestPasskeyService {
         let mut result = GetAssertionsResult::from_ctap(
             assertions,
             client_data,
-            AuthenticatorTransport::usb(),
+            test_transport(options.hints()),
             None,
         )?;
         if self.large_blob_supported {
@@ -708,5 +708,13 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+fn test_transport(hints: &[PublicKeyCredentialHint]) -> AuthenticatorTransport {
+    if hints == [PublicKeyCredentialHint::hybrid()] {
+        AuthenticatorTransport::hybrid()
+    } else {
+        AuthenticatorTransport::usb()
     }
 }
