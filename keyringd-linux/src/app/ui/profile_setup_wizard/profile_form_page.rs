@@ -9,6 +9,16 @@ use crate::app::ui::page_header::PageHeaderView;
 use crate::app::ui::radio_button::RadioButtonView;
 
 pub(in crate::app::ui) struct ProfileFormPage {
+    pub(super) name_group: libadwaita::PreferencesGroup,
+    pub(super) passkey_group: libadwaita::PreferencesGroup,
+    pub(super) location: libadwaita::PreferencesGroup,
+    pub(super) phone: RadioButtonView,
+    pub(super) usb: RadioButtonView,
+    pub(super) ca: gtk4::Expander,
+    pub(super) p256: RadioButtonView,
+    pub(super) p384: RadioButtonView,
+    pub(super) auth: gtk4::Switch,
+    pub(super) auth_group: libadwaita::PreferencesGroup,
     pub(in crate::app::ui) root: gtk4::Widget,
     pub(in crate::app::ui) name: libadwaita::EntryRow,
     pub(in crate::app::ui) create_passkey: RadioButtonView,
@@ -33,7 +43,7 @@ impl ProfileFormPage {
         name_group.add(&name);
 
         let create_passkey = RadioButtonView::new(ui_text::PROFILE_SETUP_CREATE_PASSKEY);
-        create_passkey.widget().set_active(true);
+
         let create_passkey_row = libadwaita::ActionRow::builder()
             .title(ui_text::PROFILE_SETUP_CREATE_PASSKEY)
             .subtitle(ui_text::PROFILE_SETUP_CREATE_PASSKEY_DESCRIPTION)
@@ -58,6 +68,56 @@ impl ProfileFormPage {
         passkey_group.add(&create_passkey_row);
         passkey_group.add(&existing_passkey_row);
 
+        let option = |group: &libadwaita::PreferencesGroup, title: &str, help: &str| {
+            let radio = RadioButtonView::new(title);
+            let row = libadwaita::ActionRow::builder()
+                .title(title)
+                .subtitle(help)
+                .activatable_widget(radio.widget())
+                .build();
+            row.add_prefix(radio.widget());
+            group.add(&row);
+            radio
+        };
+        let location = libadwaita::PreferencesGroup::new();
+        let phone = option(
+            &location,
+            ui_text::SETUP_PHONE,
+            "Scan a QR code to use a passkey.",
+        );
+        let usb = option(
+            &location,
+            ui_text::SETUP_USB,
+            "Use a connected security key.",
+        );
+        usb.widget().set_group(Some(phone.widget()));
+        let formats = libadwaita::PreferencesGroup::builder()
+            .title(ui_text::SETUP_CA)
+            .build();
+        let p256 = option(
+            &formats,
+            ui_text::SETUP_CA_DEFAULT,
+            ui_text::SETUP_CA_DEFAULT_HELP,
+        );
+        let p384 = option(
+            &formats,
+            ui_text::SETUP_CA_P384,
+            ui_text::SETUP_CA_P384_HELP,
+        );
+        p384.widget().set_group(Some(p256.widget()));
+        let ca = gtk4::Expander::builder()
+            .label(ui_text::PROFILE_SETUP_ADVANCED)
+            .child(&formats)
+            .build();
+        let auth = gtk4::Switch::builder().valign(gtk4::Align::Center).build();
+        let auth_row = libadwaita::ActionRow::builder()
+            .title(ui_text::SETUP_LOCAL_AUTH)
+            .subtitle("Enter a password whenever your TPM key signs.")
+            .activatable_widget(&auth)
+            .build();
+        auth_row.add_suffix(&auth);
+        let auth_group = libadwaita::PreferencesGroup::new();
+        auth_group.add(&auth_row);
         let sk_format = RadioButtonView::new(ui_text::PROFILE_SETUP_SECURITY_KEY_FORMAT);
         let sk_row = libadwaita::ActionRow::builder()
             .title(ui_text::PROFILE_SETUP_SECURITY_KEY_FORMAT)
@@ -113,6 +173,9 @@ impl ProfileFormPage {
 
         body.append(&name_group);
         body.append(&passkey_group);
+        body.append(&location);
+        body.append(&ca);
+        body.append(&auth_group);
         body.append(&advanced);
         body.append(&status);
         let header = PageHeaderView::new();
@@ -126,9 +189,23 @@ impl ProfileFormPage {
             .update_property(&[gtk4::accessible::Property::Label(
                 ui_text::PROFILE_SETUP_FORM_ACCESSIBILITY,
             )]);
-        root.set_content(Some(&wrapper));
+        let scroll = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .child(&wrapper)
+            .build();
+        root.set_content(Some(&scroll));
         root.add_bottom_bar(&action_bar);
         Self {
+            name_group,
+            passkey_group,
+            location,
+            phone,
+            usb,
+            ca,
+            p256,
+            p384,
+            auth,
+            auth_group,
             root: root.upcast(),
             name,
             create_passkey,

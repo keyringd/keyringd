@@ -1,7 +1,7 @@
 use super::ProfileSetupWindowCommandHandler;
 use crate::app::LinuxApplication;
+use crate::app::ui::ComponentRuntime;
 use crate::app::ui::profile_setup_wizard::ProfileSetupWizardView;
-use crate::app::ui::{ComponentRuntime, PASSKEY_DIALOG_WIDTH};
 use gtk4::prelude::{EventControllerExt, GtkWindowExt, WidgetExt};
 use keyringd_ui_core::key_operation::KeyOperationCoordinator;
 
@@ -37,8 +37,8 @@ impl ProfileSetupWindow {
             let dialog = libadwaita::Window::builder()
                 .transient_for(parent)
                 .modal(true)
-                .default_width(PASSKEY_DIALOG_WIDTH)
-                .default_height(440)
+                .default_width(820)
+                .default_height(590)
                 .content(view.widget())
                 .accessible_role(gtk4::AccessibleRole::Dialog)
                 .build();
@@ -93,7 +93,7 @@ impl ProfileSetupWindow {
 
     fn render(&self) {
         let state = self.runtime.state();
-        self.dialog.set_deletable(!state.is_running());
+        self.dialog.set_deletable(!state.is_closing());
         self.view.render(&state);
     }
 
