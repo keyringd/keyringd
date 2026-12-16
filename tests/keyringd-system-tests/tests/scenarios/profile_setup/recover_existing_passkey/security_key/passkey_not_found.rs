@@ -83,10 +83,10 @@ scenario! {
                 );
             }
             when "Try recovery with an empty key" {
-                scenario_steps::profile_setup::recovery_selection::discover_missing_passkey(
+                scenario_steps::profile_setup::form::submit_recovery(&mut environment, "missing-passkey").unwrap();
+                scenario_steps::profile_setup::recovery_selection::expect_missing_passkey(
                     &mut environment,
                     &other_key,
-                    "missing-passkey",
                 )
                 .unwrap();
             }
@@ -114,10 +114,11 @@ scenario! {
                     true,
                 )
                 .unwrap();
-                scenario_steps::profile_setup::recovery_selection::discover_missing_passkey(
+                environment.application().capture_screenshot("Recovery location").unwrap();
+                scenario_steps::profile_setup::form::submit(&mut environment).unwrap();
+                scenario_steps::profile_setup::recovery_selection::expect_missing_passkey(
                     &mut environment,
                     &other_key,
-                    "missing-passkey",
                 )
                 .unwrap();
             }

@@ -19,9 +19,15 @@ impl ProfileSetupWizardView {
         state: &ProfileSetupWindowState,
         interaction: &keyringd_ui_core::profile_setup_window::ProfileSetupInteractionPresentation,
         events: UiEventTarget<ProfileSetupEvent>,
+        owner: std::rc::Rc<std::cell::Cell<usize>>,
     ) -> Element {
+        super::signature_window::render(cx, owner, state.signature_draft(), events.clone());
         let input = cx.use_element_ref::<TextBoxHandle>();
-        Self::focus_name_input(cx, input.clone(), state.is_editing());
+        Self::focus_name_input(
+            cx,
+            input.clone(),
+            state.page() == keyringd_ui_core::profile_setup_window::WizardPage::Name,
+        );
         let primary_event = if state.credential_selection().is_some() {
             ProfileSetupEvent::CredentialSelectionConfirmed
         } else if state.completed_id().is_some() {
@@ -36,7 +42,7 @@ impl ProfileSetupWizardView {
         };
         let enter_events = events.clone();
         let escape_events = events.clone();
-        let content = if let Some(id) = state.completed_id().cloned() {
+        let (content, footer) = if let Some(id) = state.completed_id().cloned() {
             let trust_events = enter_events.clone();
 
             let done_events = enter_events.clone();
@@ -77,7 +83,7 @@ impl ProfileSetupWizardView {
             let cancel_events = enter_events.clone();
 
             Self::layout(
-                ui_text::PROFILE_SETUP_TITLE,
+                ui_text::PROFILE_SETUP_CHOOSE_PASSKEY,
                 crate::app::ui::profile_setup_wizard::PasskeySelectionPage::render(
                     selection.clone(),
                     events.clone(),
@@ -108,7 +114,7 @@ impl ProfileSetupWizardView {
         )) = state.editing_page()
         {
             use keyringd_ui_core::profile_setup_window::PasskeyNotFoundChoice;
-            use windows_reactor::{RadioButtons, vstack};
+            use windows_reactor::vstack;
             let choice_events = enter_events.clone();
 
             let next_events = enter_events.clone();
@@ -123,26 +129,31 @@ impl ProfileSetupWizardView {
                     text_block(ui_text::PROFILE_SETUP_NOT_FOUND)
                         .automation_id("profile-setup-not-found")
                         .wrap(),
-                    text_block(ui_text::PROFILE_SETUP_RECOVERY_WARNING).wrap(),
-                    RadioButtons::new([
-                        ui_text::PROFILE_SETUP_TRY_ANOTHER_DEVICE,
-                        ui_text::PROFILE_SETUP_CREATE_INSTEAD,
-                    ])
-                    .automation_id("profile-setup-not-found-choice")
-                    .selected_index(if choice == PasskeyNotFoundChoice::TryAnotherDevice {
-                        0
-                    } else {
-                        1
-                    })
-                    .on_selection_changed(move |index| {
-                        choice_events.send(ProfileSetupEvent::PasskeyNotFoundChoiceChanged(
-                            if index == 0 {
-                                PasskeyNotFoundChoice::TryAnotherDevice
-                            } else {
-                                PasskeyNotFoundChoice::CreateNewPasskey
-                            },
-                        ))
-                    }),
+                    super::choice_group::choice_group(
+                        "profile-setup-not-found-choice",
+                        [
+                            (
+                                ui_text::PROFILE_SETUP_TRY_ANOTHER_DEVICE,
+                                ui_text::PROFILE_SETUP_TRY_ANOTHER_DESCRIPTION,
+                            ),
+                            (
+                                ui_text::PROFILE_SETUP_CREATE_INSTEAD,
+                                ui_text::PROFILE_SETUP_CREATE_INSTEAD_DESCRIPTION,
+                            ),
+                        ],
+                        Some(usize::from(
+                            choice == PasskeyNotFoundChoice::CreateNewPasskey,
+                        )),
+                        move |index| {
+                            choice_events.send(ProfileSetupEvent::PasskeyNotFoundChoiceChanged(
+                                if index == 0 {
+                                    PasskeyNotFoundChoice::TryAnotherDevice
+                                } else {
+                                    PasskeyNotFoundChoice::CreateNewPasskey
+                                },
+                            ))
+                        },
+                    ),
                 ))
                 .spacing(14.0)
                 .into(),
@@ -163,12 +174,17 @@ impl ProfileSetupWizardView {
                 .horizontal_alignment(HorizontalAlignment::Right)
                 .into(),
             )
-        } else if state.is_running() {
+        } else if state.is_running() && !state.configuring_device() {
             let cancel_events = events.clone();
             let back_events = events.clone();
             let body = ProfileSetupInteractionPage::render(interaction, events.clone());
+            let heading = if interaction.is_cancelling() {
+                interaction.title()
+            } else {
+                interaction.stage_title()
+            };
             Self::layout(
-                ui_text::PROFILE_SETUP_TITLE,
+                &heading,
                 body,
                 if state.can_go_back() {
                     hstack((
@@ -185,7 +201,11 @@ impl ProfileSetupWizardView {
                     .horizontal_alignment(HorizontalAlignment::Right)
                     .into()
                 } else {
-                    Element::Empty
+                    button(ui_text::CANCEL)
+                        .automation_id("profile-setup-cancel")
+                        .horizontal_alignment(HorizontalAlignment::Right)
+                        .on_click(move || cancel_events.send(ProfileSetupEvent::Dismissed))
+                        .into()
                 },
             )
         } else {
@@ -194,24 +214,37 @@ impl ProfileSetupWizardView {
 
             let cancel_events = enter_events.clone();
 
+            let back_events = events.clone();
+            let back: Element = if state.can_go_back() {
+                button(ui_text::BACK)
+                    .automation_id("profile-setup-back")
+                    .on_click(move || back_events.send(ProfileSetupEvent::BackRequested))
+                    .into()
+            } else {
+                Element::Empty
+            };
+            let cancel: Element = if state.is_running() {
+                button(ui_text::CANCEL)
+                    .automation_id("profile-setup-cancel")
+                    .on_click(move || cancel_events.send(ProfileSetupEvent::Dismissed))
+                    .into()
+            } else {
+                Element::Empty
+            };
             let body = ProfileFormPage::render(state, input, on_event);
             Self::layout(
-                ui_text::PROFILE_SETUP_TITLE,
+                state.heading(),
                 body,
                 hstack((
+                    back,
+                    cancel,
                     button(state.submit_label())
                         .automation_id("profile-setup-create")
-                        .with_key("setup-create")
+                        .with_key(format!("submit-{:?}", state.page()))
                         .accent()
                         .enabled(state.can_start())
                         .on_click(move || {
                             create_events.send(ProfileSetupEvent::SetupRequested);
-                        }),
-                    button(ui_text::CANCEL)
-                        .automation_id("profile-setup-cancel")
-                        .with_key("setup-cancel")
-                        .on_click(move || {
-                            cancel_events.send(ProfileSetupEvent::Dismissed);
                         }),
                 ))
                 .spacing(8.0)
@@ -220,22 +253,38 @@ impl ProfileSetupWizardView {
             )
         };
 
-        grid((content,))
-            .keyboard_accelerator(KeyboardAccelerator::new(
-                VirtualKey::Enter,
-                VirtualKeyModifiers::None,
-                move || {
-                    enter_events.send(primary_event.clone());
-                },
-            ))
-            .keyboard_accelerator(KeyboardAccelerator::new(
-                VirtualKey::Escape,
-                VirtualKeyModifiers::None,
-                move || {
-                    escape_events.send(ProfileSetupEvent::Dismissed);
-                },
-            ))
-            .into()
+        let rail = super::setup_progress::render(state);
+        grid((
+            grid((rail, border(content).grid_column(1)))
+                .columns([GridLength::Auto, GridLength::STAR]),
+            border(footer)
+                .padding(Thickness::uniform(16.0))
+                .background(ThemeRef::LayerFill)
+                .border_brush(ThemeRef::CardStroke)
+                .border_thickness(Thickness {
+                    left: 0.0,
+                    top: 1.0,
+                    right: 0.0,
+                    bottom: 0.0,
+                })
+                .grid_row(1),
+        ))
+        .rows([GridLength::STAR, GridLength::Auto])
+        .keyboard_accelerator(KeyboardAccelerator::new(
+            VirtualKey::Enter,
+            VirtualKeyModifiers::None,
+            move || {
+                enter_events.send(primary_event.clone());
+            },
+        ))
+        .keyboard_accelerator(KeyboardAccelerator::new(
+            VirtualKey::Escape,
+            VirtualKeyModifiers::None,
+            move || {
+                escape_events.send(ProfileSetupEvent::Dismissed);
+            },
+        ))
+        .into()
     }
 
     fn focus_name_input(cx: &mut RenderCx, input: ElementRef<TextBoxHandle>, editing: bool) {
@@ -252,30 +301,25 @@ impl ProfileSetupWizardView {
         });
     }
 
-    fn layout(heading: &str, content: Element, footer: Element) -> Element {
-        grid((
+    fn layout(heading: &str, content: Element, footer: Element) -> (Element, Element) {
+        let page = grid((
             border(
                 text_block(heading)
                     .automation_id("profile-setup-title")
                     .font_size(24.0)
-                    .semibold(),
+                    .semibold()
+                    .wrap(),
             )
-            .padding(Thickness::xy(24.0, 20.0))
+            .padding(Thickness {
+                left: 24.0,
+                top: 24.0,
+                right: 24.0,
+                bottom: 0.0,
+            })
             .grid_row(0),
             scroll_viewer(border(content).padding(Thickness::xy(24.0, 12.0))).grid_row(1),
-            border(footer)
-                .padding(Thickness::uniform(16.0))
-                .background(ThemeRef::LayerFill)
-                .border_brush(ThemeRef::CardStroke)
-                .border_thickness(Thickness {
-                    left: 0.0,
-                    top: 1.0,
-                    right: 0.0,
-                    bottom: 0.0,
-                })
-                .grid_row(2),
         ))
-        .rows([GridLength::Auto, GridLength::STAR, GridLength::Auto])
-        .into()
+        .rows([GridLength::Auto, GridLength::STAR]);
+        (page.into(), footer)
     }
 }

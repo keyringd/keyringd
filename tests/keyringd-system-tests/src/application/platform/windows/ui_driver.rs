@@ -846,9 +846,24 @@ impl UiDriver {
         Ok(())
     }
 
-    pub fn select_named(&self, root: &IUIAutomationElement, name: &str) -> Result<()> {
-        let element = self.element_named(root, name)?;
+    pub fn select_named_radio(&self, root: &IUIAutomationElement, name: &str) -> Result<()> {
         unsafe {
+            // The wrapping text and the radio share the same accessible name.
+            let named = self
+                .automation
+                .CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from(name))?;
+            let radio = self.automation.CreatePropertyCondition(
+                UIA_ControlTypePropertyId,
+                &VARIANT::from(UIA_RadioButtonControlTypeId.0),
+            )?;
+            let condition = self.automation.CreateAndCondition(&named, &radio)?;
+            let element = self.wait(name, || {
+                let matches = root.FindAll(TreeScope_Descendants, &condition)?;
+                if matches.Length()? == 0 {
+                    return Ok(None);
+                }
+                Ok(Some(matches.GetElement(0)?))
+            })?;
             let selection = element.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(
                 UIA_SelectionItemPatternId,
             )?;
@@ -1295,18 +1310,6 @@ impl UiDriver {
             let pattern: IUIAutomationInvokePattern =
                 element.GetCurrentPattern(UIA_InvokePatternId)?.cast()?;
             pattern.Invoke()?;
-        }
-        Ok(())
-    }
-
-    pub fn expand(&self, root: &IUIAutomationElement, id: &str) -> Result<()> {
-        let element = self.element(root, id)?;
-        unsafe {
-            element
-                .GetCurrentPatternAs::<IUIAutomationExpandCollapsePattern>(
-                    UIA_ExpandCollapsePatternId,
-                )?
-                .Expand()?;
         }
         Ok(())
     }

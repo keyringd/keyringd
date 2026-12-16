@@ -2,10 +2,10 @@ use crate::app::ui::trust_entries_window::TrustEntriesWindow;
 use crate::app::{AuthenticationPromptCommandHandler, LinuxApplication};
 use gtk4::glib::object::Cast;
 use gtk4::prelude::GtkWindowExt;
+use keyringd_core::application::ProfileSetupRequest;
 use keyringd_core::application::{ActionId, ApplicationError, ProfileSetupFailure};
 use keyringd_core::model::roaming_key::CredentialId;
 use keyringd_ui_core::key_operation::KeyOperationCoordinator;
-use keyringd_ui_core::profile_setup_window::ProfileSetupInput;
 use keyringd_ui_core::profile_setup_window::{
     ProfileSetupSession, ProfileSetupWindowCommand, ProfileSetupWindowEvent,
 };
@@ -67,6 +67,11 @@ impl ProfileSetupWindowCommandHandler {
                     .is_some_and(|id| self.prompts.fido_operations.activate_usb(id, operation_id));
                 if !activated {
                     on_event.send(ProfileSetupWindowEvent::SecurityKeyActivationRejected);
+                }
+            }
+            ProfileSetupWindowCommand::ConfigureDeviceKey(config) => {
+                if let Some(session) = self.session.borrow().upgrade() {
+                    session.answer_device_config(config);
                 }
             }
             ProfileSetupWindowCommand::SelectCredential(result) => self.answer_selection(result),
@@ -135,7 +140,7 @@ impl ProfileSetupWindowCommandHandler {
 
     fn start_setup(
         self: &Rc<Self>,
-        request: ProfileSetupInput,
+        request: ProfileSetupRequest,
         on_event: UiEventTarget<ProfileSetupWindowEvent>,
     ) {
         let mut action = self.prompts.begin_profile_setup(request.roaming_key);
@@ -149,7 +154,7 @@ impl ProfileSetupWindowCommandHandler {
         // Progress, authentication and completion share one ordered UI stream.
         let (updates, mut receiver) = UiEventSender::channel();
         let session = Arc::new(ProfileSetupSession::new(
-            &request,
+            request.roaming_key,
             cancellation.clone(),
             updates.clone(),
         ));
@@ -218,7 +223,7 @@ impl ProfileSetupWindowCommandHandler {
     }
     async fn execute(
         application: Arc<LinuxApplication>,
-        request: ProfileSetupInput,
+        request: ProfileSetupRequest,
         session: Arc<ProfileSetupSession>,
         action: keyringd_ui_core::key_operation::Action,
         events: keyringd_ui_core::runtime::UiEventSender<ProfileSetupWindowEvent>,

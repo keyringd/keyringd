@@ -19,7 +19,7 @@ impl<'a> MacosProfileSetupWizard<'a> {
     }
     pub fn wait_for(driver: &UiDriver<'a>) -> Result<Self> {
         let wizard = Self::new(driver);
-        wizard.driver.wait_value(HEADING, "Create SSH Profile")?;
+        wizard.driver.wait_value(HEADING, "Create your Profile")?;
         Ok(wizard)
     }
     pub(crate) fn current(driver: &UiDriver<'a>) -> Result<Self> {
@@ -63,14 +63,17 @@ impl ProfileSetupWizardDriver for MacosProfileSetupWizard<'_> {
         super::observe_progress(&self.driver)
     }
     fn profile_form_page(&mut self) -> Result<Self::ProfileFormPage<'_>> {
-        self.driver.wait_for("profile-setup.name")?;
+        self.driver
+            .wait_until("profile-setup.create", "to be visible", |e| {
+                e.hidden == Some(false)
+            })?;
         Ok(ProfileFormPage {
             driver: self.driver.in_window(HEADING),
         })
     }
     fn passkey_selection_page(&mut self) -> Result<Self::PasskeySelectionPage<'_>> {
         self.driver.wait_value(HEADING, "Choose Passkey")?;
-        self.driver.wait_for("profile-setup.credential-selection")?;
+        self.driver.wait_for("profile-setup.credential.0")?;
         Ok(PasskeySelectionPage {
             driver: self.driver.in_window(HEADING),
         })

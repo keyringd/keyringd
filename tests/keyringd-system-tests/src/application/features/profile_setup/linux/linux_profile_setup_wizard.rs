@@ -45,9 +45,6 @@ impl super::super::ProfileSetupWizardDriver for LinuxProfileSetupWizard<'_> {
                 .wait_for_visible_action("Back", ELEMENT_TIMEOUT)
                 .await?;
             self.session.click(&back).await?;
-            self.session
-                .wait_for_text_entry("Profile name", ELEMENT_TIMEOUT)
-                .await?;
             Ok(())
         })
     }
@@ -55,7 +52,7 @@ impl super::super::ProfileSetupWizardDriver for LinuxProfileSetupWizard<'_> {
     fn profile_form_page(&mut self) -> Result<Self::ProfileFormPage<'_>> {
         self.runtime.block_on(
             self.session
-                .wait_for_text_entry("Profile name", ELEMENT_TIMEOUT),
+                .wait_for_group("Profile setup", ELEMENT_TIMEOUT),
         )?;
         Ok(LinuxProfileFormPage {
             runtime: self.runtime,

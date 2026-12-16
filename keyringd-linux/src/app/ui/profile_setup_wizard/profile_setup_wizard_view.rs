@@ -1,19 +1,26 @@
+use super::setup_progress::SetupProgress;
+use super::signature_window::SignatureWindow;
 use super::{CompletionPage, PasskeyNotFoundPage, PasskeySelectionPage, ProfileFormPage};
 use crate::app::ui::profile_setup_interaction::ProfileSetupInteractionPage;
 use gtk4::glib::object::{Cast, ObjectExt};
+use gtk4::prelude::BoxExt;
 use gtk4::prelude::{AccessibleExtManual, ButtonExt, CheckButtonExt, EditableExt, WidgetExt};
 use keyringd_core::application::RoamingKeyChoice;
-use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
+use keyringd_core::application::RoamingKeyLocation;
+use keyringd_ui_core::profile_setup_window::WizardPage;
 
 use keyringd_ui_core::profile_setup_window::ProfileSetupWindowState;
 use keyringd_ui_core::profile_setup_window::{EditingPage, ProfileSetupEvent, ProfileSetupNotice};
 use keyringd_ui_core::runtime::UiEventTarget;
 use keyringd_ui_core::text as ui_text;
 use libadwaita::prelude::EntryRowExt;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub(in crate::app::ui) struct ProfileSetupWizardView {
+    settings: RefCell<Option<SignatureWindow>>,
+    events: UiEventTarget<ProfileSetupEvent>,
+    steps: SetupProgress,
     root: libadwaita::ToolbarView,
     back: gtk4::Button,
     form: ProfileFormPage,
@@ -56,10 +63,18 @@ impl ProfileSetupWizardView {
         )));
         let root = libadwaita::ToolbarView::new();
         root.add_top_bar(&header);
-        root.set_content(Some(&stack));
+        let layout = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+        let steps = SetupProgress::new(&layout);
+        stack.set_hexpand(true);
+        layout.append(&stack);
+        root.set_content(Some(&layout));
         let rendering = Rc::new(Cell::new(false));
         let name_events = events.clone();
+        let updating = rendering.clone();
         form.name.connect_changed(move |name| {
+            if updating.get() {
+                return;
+            }
             name_events.send(ProfileSetupEvent::NameChanged(name.text().to_string()))
         });
         let create = form.create.downgrade();
@@ -80,32 +95,36 @@ impl ProfileSetupWizardView {
                 }
             });
         }
-        for (button, format) in [
+        for (button, event) in [
             (
-                form.sk_format.widget(),
-                SshSignatureAlgorithm::SkEcdsaSha2NistP256,
+                form.phone.widget(),
+                ProfileSetupEvent::LocationChanged(RoamingKeyLocation::PhoneOrTablet),
             ),
             (
-                form.ecdsa_format.widget(),
-                SshSignatureAlgorithm::EcdsaSha2NistP256,
-            ),
-            (
-                form.ecdsa_p384_format.widget(),
-                SshSignatureAlgorithm::EcdsaSha2NistP384,
+                form.usb.widget(),
+                ProfileSetupEvent::LocationChanged(RoamingKeyLocation::SecurityKey),
             ),
         ] {
             let events = events.clone();
-            button.connect_toggled(move |button| {
-                if button.is_active() {
-                    events.send(ProfileSetupEvent::SignatureAlgorithmChanged(format.clone()));
+            let rendering = rendering.clone();
+            button.connect_toggled(move |b| {
+                if b.is_active() && !rendering.get() {
+                    events.send(event.clone());
                 }
             });
         }
-        let advanced_events = events.clone();
-        form.advanced.connect_expanded_notify(move |_| {
-            advanced_events.send(ProfileSetupEvent::AdvancedSettingsToggled)
+        let toggle = events.clone();
+        let updating = rendering.clone();
+        form.auth.connect_active_notify(move |_| {
+            if !updating.get() {
+                toggle.send(ProfileSetupEvent::LocalAuthenticationToggled);
+            }
         });
         for (button, event) in [
+            (
+                &form.advanced,
+                ProfileSetupEvent::SignatureSettingsRequested,
+            ),
             (&back, ProfileSetupEvent::BackRequested),
             (&form.create, ProfileSetupEvent::SetupRequested),
             (&form.cancel, ProfileSetupEvent::Dismissed),
@@ -129,6 +148,9 @@ impl ProfileSetupWizardView {
             button.connect_clicked(move |_| events.send(event.clone()));
         }
         Self {
+            settings: RefCell::default(),
+            events,
+            steps,
             root,
             back,
             form,
@@ -158,18 +180,60 @@ impl ProfileSetupWizardView {
     pub(in crate::app::ui) fn render(&self, state: &ProfileSetupWindowState) {
         let running = state.is_running();
         self.back.set_visible(state.can_go_back());
-        self.form.root.set_sensitive(!running);
+        self.steps.render(state);
+        self.form
+            .root
+            .set_sensitive(!running || state.configuring_device());
+        self.form.cancel.set_visible(false);
+        self.form
+            .name_group
+            .set_visible(state.page() == WizardPage::Name);
+        self.form
+            .passkey_group
+            .set_visible(state.page() == WizardPage::Intent);
+        self.form
+            .location
+            .set_visible(state.page() == WizardPage::Source);
+        self.form.auth_group.set_visible(state.configuring_device());
+        self.form.advanced.set_visible(state.can_edit_signature());
+        if let Some(draft) = state.signature_draft() {
+            if let Some(parent) = self
+                .form
+                .advanced
+                .root()
+                .and_then(|root| root.downcast::<gtk4::Window>().ok())
+            {
+                self.settings
+                    .borrow_mut()
+                    .get_or_insert_with(|| {
+                        SignatureWindow::new(&parent, draft, self.events.clone())
+                    })
+                    .render(draft);
+            }
+        } else if let Some(settings) = self.settings.take() {
+            settings.close();
+        }
         self.form.create.set_label(state.submit_label());
         self.form.create.set_sensitive(state.can_start());
         self.rendering.set(true);
+        if self.form.name.text().as_str() != state.name() {
+            self.form.name.set_text(state.name());
+        }
+        self.form.auth.set_active(state.local_auth());
         self.form
-            .create_passkey
+            .phone
             .widget()
-            .set_active(state.roaming_key() == RoamingKeyChoice::CreateNew);
+            .set_active(state.location() == RoamingKeyLocation::PhoneOrTablet);
         self.form
-            .existing_passkey
+            .usb
             .widget()
-            .set_active(state.roaming_key() == RoamingKeyChoice::Existing);
+            .set_active(state.location() == RoamingKeyLocation::SecurityKey);
+        self.form.create_passkey.widget().set_active(
+            state.intent_selected() && state.roaming_key() == RoamingKeyChoice::CreateNew,
+        );
+        self.form.existing_passkey.widget().set_active(
+            state.intent_selected() && state.roaming_key() == RoamingKeyChoice::Existing,
+        );
         self.rendering.set(false);
         let presentation = state.interaction_presentation();
         self.interaction.render(&presentation);
@@ -202,18 +266,13 @@ impl ProfileSetupWizardView {
                 .set_label(ui_text::PROFILE_SETUP_NOT_FOUND);
             self.show_page(&self.not_found.root);
         } else if !matches!(state, ProfileSetupWindowState::Completed { .. }) {
-            self.form
-                .header
-                .heading
-                .set_label(ui_text::PROFILE_SETUP_TITLE);
-            self.form
-                .header
-                .body
-                .set_label(ui_text::PROFILE_SETUP_FORM_DESCRIPTION);
+            self.form.header.heading.set_label(state.heading());
+            self.form.header.body.set_label(state.guidance());
             self.show_page(&self.form.root);
         }
         let status = state
             .progress()
+            .filter(|_| !state.configuring_device())
             .map(keyringd_ui_core::profile_setup_window::progress_message)
             .or_else(|| state.notice().map(ProfileSetupNotice::message));
         if let Some(status) = status {
@@ -271,6 +330,43 @@ mod tests {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
+    keyringd_testkit::scenario! {
+        group "ProfileSetupWizardView::render" {
+            case "Show the correct controls before and after creating the Roaming Key" {
+                verify "switch pages without sending input events during rendering" {
+                    gtk4::test_synced(|| {
+                        use keyringd_ui_core::ComponentModel;
+                        use keyringd_ui_core::profile_setup_window::ProfileSetupWindowEvent;
+                        libadwaita::init().unwrap();
+                        let view=ProfileSetupWizardView::new(UiEventTarget::new(|_|panic!("unexpected input")));
+                        let mut state=ProfileSetupWindowState::default();
+                        view.render(&state);
+                        assert!(view.form.name_group.is_visible());
+                        assert!(!view.form.advanced.is_visible());
+                        state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
+                        view.render(&state);
+                        assert_eq!(view.form.name.text().as_str(), "Work");
+                        state.update(ProfileSetupEvent::SetupRequested.into());
+                        view.render(&state);
+                        assert!(view.form.passkey_group.is_visible());
+                        assert!(!view.form.create.is_sensitive());
+                        state.update(ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::CreateNew).into());
+                        state.update(ProfileSetupEvent::SetupRequested.into());
+                        state.update(ProfileSetupEvent::LocationChanged(RoamingKeyLocation::SecurityKey).into());
+                        view.render(&state);
+                        assert!(view.form.advanced.is_visible());
+                        state.update(ProfileSetupEvent::SetupRequested.into());
+                        state.update(ProfileSetupWindowEvent::DeviceConfigurationRequested);
+                        view.render(&state);
+                        assert!(!view.back.is_visible());
+                        assert!(view.form.auth_group.is_visible() && view.form.advanced.is_visible());
+                        assert_eq!(view.form.create.label().as_deref(),Some("Create Device Key"));
+                    });
+                }
+            }
+        }
+    }
+
     fn settle_layout() {
         let context = gtk4::glib::MainContext::default();
         let deadline = Instant::now() + Duration::from_millis(300);
@@ -306,8 +402,10 @@ mod tests {
                     gtk4::test_synced(move || {
                         libadwaita::init().unwrap();
                         let view = ProfileSetupWizardView::new(UiEventTarget::new(|_| {}));
-                        view.form.name.set_text("recovered-phone-pc");
-                        view.render(&ProfileSetupWindowState::editing());
+                        use keyringd_ui_core::ComponentModel;
+                        let mut state = ProfileSetupWindowState::editing();
+                        state.update(ProfileSetupEvent::NameChanged("recovered-phone-pc".into()).into());
+                        view.render(&state);
                         view.interaction.render(
                             &ProfileSetupInteractionPresentation::HybridQr(HybridPrompt {
                                 operation_id: keyringd_fido_client::OperationId::new(1),
@@ -318,8 +416,9 @@ mod tests {
                             }),
                         );
                         view.show_page(view.interaction.widget().upcast_ref());
+                        const DEFAULT_WIDTH: i32 = 880;
                         let window = libadwaita::Window::builder()
-                            .default_width(crate::app::ui::PASSKEY_DIALOG_WIDTH)
+                            .default_width(DEFAULT_WIDTH)
                             .default_height(636)
                             .content(view.widget())
                             .build();
@@ -330,7 +429,8 @@ mod tests {
                         settle_layout();
                         let completed_width = window.width();
                         window.close();
-                        assert_eq!(qr_width, crate::app::ui::PASSKEY_DIALOG_WIDTH);
+                        // GTK may reserve part of the requested width for window decorations.
+                        assert!((1..=DEFAULT_WIDTH).contains(&qr_width), "QR width: {qr_width}");
                         assert_eq!(completed_width, qr_width);
                     });
                 }

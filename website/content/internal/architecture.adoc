@@ -124,10 +124,10 @@ Handler on the OS side passes Listener and ``KeyringdAgentRequestHandler`` to ``
 
 === Registration: Create a Device Key certificate from Passkey
 
-The current form collects a ``ProfileSetupInput``. ``ProfileSetupSession`` passes the name and Roaming Key choices to the application in ``ProfileSetupRequest`` and keeps the Device Key settings for the interaction. One ``SetupProfileExecution`` performs the following steps.
+The wizard collects a profile name, creation or recovery intent, and authenticator location before starting a single action. The setup session passes these choices and the selected creation format to the application in ``ProfileSetupRequest``. One ``SetupProfileExecution`` performs the following steps.
 
 . *Confirm the Passkey.* Register a credential when creating a Passkey. For an existing Passkey, retrieve an assertion, select a candidate if needed, and recover its public key.
-. *Configure the Device Key.* Await ``ProfileSetupInteractionHandler::configure_device_key`` outside the authenticator lock and the profile store transaction. The current UI supplies its form settings immediately.
+. *Configure the Device Key.* Await ``ProfileSetupInteractionHandler::configure_device_key`` outside the authenticator lock and the profile store transaction. The session sends a request to the wizard and waits for Create Device Key or cancellation. Once the Roaming Key is ready, Back is disabled. A failed approval ends the execution and offers recovery in a fresh setup attempt.
 . *Generate a Device Key.* Validate the selected format and pass the corresponding algorithm and local authentication setting to ``DeviceKeyService``.
 . *Issue the certificate.* Build an SSH user certificate body with the Device Key public key and a principal derived from the Passkey. The Passkey signs the certificate as the CA.
 . *Save the profile.* Build a complete profile from the Passkey and certified Device Key, then publish the shared state after saving.

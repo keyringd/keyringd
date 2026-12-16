@@ -1,23 +1,28 @@
-use super::CredentialTableDataSource;
-use super::{PasskeyCredentialSelection, ProfileSetupEvent};
+use super::{
+    PasskeyCredentialSelection, ProfileSetupActionTarget, ProfileSetupControls, ProfileSetupEvent,
+};
 use crate::app::ui::Layout;
-use keyringd_ui_core::text as ui_text;
+use keyringd_core::application::PasskeyCredentialCandidate;
+use keyringd_ui_core::runtime::UiEventTarget;
 use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAccessibility, NSAutoresizingMaskOptions, NSBorderType, NSLayoutConstraint,
-    NSLayoutPriorityDefaultHigh, NSScrollView, NSTableColumn, NSTableView,
-    NSTableViewColumnAutoresizingStyle, NSTableViewStyle, NSView,
+    NSAccessibility, NSAutoresizingMaskOptions, NSBorderType, NSButton, NSControlStateValueOff,
+    NSControlStateValueOn, NSLayoutConstraint, NSLayoutPriorityDefaultHigh, NSScrollView, NSView,
 };
-use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
+use std::cell::RefCell;
 
-use keyringd_ui_core::runtime::UiEventTarget;
+struct CandidateRow {
+    candidate: PasskeyCredentialCandidate,
+    button: Retained<NSButton>,
+    _target: Retained<ProfileSetupActionTarget>,
+}
 
 pub(crate) struct PasskeySelectionPage {
     container: Retained<NSScrollView>,
     list_height: Retained<NSLayoutConstraint>,
-    data_source: Retained<CredentialTableDataSource>,
+    events: UiEventTarget<ProfileSetupEvent>,
+    rows: RefCell<Vec<CandidateRow>>,
 }
 
 impl PasskeySelectionPage {
@@ -30,54 +35,25 @@ impl PasskeySelectionPage {
         container.setHasVerticalScroller(true);
         container.setAutohidesScrollers(true);
         container.setHasHorizontalScroller(false);
-        container.setBorderType(NSBorderType::BezelBorder);
+        container.setDrawsBackground(false);
+        container.setBorderType(NSBorderType::NoBorder);
+        container.setAccessibilityLabel(Some(&objc2_foundation::NSString::from_str(
+            keyringd_ui_core::text::PROFILE_SETUP_PASSKEYS,
+        )));
         parent.addSubview(&container);
         Layout::pin_top(&container, parent);
         container
             .bottomAnchor()
             .constraintLessThanOrEqualToAnchor(&parent.bottomAnchor())
             .setActive(true);
-        // Size short lists to their contents; longer lists scroll in the available space.
         let list_height = container.heightAnchor().constraintEqualToConstant(0.0);
         list_height.setPriority(NSLayoutPriorityDefaultHigh);
         list_height.setActive(true);
-
-        let table = NSTableView::initWithFrame(
-            NSTableView::alloc(mtm),
-            NSRect::new(NSPoint::ZERO, NSSize::new(368.0, 88.0)),
-        );
-        table.setAccessibilityIdentifier(Some(&NSString::from_str(
-            "profile-setup.credential-selection",
-        )));
-        table.setAccessibilityLabel(Some(&NSString::from_str(ui_text::PROFILE_SETUP_PASSKEYS)));
-        table.setHeaderView(None);
-        table.setStyle(NSTableViewStyle::Inset);
-        table.setRowHeight(44.0);
-        table.setIntercellSpacing(NSSize::new(0.0, 0.0));
-        table.setAllowsMultipleSelection(false);
-        table.setAllowsEmptySelection(false);
-        table.setAllowsColumnReordering(false);
-        let column = NSTableColumn::initWithIdentifier(
-            NSTableColumn::alloc(mtm),
-            &NSString::from_str("passkey"),
-        );
-        column.setEditable(false);
-        column.setWidth(368.0);
-        table.addTableColumn(&column);
-        table.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable);
-        table.setColumnAutoresizingStyle(
-            NSTableViewColumnAutoresizingStyle::UniformColumnAutoresizingStyle,
-        );
-        let data_source = CredentialTableDataSource::new(table.clone(), events, mtm);
-        unsafe {
-            table.setDataSource(Some(ProtocolObject::from_ref(&*data_source)));
-            table.setDelegate(Some(ProtocolObject::from_ref(&*data_source)));
-        }
-        container.setDocumentView(Some(&table));
         Self {
             container,
             list_height,
-            data_source,
+            events,
+            rows: RefCell::default(),
         }
     }
 
@@ -86,8 +62,51 @@ impl PasskeySelectionPage {
     }
 
     pub(crate) fn render(&self, selection: &PasskeyCredentialSelection) {
-        self.list_height
-            .setConstant(selection.candidates().len() as f64 * 44.0 + 16.0);
-        self.data_source.render(selection);
+        let mut rows = self.rows.borrow_mut();
+        let changed = !rows.iter().map(|r| &r.candidate).eq(selection.candidates());
+        if changed {
+            let mtm = self.container.mtm();
+            *rows = selection
+                .candidates()
+                .iter()
+                .enumerate()
+                .map(|(index, candidate)| {
+                    let (button, target) = ProfileSetupControls::radio(
+                        candidate.label(),
+                        &format!("profile-setup.credential.{index}"),
+                        ProfileSetupEvent::CredentialChoiceChanged(index),
+                        self.events.clone(),
+                        mtm,
+                    );
+                    CandidateRow {
+                        candidate: candidate.clone(),
+                        button,
+                        _target: target,
+                    }
+                })
+                .collect();
+            let buttons = rows.iter().map(|r| (&*r.button, "")).collect::<Vec<_>>();
+            let group = ProfileSetupControls::choice_group(&buttons, 44.0, mtm);
+            self.list_height.setConstant(group.frame().size.height);
+            group.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable);
+            self.container.setDocumentView(Some(&group));
+            self.container.layoutSubtreeIfNeeded();
+            let mut size = group.frame().size;
+            size.width = self.container.contentSize().width;
+            group.setFrameSize(size);
+        }
+        for (index, row) in rows.iter().enumerate() {
+            row.button.setState(if index == selection.selected_index() {
+                NSControlStateValueOn
+            } else {
+                NSControlStateValueOff
+            });
+        }
+        if let Some(row) = rows.get(selection.selected_index()) {
+            if changed && let Some(window) = self.container.window() {
+                window.makeFirstResponder(Some(&row.button));
+            }
+            row.button.scrollRectToVisible(row.button.bounds());
+        }
     }
 }

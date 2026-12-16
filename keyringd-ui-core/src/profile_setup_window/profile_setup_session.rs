@@ -20,10 +20,10 @@ use tokio_util::sync::CancellationToken;
 /// UI-side interaction and cancellation state for one ongoing profile setup.
 pub struct ProfileSetupSession {
     events: UiEventSender<ProfileSetupWindowEvent>,
-    config: DeviceKeySetupConfig,
     operation: ProfileSetupOperation,
     cancellation: CancellationToken,
     authentication: Mutex<Authentication>,
+    device_config: Mutex<Option<tokio::sync::oneshot::Sender<DeviceKeySetupConfig>>>,
 }
 
 enum ProfileSetupOperation {
@@ -54,21 +54,21 @@ impl ProfileSetupSession {
         &self,
         application: &keyringd_core::application::KeyringdApplication<D, F>,
         context: &D::OperationContext,
-        input: super::ProfileSetupInput,
+        request: keyringd_core::application::ProfileSetupRequest,
     ) -> Result<keyringd_core::model::Profile, keyringd_core::application::ProfileSetupFailure>
     where
         D: keyringd_core::service::DeviceKeyService + 'static,
         F: keyringd_core::service::PasskeyService + 'static,
     {
-        let mut request = keyringd_core::application::ProfileSetupRequest::new(
-            input.display_name,
-            input.roaming_key,
-        );
-        // The legacy QR screen still allows switching to USB.
-        request.location = None;
         application
             .setup_profile(context, &self.cancellation, request, self)
             .await
+    }
+
+    pub fn answer_device_config(&self, config: DeviceKeySetupConfig) {
+        if let Some(response) = self.device_config.lock().unwrap().take() {
+            let _ = response.send(config);
+        }
     }
 
     pub fn log_failure(failure: &keyringd_core::application::ProfileSetupFailure) {
@@ -85,19 +85,16 @@ impl ProfileSetupSession {
     }
 
     pub fn new(
-        input: &super::ProfileSetupInput,
+        choice: RoamingKeyChoice,
         cancellation: CancellationToken,
         events: UiEventSender<ProfileSetupWindowEvent>,
     ) -> Self {
         Self {
             events,
             cancellation: cancellation.clone(),
+            device_config: Mutex::new(None),
             authentication: Mutex::new(Authentication::default()),
-            config: DeviceKeySetupConfig {
-                signature_algorithm: input.device_key_signature_algorithm.clone(),
-                ..Default::default()
-            },
-            operation: match input.roaming_key {
+            operation: match choice {
                 RoamingKeyChoice::CreateNew => ProfileSetupOperation::Create,
                 RoamingKeyChoice::Existing => ProfileSetupOperation::Recover(
                     PasskeyCredentialSelectionInteraction::new(cancellation),
@@ -108,6 +105,7 @@ impl ProfileSetupSession {
 
     pub fn cancel(&self) {
         self.cancellation.cancel();
+        self.device_config.lock().unwrap().take();
         self.authentication.lock().unwrap().cancel_pin();
     }
 
@@ -251,7 +249,13 @@ impl ProfileSetupInteractionHandler for &ProfileSetupSession {
     }
 
     async fn configure_device_key(&mut self) -> Result<DeviceKeySetupConfig, ApplicationError> {
-        Ok(self.config.clone())
+        let (send, receive) = tokio::sync::oneshot::channel();
+        *self.device_config.lock().unwrap() = Some(send);
+        self.events
+            .send(ProfileSetupWindowEvent::DeviceConfigurationRequested);
+        receive
+            .await
+            .map_err(|_| ApplicationError::OperationCanceled)
     }
 }
 
@@ -267,16 +271,31 @@ impl Drop for ProfileSetupSession {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn input(roaming_key: RoamingKeyChoice) -> crate::profile_setup_window::ProfileSetupInput {
-        crate::profile_setup_window::ProfileSetupInput {
-            display_name: "Work".into(),
-            roaming_key,
-            device_key_signature_algorithm: DeviceKeySetupConfig::default().signature_algorithm,
-        }
-    }
     use crate::pin_prompt_window::SecurityKeyPinPrompt;
     use keyringd_fido_client::OperationId;
+
+    keyringd_testkit::scenario! {
+        group "ProfileSetupSession::configure_device_key" {
+            case "The wizard answers the pending execution or cancels it on close" {
+                async: tokio;
+                timeout: std::time::Duration::from_secs(10);
+                verify "publish a request before accepting the response" {
+                    for cancel in [false,true] {
+                        let (events, mut receiver) = UiEventSender::channel();
+                        let session = ProfileSetupSession::new(RoamingKeyChoice::CreateNew, Default::default(), events);
+                        let mut handler = &session;
+                        let response = handler.configure_device_key();
+                        let respond = async {
+                            assert!(matches!(receiver.receive().await,Some(ProfileSetupWindowEvent::DeviceConfigurationRequested)));
+                            if cancel {session.cancel();} else {session.answer_device_config(Default::default());}
+                        };
+                        let (answer,())=tokio::join!(response,respond);
+                        if cancel {assert!(matches!(answer,Err(ApplicationError::OperationCanceled)));} else {assert!(answer.is_ok());}
+                    }
+                }
+            }
+        }
+    }
 
     keyringd_testkit::scenario! {
         group "ProfileSetupSession::select_credential" {
@@ -284,7 +303,7 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "keep the credential selector idle while creating a new Passkey" {
-                    let session = ProfileSetupSession::new(&input(RoamingKeyChoice::CreateNew), CancellationToken::new(), UiEventSender::new(|_| panic!("creation must not prompt for recovery")));
+                    let session = ProfileSetupSession::new(RoamingKeyChoice::CreateNew, CancellationToken::new(), UiEventSender::new(|_| panic!("creation must not prompt for recovery")));
                     assert!(matches!(
                         (&session).select_credential(vec![])
                             .await,
@@ -296,7 +315,7 @@ mod tests {
     }
     fn session() -> ProfileSetupSession {
         ProfileSetupSession::new(
-            &input(RoamingKeyChoice::Existing),
+            RoamingKeyChoice::Existing,
             CancellationToken::new(),
             UiEventSender::new(|_| {}),
         )
@@ -389,7 +408,7 @@ mod tests {
                     let action = coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
                     let action_id = action.id();
                     let cancellation = action.cancellation_token();
-                    let session = ProfileSetupSession::new(&input(RoamingKeyChoice::Existing), cancellation, UiEventSender::new(|_| {}));
+                    let session = ProfileSetupSession::new(RoamingKeyChoice::Existing, cancellation, UiEventSender::new(|_| {}));
                     session.cancel();
                     let (response, receiver) = tokio::sync::oneshot::channel();
                     assert!(
@@ -446,7 +465,7 @@ mod tests {
                     let cancellation = action.cancellation_token();
                     let (events, mut receiver) = UiEventSender::channel();
                     let session = Arc::new(ProfileSetupSession::new(
-                        &input(RoamingKeyChoice::CreateNew),
+                        RoamingKeyChoice::CreateNew,
                         cancellation,
                         events,
                     ));
@@ -504,7 +523,7 @@ mod tests {
                     use crate::profile_setup_window::{ProfileSetupWindowCommand, ProfileSetupWindowState};
                     use crate::profile_setup_window::ProfileSetupEvent;
                     let session = session();
-                    let mut state = ProfileSetupWindowState::default();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     for sequence in 1..=2 {
@@ -558,7 +577,7 @@ mod tests {
                     use crate::profile_setup_window::{ProfileSetupWindowCommand, ProfileSetupWindowState};
                     use crate::profile_setup_window::ProfileSetupEvent;
                     let session = session();
-                    let mut state = ProfileSetupWindowState::default();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     let (response, receiver) = tokio::sync::oneshot::channel();

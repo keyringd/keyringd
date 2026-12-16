@@ -1,5 +1,6 @@
 #[derive(Clone, Copy, Debug)]
 pub enum ProfileSetupStep {
+    DeviceSettings,
     CreatePasskey,
     FindPasskey,
     RecoverPasskeyPublicKey,
@@ -11,11 +12,12 @@ pub enum ProfileSetupStep {
 impl ProfileSetupStep {
     pub fn title(self) -> &'static str {
         match self {
-            Self::CreatePasskey => "Step 1/2 · Create Passkey",
-            Self::FindPasskey => "Step 1/3 · Find Passkey",
-            Self::RecoverPasskeyPublicKey => "Step 2/3 · Verify Passkey",
-            Self::AuthorizeNewDevice => "Step 2/2 · Authorize this computer",
-            Self::AuthorizeRecoveredDevice => "Step 3/3 · Authorize this computer",
+            Self::DeviceSettings => "Set up your Device Key",
+            Self::CreatePasskey => "Create Passkey",
+            Self::FindPasskey => "Find Passkey",
+            Self::RecoverPasskeyPublicKey => "Verify Passkey",
+            Self::AuthorizeNewDevice => "Approve this computer",
+            Self::AuthorizeRecoveredDevice => "Approve this computer",
             Self::Completed => "SSH Profile Created",
         }
     }

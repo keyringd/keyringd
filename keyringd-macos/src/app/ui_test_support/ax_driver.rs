@@ -23,9 +23,7 @@ use objc2_app_kit::{
     NSEventType, NSMenu, NSPasteboard, NSPasteboardTypeString, NSPasteboardWriting, NSTableView,
     NSTableViewDropOperation, NSTextField, NSUserInterfaceItemIdentification, NSView, NSWindow,
 };
-use objc2_foundation::{
-    NSArray, NSDictionary, NSIndexSet, NSInteger, NSNotification, NSPoint, NSString,
-};
+use objc2_foundation::{NSArray, NSDictionary, NSInteger, NSNotification, NSPoint, NSString};
 
 use super::test_dragging_info::TestDraggingInfo;
 
@@ -159,24 +157,6 @@ pub(super) fn handle(command: UiCommand, mtm: MainThreadMarker) -> anyhow::Resul
                 mtm,
             )?;
             UiResponse::Done
-        }
-        UiCommand::SelectRow { target, row } => {
-            let element = require(&target, mtm)?;
-            let view = resolve_view(&element);
-            ensure_interactive(&view)?;
-            let table = view
-                .downcast_ref::<NSTableView>()
-                .ok_or_else(|| anyhow::anyhow!("select_row needs a table view"))?;
-            let index = NSInteger::try_from(row)?;
-            anyhow::ensure!(index < table.numberOfRows(), "table row is out of range");
-            if let Some(window) = table.window() {
-                window.makeFirstResponder(Some(table));
-            }
-            table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
-            table.scrollRowToVisible(index);
-            UiResponse::Text {
-                value: table.selectedRow().to_string(),
-            }
         }
         UiCommand::CloseWindow { target } => {
             let element = require(&target, mtm)?;
