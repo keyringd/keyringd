@@ -17,7 +17,7 @@ pub fn wait_for_key_prompt(view: &impl ProfileSetupWaitingViewDriver) -> Result<
         &[
             "Choose your security key",
             "Approve Passkey creation",
-            "Authorize this computer",
+            "Approve this computer",
             "Find the Passkey",
             "Verify the Passkey",
             "Approve on your security key",

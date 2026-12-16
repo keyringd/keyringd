@@ -1,5 +1,7 @@
 mod profile_setup_action_target;
 mod profile_setup_wizard_view;
+mod setup_progress;
+mod signature_window;
 
 pub(crate) use profile_setup_action_target::ProfileSetupActionTarget;
 pub(crate) use profile_setup_wizard_view::ProfileSetupWizardView;
@@ -24,6 +26,3 @@ pub(crate) use profile_form_view::ProfileFormView;
 
 mod profile_name_field_delegate;
 use profile_name_field_delegate::ProfileNameFieldDelegate;
-
-mod credential_table_data_source;
-use credential_table_data_source::CredentialTableDataSource;

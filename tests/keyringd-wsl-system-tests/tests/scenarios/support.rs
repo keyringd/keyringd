@@ -25,13 +25,8 @@ pub fn prepare_ssh(
         .profiles_window()
         .context("open installed companion profile window before USB setup")?;
     let mut wizard = profiles.start_profile_creation()?;
-    wizard.profile_form_page()?.enter_profile_name(name)?;
-    wizard.profile_form_page()?.select_new_passkey()?;
-    wizard.profile_form_page()?.submit()?;
-    wizard
-        .interaction_page()?
-        .qr_view()?
-        .press_use_security_key()?;
+    start_registration(&mut wizard, name, false)?;
+    create_device_key(&mut wizard)?;
     wizard.completion_page()?.done()?;
     assert_profile_visible(&profiles, name)?;
     let profile = read_profile(&app, &driver, name, kind)?;
@@ -66,11 +61,12 @@ pub fn prepare_hybrid_ssh(
         .profiles_window()
         .context("open installed companion profile window before Hybrid setup")?;
     let mut wizard = profiles.start_profile_creation()?;
-    wizard.profile_form_page()?.enter_profile_name(name)?;
-    wizard.profile_form_page()?.select_new_passkey()?;
-    wizard.profile_form_page()?.submit()?;
+    start_registration(&mut wizard, name, true)?;
     let relay = PxpAdvertisementRelay::new(app.agent_pipe()?);
     for step in 0..2 {
+        if step == 1 {
+            create_device_key(&mut wizard)?;
+        }
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
         loop {
             let progress = wizard.observe()?;
@@ -136,6 +132,29 @@ fn read_profile(
     })
 }
 
+fn start_registration(
+    wizard: &mut impl ProfileSetupWizardDriver,
+    name: &str,
+    phone: bool,
+) -> Result<()> {
+    let mut form = wizard.profile_form_page()?;
+    form.enter_profile_name(name)?;
+    form.submit()?;
+    form.select_new_passkey()?;
+    form.submit()?;
+    form.select_location(phone)?;
+    form.submit()
+}
+
+fn create_device_key(wizard: &mut impl ProfileSetupWizardDriver) -> Result<()> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while let Err(error) = assert_step(&wizard.observe()?, ProfileSetupStep::DeviceSettings) {
+        ensure!(std::time::Instant::now() < deadline, "{error:#}");
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    wizard.profile_form_page()?.submit()
+}
+
 fn assert_step(progress: &ProfileSetupProgress, step: ProfileSetupStep) -> Result<()> {
     ensure!(
         progress.heading == step.title() || progress.texts.iter().any(|text| text == step.title()),
@@ -155,20 +174,15 @@ fn assert_choices(progress: &ProfileSetupProgress, step: ProfileSetupStep) -> Re
         }
         _ => anyhow::bail!("{step:?} is not an authenticator choice page"),
     };
-    for expected in [
-        instruction,
-        "Bluetooth must be enabled on both devices.",
-        "Use a security key instead?",
-        "You can also use a connected USB security key.",
-    ] {
+    for expected in [instruction, "Bluetooth must be enabled on both devices."] {
         ensure!(
             progress.texts.iter().any(|text| text == expected),
             "missing setup instruction {expected:?}: {progress:?}"
         );
     }
     ensure!(
-        progress.security_key_enabled == Some(true),
-        "Security Key choice is unavailable: {progress:?}"
+        progress.security_key_enabled != Some(true),
+        "Phone setup unexpectedly offers a USB switch: {progress:?}"
     );
     Ok(())
 }

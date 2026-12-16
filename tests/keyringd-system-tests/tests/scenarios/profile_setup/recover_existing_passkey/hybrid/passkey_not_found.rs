@@ -37,10 +37,7 @@ scenario! {
                 .unwrap();
         }
         when "Explore an existing Passkey and receive NoCredentials from a real phone" {
-            scenario_steps::profile_setup::form::submit_recovery(
-                &mut environment,
-                "missing-phone-passkey",
-            )
+            scenario_steps::profile_setup::form::start(&mut environment, "missing-phone-passkey", true, true)
             .unwrap();
             scenario_steps::profile_setup::transport_choices::assert_recovery(&mut environment)
                 .unwrap();
@@ -104,10 +101,7 @@ scenario! {
                 .profile_setup_window()
                 .open()
                 .unwrap();
-            scenario_steps::profile_setup::form::submit_recovery(
-                &mut environment,
-                "missing-phone-passkey",
-            )
+            scenario_steps::profile_setup::form::start(&mut environment, "missing-phone-passkey", true, true)
             .unwrap();
             scenario_steps::profile_setup::transport_choices::assert_recovery(&mut environment)
                 .unwrap();

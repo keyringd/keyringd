@@ -9,7 +9,6 @@ use keyringd_core::model::roaming_key::CredentialId;
 pub(super) struct SetupInteraction<'a> {
     pub session: &'a ProfileSetupSession,
     pub events: UiEventSender<ProfileSetupWindowEvent>,
-    pub config: DeviceKeySetupConfig,
 }
 
 impl ProfileSetupInteraction for SetupInteraction<'_> {
@@ -32,6 +31,6 @@ impl ProfileSetupInteraction for SetupInteraction<'_> {
     }
 
     async fn configure_device_key(&mut self) -> Result<DeviceKeySetupConfig, ApplicationError> {
-        Ok(self.config.clone())
+        self.session.request_device_config(&self.events).await
     }
 }

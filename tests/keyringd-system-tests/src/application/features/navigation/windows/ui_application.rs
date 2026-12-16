@@ -61,7 +61,7 @@ impl<'a> UiApplication<'a> {
             for title in [
                 "Profile Details",
                 "Remove SSH profile",
-                "Add SSH profile",
+                "Create SSH Profile",
                 "Keyringd",
             ] {
                 if let Some(window) = self.driver.find_window_named(self.pid, title)? {

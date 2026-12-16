@@ -23,9 +23,9 @@ pub(crate) struct HybridQrView {
 impl HybridQrView {
     pub(crate) fn new(presentation: &HybridQrPresentation) -> Self {
         let root = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
-        root.set_halign(gtk4::Align::Center);
 
         let overlay = gtk4::Overlay::new();
+        overlay.set_halign(gtk4::Align::Center);
         overlay.set_size_request(CONTENT_WIDTH, HYBRID_QR_SIZE);
 
         let qr_code = QrCodeView::render(&presentation.value);

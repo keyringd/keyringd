@@ -19,12 +19,10 @@ fn assert_bluetooth_unavailable(view: &impl ProfileSetupQrViewDriver, message: &
         "Can't connect to your phone or tablet",
         "Bluetooth must be enabled on both devices.",
         message,
-        "Use a security key instead?",
-        "You can also use a connected USB security key.",
     ];
     until(&format!("Bluetooth unavailable: {message}"), || {
         let content = view.content()?;
-        Ok(content.security_key_enabled == Some(true)
+        Ok(content.security_key_enabled != Some(true)
             && expected
                 .iter()
                 .all(|text| content.texts.iter().any(|actual| actual == text)))
@@ -47,20 +45,15 @@ pub fn assert_content(progress: &ProfileSetupProgress, step: ProfileSetupStep) -
         }
         _ => anyhow::bail!("{step:?} is not an authenticator choice page"),
     };
-    for expected in [
-        instruction,
-        "Bluetooth must be enabled on both devices.",
-        "Use a security key instead?",
-        "You can also use a connected USB security key.",
-    ] {
+    for expected in [instruction, "Bluetooth must be enabled on both devices."] {
         ensure!(
             progress.texts.iter().any(|text| text == expected),
             "missing setup instruction {expected:?}: {progress:?}"
         );
     }
     ensure!(
-        progress.security_key_enabled == Some(true),
-        "Security Key choice is unavailable: {progress:?}"
+        progress.security_key_enabled != Some(true),
+        "Explicit phone route unexpectedly offers a USB switch: {progress:?}"
     );
     Ok(())
 }

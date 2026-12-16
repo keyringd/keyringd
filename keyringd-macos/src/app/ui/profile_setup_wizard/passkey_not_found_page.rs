@@ -4,15 +4,12 @@ use crate::app::ui::Layout;
 use keyringd_ui_core::text as ui_text;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{
-    NSButton, NSControlStateValueOff, NSControlStateValueOn, NSStackView,
-    NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSButton, NSControlStateValueOff, NSControlStateValueOn, NSView};
 
 use keyringd_ui_core::runtime::UiEventTarget;
 
 pub(crate) struct PasskeyNotFoundPage {
-    root: Retained<NSStackView>,
+    root: Retained<NSView>,
     try_another: Retained<NSButton>,
     create_new_passkey: Retained<NSButton>,
     _targets: Vec<Retained<ProfileSetupActionTarget>>,
@@ -42,23 +39,23 @@ impl PasskeyNotFoundPage {
             mtm,
         );
         let targets = vec![another_target, new_target];
-        let recovery_warning =
-            ProfileSetupControls::label(ui_text::PROFILE_SETUP_RECOVERY_WARNING, 13.0, false, mtm);
-        let not_found_container = ProfileSetupControls::stack(
-            &[&try_another, &create_new_passkey, &recovery_warning],
-            NSUserInterfaceLayoutOrientation::Vertical,
+        let rows = ProfileSetupControls::choice_group(
+            &[
+                (&try_another, ui_text::PROFILE_SETUP_TRY_ANOTHER_DESCRIPTION),
+                (
+                    &create_new_passkey,
+                    ui_text::PROFILE_SETUP_CREATE_INSTEAD_DESCRIPTION,
+                ),
+            ],
+            56.0,
             mtm,
         );
-        not_found_container.setSpacing(16.0);
-        recovery_warning
-            .widthAnchor()
-            .constraintEqualToAnchor(&not_found_container.widthAnchor())
-            .setActive(true);
-        parent.addSubview(&not_found_container);
-        Layout::pin_top(&not_found_container, parent);
+        Layout::height(&rows, rows.frame().size.height);
+        parent.addSubview(&rows);
+        Layout::pin_top(&rows, parent);
 
         Self {
-            root: not_found_container,
+            root: rows,
             try_another,
             create_new_passkey,
             _targets: targets,

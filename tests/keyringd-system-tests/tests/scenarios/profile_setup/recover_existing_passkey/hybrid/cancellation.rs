@@ -37,10 +37,7 @@ scenario! {
                 .unwrap();
         }
         when "Start recovery of existing Passkey" {
-            scenario_steps::profile_setup::form::submit_recovery(
-                &mut environment,
-                "cancelled-hybrid",
-            )
+            scenario_steps::profile_setup::form::start(&mut environment, "cancelled-hybrid", true, true)
             .unwrap();
         }
         then "Shows how to explore existing Passkey and how to actually read QR" {

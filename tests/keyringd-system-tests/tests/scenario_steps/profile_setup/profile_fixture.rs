@@ -1,10 +1,8 @@
 use anyhow::Result;
 use keyringd_system_tests::application::ApplicationConfiguration;
 use keyringd_system_tests::application::SystemTestApplication;
+use keyringd_system_tests::application::features::profile_setup::CompletionPageDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
-use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
-};
 use keyringd_system_tests::authenticator::UsbSecurityKey;
 use keyringd_system_tests::environment::SystemTestEnvironment;
 
@@ -44,18 +42,8 @@ where
         if index != 0 {
             environment.application().profile_setup_window().open()?;
         }
-        if p384 {
-            super::form::submit_p384_creation(&mut environment, name)?;
-        } else {
-            super::form::submit_creation(&mut environment, name)?;
-        }
-        environment
-            .application()
-            .profile_setup_window()
-            .wizard()?
-            .interaction_page()?
-            .qr_view()?
-            .press_use_security_key()?;
+        super::form::submit_creation(&mut environment, name)?;
+        super::form::create_device_key(&mut environment, p384)?;
         environment
             .application()
             .profile_setup_window()
@@ -84,14 +72,7 @@ pub fn create_recovery_source(
     key.authenticator()
         .set_approval_mode(ApprovalMode::Automatic)?;
     super::form::submit_creation(environment, name)?;
-    #[cfg(unix)]
-    environment
-        .application()
-        .profile_setup_window()
-        .wizard()?
-        .interaction_page()?
-        .qr_view()?
-        .press_use_security_key()?;
+    super::form::create_device_key(environment, false)?;
     environment
         .application()
         .profile_setup_window()

@@ -1,9 +1,7 @@
 use keyringd_system_tests::application::ApplicationConfiguration;
 use keyringd_system_tests::application::SystemTestApplication;
+use keyringd_system_tests::application::features::profile_setup::CompletionPageDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
-use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
-};
 use keyringd_system_tests::application::features::profile_setup::{
     ProfileSetupStep, ProfileSetupWizardDriver,
 };
@@ -45,19 +43,7 @@ scenario! {
                     "pin-source",
                 )
                 .unwrap();
-                scenario_steps::profile_setup::transport_choices::assert_creation(&mut environment)
-                    .unwrap();
-                environment
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+
                 let mut source_pin_entered = false;
                 for next in [
                     ProfileSetupStep::AuthorizeNewDevice,
@@ -130,19 +116,7 @@ scenario! {
                     "pin-recovered",
                 )
                 .unwrap();
-                scenario_steps::profile_setup::transport_choices::assert_recovery(&mut environment)
-                    .unwrap();
-                environment
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+
                 let mut recovery_pin_entered = false;
             }
             when "Explore/Passkey Validation with PIN Key Approve Device Key Authorization for New PC" {

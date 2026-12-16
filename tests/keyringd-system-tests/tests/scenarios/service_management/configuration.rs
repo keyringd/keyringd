@@ -12,8 +12,7 @@ use keyringd_system_tests::application::features::profile_setup::ProfileSetupWin
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
 #[cfg(target_os = "windows")]
 use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileFormPageDriver, ProfileSetupInteractionPageDriver,
-    ProfileSetupQrViewDriver,
+    CompletionPageDriver, ProfileFormPageDriver,
 };
 #[cfg(windows)]
 use keyringd_system_tests::environment::NativeSystemTestEnvironment;
@@ -197,17 +196,7 @@ scenario! {
                     .unwrap();
                 scenario_steps::profile_setup::form::submit_creation(&mut environment, "menu-ssh")
                     .unwrap();
-                environment
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+                scenario_steps::profile_setup::form::create_device_key(&mut environment, false).unwrap();
                 environment
                     .application()
                     .profile_setup_window()

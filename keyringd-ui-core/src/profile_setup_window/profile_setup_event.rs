@@ -1,14 +1,17 @@
 use super::PasskeyNotFoundChoice;
 use keyringd_core::application::RoamingKeyChoice;
-use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
 /// Repeatable input from the setup window controls.
 #[derive(Clone)]
 pub enum ProfileSetupEvent {
     NameChanged(String),
-    SignatureAlgorithmChanged(SshSignatureAlgorithm),
-    AdvancedSettingsToggled,
+    SignatureSettingsRequested,
+    SignatureChoiceChanged(usize),
+    SignatureSettingsApplied,
+    SignatureSettingsCancelled,
     RoamingKeyChanged(RoamingKeyChoice),
+    TransportChanged(keyringd_core::application::PasskeyTransport),
+    LocalAuthenticationToggled,
     SetupRequested,
     BackToSetup,
     BackRequested,
