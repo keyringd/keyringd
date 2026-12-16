@@ -19,7 +19,7 @@ impl<'a> MacosProfileSetupWizard<'a> {
     }
     pub fn wait_for(driver: &UiDriver<'a>) -> Result<Self> {
         let wizard = Self::new(driver);
-        wizard.driver.wait_value(HEADING, "Create SSH Profile")?;
+        wizard.driver.wait_value(HEADING, "Create your Profile")?;
         Ok(wizard)
     }
     pub(crate) fn current(driver: &UiDriver<'a>) -> Result<Self> {
