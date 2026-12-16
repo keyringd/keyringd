@@ -76,16 +76,26 @@ pub const PROFILE_SETUP_COMPLETED_TITLE: &str = "SSH Profile Created";
 pub const PROFILE_SETUP_FORM_DESCRIPTION: &str = "Name the profile and choose a passkey.";
 pub const PROFILE_SETUP_NAME: &str = "Profile name";
 pub const PROFILE_SETUP_NAME_PLACEHOLDER: &str = "Work, Personal, …";
-pub const PROFILE_SETUP_PASSKEY: &str = "Passkey";
-pub const PROFILE_SETUP_CREATE_PASSKEY: &str = "Create a new passkey";
-pub const PROFILE_SETUP_CREATE_PASSKEY_DESCRIPTION: &str = "Set up Keyringd for the first time";
-pub const PROFILE_SETUP_EXISTING_PASSKEY: &str = "Use an existing passkey";
+pub const PROFILE_SETUP_PASSKEY: &str = "Roaming Key";
+pub const PROFILE_SETUP_CREATE_PASSKEY: &str = "Create a new key";
+pub const PROFILE_SETUP_CREATE_PASSKEY_DESCRIPTION: &str =
+    "Start a new SSH identity and register its CA public key.";
+pub const PROFILE_SETUP_EXISTING_PASSKEY: &str = "Use an existing key";
 pub const PROFILE_SETUP_EXISTING_PASSKEY_DESCRIPTION: &str =
-    "Use an existing passkey to set up SSH on this computer";
+    "Recover your SSH identity on this computer.";
 pub const PROFILE_SETUP_CREATE_CHOICE: &str =
-    "Create a new passkey\nSet up Keyringd for the first time";
+    "Create a new key\nStart a new SSH identity and register its CA public key.";
 pub const PROFILE_SETUP_EXISTING_CHOICE: &str =
-    "Use an existing passkey\nUse an existing passkey to set up SSH on this computer";
+    "Use an existing key\nRecover your SSH identity on this computer.";
+pub const SETUP_PHONE: &str = "Phone or tablet";
+pub const SETUP_USB: &str = "USB security key";
+pub const SETUP_CA: &str = "CA signature format";
+pub const SETUP_CA_DEFAULT: &str = "Passkey · P-256";
+pub const SETUP_CA_P384: &str = "Passkey · P-384";
+pub const SETUP_CA_DEFAULT_HELP: &str =
+    "sk-ecdsa-sha2-nistp256@openssh.com · Default for broad compatibility.";
+pub const SETUP_CA_P384_HELP: &str = "sk-ecdsa-sha2-nistp384@openssh.com · Check SK P-384 support on your authenticator and every SSH server.";
+pub const SETUP_LOCAL_AUTH: &str = "Local authentication";
 pub const PROFILE_SETUP_ADVANCED: &str = "Advanced settings";
 pub const PROFILE_SETUP_ADVANCED_COLLAPSED: &str = "▸ Advanced settings";
 pub const PROFILE_SETUP_ADVANCED_EXPANDED: &str = "▾ Advanced settings";
@@ -97,12 +107,12 @@ pub const PROFILE_SETUP_ECDSA_P384_FORMAT: &str = "ecdsa-sha2-nistp384";
 pub const PROFILE_SETUP_SECURITY_KEY_FORMAT: &str = "sk-ecdsa-sha2-nistp256@openssh.com";
 pub const PROFILE_SETUP_ECDSA_DESCRIPTION: &str = "Default. Broad server compatibility.";
 pub const PROFILE_SETUP_ECDSA_P384_DESCRIPTION: &str =
-    "Requires P-384 support in the device hardware.";
+    "Requires P-384 support on this computer and the SSH server.";
 pub const PROFILE_SETUP_SECURITY_KEY_DESCRIPTION: &str = "Includes whether local authentication was performed. Requires a server that supports SSH security keys.";
 pub const PROFILE_SETUP_ECDSA_CHOICE: &str =
     "ecdsa-sha2-nistp256\nDefault. Broad server compatibility.";
 pub const PROFILE_SETUP_ECDSA_P384_CHOICE: &str =
-    "ecdsa-sha2-nistp384\nRequires P-384 support in the device hardware.";
+    "ecdsa-sha2-nistp384\nRequires P-384 support on this computer and the SSH server.";
 pub const PROFILE_SETUP_SECURITY_KEY_CHOICE: &str = "sk-ecdsa-sha2-nistp256@openssh.com\nIncludes whether local authentication was performed. Requires a server that supports SSH security keys.";
 pub const PROFILE_SETUP_FORM_HINT: &str =
     "You will choose a security key or a nearby phone or tablet after continuing.";
@@ -314,7 +324,7 @@ pub const AUTHENTICATOR_DEFAULT_DESCRIPTION: &str =
 
 pub const SECURITY_KEY_CREATE_HEADING: &str = "Approve Passkey creation";
 
-pub const SECURITY_KEY_AUTHORIZE_HEADING: &str = "Authorize this computer";
+pub const SECURITY_KEY_AUTHORIZE_HEADING: &str = "Approve this computer";
 
 pub const SECURITY_KEY_FIND_HEADING: &str = "Find the Passkey";
 
@@ -379,15 +389,15 @@ pub const SSH_CONNECTION_TEST_CERTIFICATE_DESCRIPTION: &str = "For SSH servers w
 
 pub const SSH_CONNECTION_TEST_PASSKEY_DESCRIPTION: &str = "Portable fallback key";
 
-pub const PROFILE_SETUP_CREATE_HEADING: &str = "Step 1/2 · Create Passkey";
+pub const PROFILE_SETUP_CREATE_HEADING: &str = "Create Passkey";
 
-pub const PROFILE_SETUP_FIND_HEADING: &str = "Step 1/3 · Find Passkey";
+pub const PROFILE_SETUP_FIND_HEADING: &str = "Find Passkey";
 
-pub const PROFILE_SETUP_RECOVER_PUBLIC_KEY_HEADING: &str = "Step 2/3 · Verify Passkey";
+pub const PROFILE_SETUP_RECOVER_PUBLIC_KEY_HEADING: &str = "Verify Passkey";
 
-pub const PROFILE_SETUP_AUTHORIZE_NEW_HEADING: &str = "Step 2/2 · Authorize this computer";
+pub const PROFILE_SETUP_AUTHORIZE_NEW_HEADING: &str = "Approve this computer";
 
-pub const PROFILE_SETUP_AUTHORIZE_EXISTING_HEADING: &str = "Step 3/3 · Authorize this computer";
+pub const PROFILE_SETUP_AUTHORIZE_EXISTING_HEADING: &str = "Approve this computer";
 
 pub const PROFILE_SETUP_MISSING_NAME: &str = "Enter a profile name.";
 
