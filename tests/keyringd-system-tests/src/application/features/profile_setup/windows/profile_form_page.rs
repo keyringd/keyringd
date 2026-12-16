@@ -3,10 +3,14 @@ use crate::application::platform::windows::UiDriver;
 use anyhow::{Context, Result};
 use windows::Win32::UI::Accessibility::IUIAutomationElement;
 pub struct ProfileFormPage<'a> {
+    pub(super) pid: u32,
     pub(super) driver: &'a UiDriver,
     pub(super) window: IUIAutomationElement,
 }
 impl ProfileFormPage<'_> {
+    fn settings(&self) -> Result<IUIAutomationElement> {
+        self.driver.window_named(self.pid, "Advanced settings")
+    }
     fn wait_create_enabled(&self, enabled: bool) -> Result<()> {
         self.driver
             .wait_visible(&self.window, "profile-setup-create")?;
@@ -20,23 +24,55 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
             .set_value(&self.window, "profile-setup-name", name)?;
         Ok(())
     }
+    fn show_ca_settings(&self) -> Result<()> {
+        self.driver
+            .invoke(&self.window, "profile-setup-advanced-settings")
+            .context("open signature settings")?;
+        self.driver
+            .wait_visible_named(&self.settings()?, "CA signature format")
+    }
     fn show_advanced_settings(&self) -> Result<()> {
         self.driver
-            .expand(&self.window, "profile-setup-advanced-settings")?;
+            .invoke(&self.window, "profile-setup-advanced-settings")
+            .context("open signature settings")?;
         self.driver
-            .wait_visible(&self.window, "profile-setup-signature-format")
+            .wait_visible_named(&self.settings()?, "SSH authentication signature format")
+    }
+    fn capture_settings(&self, name: &str) -> Result<()> {
+        keyringd_testkit::record_image(name, self.driver.capture(&self.settings()?)?)
+    }
+    fn close_settings(&self, apply: bool) -> Result<()> {
+        self.driver
+            .invoke_named(&self.settings()?, if apply { "OK" } else { "Cancel" })
+            .context("dismiss signature settings")?;
+        self.driver
+            .wait_window_absent(self.pid, "Advanced settings")
     }
     fn select_p384_signature_format(&self) -> Result<()> {
         self.driver
-            .select_option(&self.window, "profile-setup-signature-format", 1)
+            .select_option(&self.settings()?, "signature-options", 1)
+            .context("select P-384 in signature settings")
     }
     fn select_new_passkey(&self) -> Result<()> {
+        self.driver
+            .wait_visible(&self.window, "profile-setup-passkey-choice")?;
         self.driver
             .select_option(&self.window, "profile-setup-passkey-choice", 0)
     }
     fn select_existing_passkey(&self) -> Result<()> {
         self.driver
+            .wait_visible(&self.window, "profile-setup-passkey-choice")?;
+        self.driver
             .select_option(&self.window, "profile-setup-passkey-choice", 1)
+    }
+    fn select_location(&self, phone: bool) -> Result<()> {
+        self.driver
+            .wait_visible(&self.window, "profile-setup-location")?;
+        self.driver.select_option(
+            &self.window,
+            "profile-setup-location",
+            if phone { 0 } else { 1 },
+        )
     }
     fn submit(&mut self) -> Result<()> {
         // ValuePattern returns before the product callback updates button state.
@@ -44,11 +80,6 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
         self.driver.invoke(&self.window, "profile-setup-create")
     }
     fn content(&mut self) -> Result<super::super::ProfileSetupForm> {
-        use windows::Win32::UI::Accessibility::{
-            IUIAutomationSelectionItemPattern, UIA_SelectionItemPatternId,
-        };
-        self.driver
-            .wait_visible(&self.window, "profile-setup-name")?;
         if self
             .driver
             .contains_automation_id(&self.window, "profile-setup-error")?
@@ -59,32 +90,9 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
                     .reveal_at_bottom(&self.window, "profile-setup-error")?;
             }
         }
-        let choice = self.driver.element_named(
-            &self.window,
-            "Use an existing passkey\nUse an existing passkey to set up SSH on this computer",
-        )?;
         let create = self.driver.element(&self.window, "profile-setup-create")?;
         unsafe {
-            let selected = choice
-                .GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(
-                    UIA_SelectionItemPatternId,
-                )?
-                .CurrentIsSelected()?
-                .as_bool();
-            let new_choice = self.driver.element_named(
-                &self.window,
-                "Create a new passkey\nSet up Keyringd for the first time",
-            )?;
-            let new_selected = new_choice
-                .GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(
-                    UIA_SelectionItemPatternId,
-                )?
-                .CurrentIsSelected()?
-                .as_bool();
             Ok(super::super::ProfileSetupForm {
-                name: self.driver.text(&self.window, "profile-setup-name")?,
-                existing_passkey: selected,
-                new_passkey: new_selected,
                 create_enabled: create.CurrentIsEnabled()?.as_bool(),
                 create_label: create.CurrentName()?.display().to_string(),
                 messages: self

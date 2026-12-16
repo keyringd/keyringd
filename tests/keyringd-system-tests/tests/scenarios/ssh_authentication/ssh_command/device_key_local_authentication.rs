@@ -2,14 +2,12 @@
 use keyringd_system_tests::application::ApplicationConfiguration;
 #[cfg(windows)]
 use keyringd_system_tests::application::SystemTestApplication;
+#[cfg(target_os = "windows")]
+use keyringd_system_tests::application::features::profile_setup::CompletionPageDriver;
 #[cfg(windows)]
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 #[cfg(target_os = "windows")]
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
-#[cfg(target_os = "windows")]
-use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
-};
 
 #[cfg(windows)]
 use crate::scenario_steps;
@@ -62,13 +60,7 @@ scenario! {
                         &mut environment,
                         "cng-password",
                     )?;
-                    environment
-                        .application()
-                        .profile_setup_window()
-                        .wizard()?
-                        .interaction_page()?
-                        .qr_view()?
-                        .press_use_security_key()?;
+                    scenario_steps::profile_setup::form::create_device_key(&mut environment, false)?;
                     environment
                         .application()
                         .profile_setup_window()
@@ -227,17 +219,7 @@ scenario! {
                     "cng-password-change",
                 )
                 .unwrap();
-                environment
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+                scenario_steps::profile_setup::form::create_device_key(&mut environment, false).unwrap();
                 environment
                     .application()
                     .profile_setup_window()

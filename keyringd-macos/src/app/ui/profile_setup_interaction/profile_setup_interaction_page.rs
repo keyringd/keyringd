@@ -77,7 +77,6 @@ impl ProfileSetupInteractionPage {
         Layout::height(&use_security_key, 32.0);
         let qr_content = NSView::new(mtm);
         let qr_instruction = Self::label(13.0, false, mtm);
-        qr_instruction.setAlignment(objc2_app_kit::NSTextAlignment::Center);
         let qr_page = NSStackView::stackViewWithViews(
             &NSArray::<NSView>::from_slice(&[&*qr_instruction, &*qr_content, &*use_security_key]),
             mtm,

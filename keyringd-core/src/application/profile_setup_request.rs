@@ -4,7 +4,7 @@ use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 pub struct ProfileSetupRequest {
     pub display_name: String,
     pub roaming_key: RoamingKeyChoice,
-    pub location: Option<RoamingKeyLocation>,
+    pub location: RoamingKeyLocation,
     /// Creation format. Recovery retains the SK/WebAuthn preference and detects the curve.
     pub roaming_key_signature_algorithm: SshSignatureAlgorithm,
 }
@@ -14,7 +14,7 @@ impl ProfileSetupRequest {
         Self {
             display_name,
             roaming_key,
-            location: Some(RoamingKeyLocation::default()),
+            location: RoamingKeyLocation::default(),
             roaming_key_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP256,
         }
     }

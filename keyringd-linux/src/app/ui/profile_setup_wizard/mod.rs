@@ -1,4 +1,6 @@
 mod profile_setup_wizard_view;
+mod setup_progress;
+mod signature_window;
 pub(in crate::app::ui) use profile_setup_wizard_view::ProfileSetupWizardView;
 mod profile_form_page;
 pub(in crate::app::ui) use profile_form_page::ProfileFormPage;

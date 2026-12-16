@@ -893,7 +893,7 @@ keyringd_testkit::scenario! {
                             TrackingDeviceKeyService::default(), fido.clone(), Arc::new(MemoryRepository::default()),
                         ).unwrap();
                         let mut request = ProfileSetupRequest::new("Work".into(), choice);
-                        request.location = Some(location);
+                        request.location = location;
                         app.setup_profile(
                             &Default::default(), &Default::default(), request,
                             crate::test_support::default_setup_interaction(),

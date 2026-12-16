@@ -89,10 +89,7 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
         Passkey::curve_for_signature_algorithm(&request.roaming_key_signature_algorithm)
             .map_err(|_| OperationRejectionReason::UnsupportedRoamingKeySignatureAlgorithm)?;
         let draft = self.prepare_profile_draft(&request)?;
-        let mut fido_target = request.location.map_or(
-            FidoOperationTarget::Unselected,
-            crate::application::RoamingKeyLocation::passkey_target,
-        );
+        let mut fido_target = request.location.passkey_target();
         let roaming_key_ready = match request.roaming_key {
             RoamingKeyChoice::CreateNew => {
                 interaction.report_progress(ProfileSetupProgress::CreatingPasskey);

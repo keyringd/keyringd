@@ -29,8 +29,11 @@ pub(in crate::app::ui) struct PasskeySelectionPage {
 impl PasskeySelectionPage {
     pub(in crate::app::ui) fn new(events: UiEventTarget<ProfileSetupEvent>) -> Self {
         let group = libadwaita::PreferencesGroup::new();
-        let body = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
-        body.append(&group);
+        let body = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .vexpand(true)
+            .child(&group)
+            .build();
         let cancel = gtk4::Button::with_label(ui_text::CANCEL);
         let continue_button = gtk4::Button::with_label(ui_text::CONTINUE);
         continue_button.add_css_class("suggested-action");

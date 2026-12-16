@@ -76,7 +76,7 @@ impl<'a> WindowsProfilesWindow<'a> {
         self.driver.invoke(&self.window, "profiles-create")?;
         // The owned window is discoverable before open() finishes wiring its HWND.
         self.driver.wait_window_enabled(&self.window, false)?;
-        self.driver.window_named(self.pid, "Add SSH profile")?;
+        self.driver.window_named(self.pid, "Create SSH Profile")?;
         Ok(WindowsProfileSetupWizard::new(self.driver, self.pid))
     }
 

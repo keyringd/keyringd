@@ -1,13 +1,11 @@
 #[cfg(unix)]
 use crate::scenario_steps;
 #[cfg(unix)]
+use keyringd_system_tests::application::features::profile_setup::CompletionPageDriver;
+#[cfg(unix)]
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 #[cfg(unix)]
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
-#[cfg(unix)]
-use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
-};
 #[cfg(unix)]
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use keyringd_system_tests::application::{ApplicationConfiguration, SystemTestApplication};
@@ -42,17 +40,7 @@ scenario! {
                     .unwrap();
                 scenario_steps::profile_setup::form::submit_creation(&mut driver, "source-pc")
                     .unwrap();
-                driver
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+                scenario_steps::profile_setup::form::create_device_key(&mut driver, false).unwrap();
                 driver
                     .application()
                     .profile_setup_window()
@@ -126,17 +114,7 @@ scenario! {
                     .unwrap();
                 scenario_steps::profile_setup::form::submit_creation(&mut driver, "source-pc")
                     .unwrap();
-                driver
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+                scenario_steps::profile_setup::form::create_device_key(&mut driver, false).unwrap();
                 driver
                     .application()
                     .profile_setup_window()

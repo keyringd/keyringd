@@ -1,9 +1,13 @@
-use super::ProfileSetupInput;
+use super::{SignatureSettings, StepStatus};
+use super::{WizardPage, WizardSettings};
 #[cfg(test)]
 use crate::text;
 use keyringd_core::application::ProfileSetupFailure;
+use keyringd_core::application::ProfileSetupRequest;
+use keyringd_core::application::{DeviceKeySetupConfig, RoamingKeyLocation};
 use keyringd_core::application::{ProfileSetupProgress, RoamingKeyChoice};
 use keyringd_core::model::Profile;
+use keyringd_core::model::device_key::LocalAuthentication;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
 use super::{
@@ -25,18 +29,18 @@ use keyringd_fido_client::InteractionId;
 #[derive(Clone)]
 pub enum ProfileSetupWindowState {
     Editing {
+        wizard: WizardSettings,
         display_name: String,
         roaming_key: RoamingKeyChoice,
         signature_algorithm: SshSignatureAlgorithm,
-        advanced_settings: bool,
         notice: Option<ProfileSetupNotice>,
         page: EditingPage,
     },
     Running {
+        wizard: WizardSettings,
         display_name: String,
         roaming_key: RoamingKeyChoice,
         signature_algorithm: SshSignatureAlgorithm,
-        advanced_settings: bool,
         progress: ProfileSetupProgress,
         prompt: ProfileSetupPrompt,
     },
@@ -51,51 +55,51 @@ impl PartialEq for ProfileSetupWindowState {
         match (self, other) {
             (
                 Self::Editing {
+                    wizard: a_wizard,
                     display_name: a_display_name,
                     roaming_key: a_roaming_key,
                     signature_algorithm: a_signature_algorithm,
-                    advanced_settings: a_advanced_settings,
                     notice: a_notice,
                     page: a_page,
                 },
                 Self::Editing {
+                    wizard: b_wizard,
                     display_name: b_display_name,
                     roaming_key: b_roaming_key,
                     signature_algorithm: b_signature_algorithm,
-                    advanced_settings: b_advanced_settings,
                     notice: b_notice,
                     page: b_page,
                 },
             ) => {
-                a_display_name == b_display_name
+                a_wizard == b_wizard
+                    && a_display_name == b_display_name
                     && a_roaming_key == b_roaming_key
                     && a_signature_algorithm == b_signature_algorithm
-                    && a_advanced_settings == b_advanced_settings
                     && a_notice == b_notice
                     && a_page == b_page
             }
             (
                 Self::Running {
+                    wizard: a_wizard,
                     display_name: a_display_name,
                     roaming_key: a_roaming_key,
                     signature_algorithm: a_signature_algorithm,
-                    advanced_settings: a_advanced_settings,
                     progress: a_progress,
                     prompt: a_prompt,
                 },
                 Self::Running {
+                    wizard: b_wizard,
                     display_name: b_display_name,
                     roaming_key: b_roaming_key,
                     signature_algorithm: b_signature_algorithm,
-                    advanced_settings: b_advanced_settings,
                     progress: b_progress,
                     prompt: b_prompt,
                 },
             ) => {
-                a_display_name == b_display_name
+                a_wizard == b_wizard
+                    && a_display_name == b_display_name
                     && a_roaming_key == b_roaming_key
                     && a_signature_algorithm == b_signature_algorithm
-                    && a_advanced_settings == b_advanced_settings
                     && a_progress == b_progress
                     && a_prompt == b_prompt
             }
@@ -116,6 +120,101 @@ impl PartialEq for ProfileSetupWindowState {
 }
 
 impl ProfileSetupWindowState {
+    #[cfg(test)]
+    pub(crate) fn source_form() -> Self {
+        let mut state = Self::editing();
+        if let Self::Editing { wizard, .. } = &mut state {
+            wizard.page = WizardPage::Source;
+            wizard.intent_selected = true;
+            wizard.location = RoamingKeyLocation::SecurityKey;
+        }
+        state
+    }
+
+    fn wizard(&self) -> WizardSettings {
+        match self {
+            Self::Editing { wizard, .. } | Self::Running { wizard, .. } => *wizard,
+            Self::Completed { .. } => WizardSettings {
+                page: WizardPage::Done,
+                ..Default::default()
+            },
+        }
+    }
+    pub fn page(&self) -> WizardPage {
+        self.wizard().page
+    }
+    pub fn intent_selected(&self) -> bool {
+        self.wizard().intent_selected
+    }
+    pub fn location(&self) -> RoamingKeyLocation {
+        self.wizard().location
+    }
+    pub fn signature_draft(&self) -> Option<SignatureSettings> {
+        self.wizard().signature_draft
+    }
+
+    pub fn can_edit_signature(&self) -> bool {
+        SignatureSettings::for_page(self).is_some()
+    }
+
+    pub fn ca_p384(&self) -> bool {
+        self.wizard().ca_p384
+    }
+    pub fn local_auth(&self) -> bool {
+        self.wizard().local_auth
+    }
+    pub fn configuring_device(&self) -> bool {
+        self.page() == WizardPage::Device && self.accepts_interaction()
+    }
+    pub fn show_ca(&self) -> bool {
+        self.page() == WizardPage::Source && self.roaming_key() == RoamingKeyChoice::CreateNew
+    }
+    pub fn heading(&self) -> &'static str {
+        match self.page() {
+            WizardPage::Name => "Create your Profile",
+            WizardPage::Intent => "Set up your Roaming Key",
+            WizardPage::Source if self.is_running() => "Roaming Key",
+            WizardPage::Source if self.show_ca() => "Where do you want to create your Roaming Key?",
+            WizardPage::Source => "Where is your Roaming Key?",
+            WizardPage::Device => "Set up your Device Key",
+            WizardPage::Approval => "Approve this computer",
+            WizardPage::Done => "Profile created",
+        }
+    }
+    pub fn guidance(&self) -> &'static str {
+        match self.page() {
+            WizardPage::Name => {
+                "Give this SSH identity a name. Have your phone or USB security key ready. You’ll also create a Device Key for everyday use on this computer."
+            }
+            WizardPage::Intent => "Use one Roaming Key to approve each computer you use for SSH.",
+            WizardPage::Source if self.show_ca() => {
+                "You’ll need this device again to approve this computer. The new passkey stays on it even if you close setup."
+            }
+            WizardPage::Source => {
+                "Choose where to find your existing passkey. Its curve will be detected automatically."
+            }
+            WizardPage::Device => {
+                "Keep your Roaming Key ready to approve this computer. You can’t go back after creating the Device Key."
+            }
+            _ => "",
+        }
+    }
+    pub fn steps(&self) -> [(&'static str, StepStatus); 3] {
+        let current = match self.page() {
+            WizardPage::Name => 0,
+            WizardPage::Intent | WizardPage::Source => 1,
+            WizardPage::Device | WizardPage::Approval => 2,
+            WizardPage::Done => 3,
+        };
+        std::array::from_fn(|i| {
+            let status = match i.cmp(&current) {
+                std::cmp::Ordering::Less => StepStatus::Completed,
+                std::cmp::Ordering::Equal => StepStatus::Current,
+                std::cmp::Ordering::Greater => StepStatus::Upcoming,
+            };
+            (["Name", "Roaming Key", "Device Key"][i], status)
+        })
+    }
     pub fn name(&self) -> &str {
         match self {
             Self::Editing { display_name, .. } | Self::Running { display_name, .. } => display_name,
@@ -129,10 +228,10 @@ impl ProfileSetupWindowState {
 
     pub fn editing() -> Self {
         Self::Editing {
+            wizard: WizardSettings::default(),
             display_name: String::new(),
             roaming_key: RoamingKeyChoice::CreateNew,
             signature_algorithm: SshSignatureAlgorithm::EcdsaSha2NistP256,
-            advanced_settings: false,
             notice: None,
             page: EditingPage::Form,
         }
@@ -150,15 +249,6 @@ impl ProfileSetupWindowState {
             } => signature_algorithm.clone(),
             Self::Completed { profile, .. } => profile.device_key().signature_algorithm(),
         }
-    }
-    pub fn advanced_settings(&self) -> bool {
-        matches!(
-            self,
-            Self::Editing {
-                advanced_settings: true,
-                ..
-            }
-        )
     }
     pub fn progress(&self) -> Option<ProfileSetupProgress> {
         match self {
@@ -207,7 +297,7 @@ impl ProfileSetupWindowState {
             ProfileSetupScreen::Credentials
         } else if matches!(self.editing_page(), Some(EditingPage::PasskeyNotFound(_))) {
             ProfileSetupScreen::PasskeyNotFound
-        } else if self.is_running() {
+        } else if self.is_running() && !self.configuring_device() {
             ProfileSetupScreen::Interaction
         } else {
             ProfileSetupScreen::Form
@@ -215,21 +305,33 @@ impl ProfileSetupWindowState {
     }
 
     pub fn can_start(&self) -> bool {
-        matches!(self, Self::Editing { display_name, page: EditingPage::Form, .. } if !display_name.trim().is_empty())
+        if self.configuring_device() {
+            return true;
+        }
+        self.is_editing()
+            && !self.name().trim().is_empty()
+            && match self.page() {
+                WizardPage::Name | WizardPage::Source => true,
+                WizardPage::Intent => self.intent_selected(),
+                _ => false,
+            }
     }
 
     pub fn submit_label(&self) -> &'static str {
-        if self.error().is_some() {
+        if self.configuring_device() {
+            "Create Device Key"
+        } else if self.error().is_some() && self.page() == WizardPage::Source {
             crate::text::PROFILE_SETUP_RETRY
         } else {
-            crate::text::PROFILE_SETUP_CREATE
+            "Next"
         }
     }
 
     pub fn can_go_back(&self) -> bool {
-        self.screen() != ProfileSetupScreen::Cancelling
-            && (self.is_running()
-                || matches!(self.editing_page(), Some(EditingPage::PasskeyNotFound(_))))
+        !matches!(
+            self.page(),
+            WizardPage::Name | WizardPage::Device | WizardPage::Approval | WizardPage::Done
+        ) && self.screen() != ProfileSetupScreen::Cancelling
     }
 
     pub fn is_running(&self) -> bool {
@@ -275,6 +377,9 @@ impl ProfileSetupWindowState {
 
     pub fn interaction_presentation(&self) -> ProfileSetupInteractionPresentation {
         use ProfileSetupInteractionPresentation as Presentation;
+        if self.configuring_device() {
+            return Presentation::Hidden;
+        }
         let Self::Running {
             prompt,
             progress,
@@ -347,6 +452,16 @@ impl ComponentModel for ProfileSetupWindowState {
             Event::TrustEntriesOpened(result) => {
                 if let Self::Completed { window_error, .. } = self {
                     *window_error = result.err();
+                }
+                None
+            }
+            Event::DeviceConfigurationRequested => {
+                if self.accepts_interaction()
+                    && let Self::Running { wizard, prompt, .. } = self
+                    && wizard.page == WizardPage::Source
+                {
+                    wizard.page = WizardPage::Device;
+                    *prompt = ProfileSetupPrompt::Hidden;
                 }
                 None
             }
@@ -451,7 +566,43 @@ impl ProfileSetupWindowState {
         ) {
             return None;
         }
+        // While a sheet is open, only its actions can change the form.
+        if let Self::Editing {
+            wizard,
+            signature_algorithm,
+            ..
+        }
+        | Self::Running {
+            wizard,
+            signature_algorithm,
+            ..
+        } = self
+            && !matches!(event, Event::Dismissed)
+            && let Some(draft) = &mut wizard.signature_draft
+        {
+            match event {
+                Event::SignatureChoiceChanged(index) => draft.select(index),
+                Event::SignatureSettingsApplied => {
+                    let choice = *draft;
+                    wizard.signature_draft = None;
+                    choice.apply(wizard, signature_algorithm);
+                }
+                Event::SignatureSettingsCancelled => wizard.signature_draft = None,
+                _ => {}
+            }
+            return None;
+        }
         match event {
+            Event::SignatureSettingsRequested => {
+                if let Some(settings) = SignatureSettings::for_page(self)
+                    && let Self::Editing { wizard, .. } | Self::Running { wizard, .. } = self
+                {
+                    wizard.signature_draft = Some(settings);
+                }
+            }
+            Event::SignatureChoiceChanged(_)
+            | Event::SignatureSettingsApplied
+            | Event::SignatureSettingsCancelled => {}
             Event::NameChanged(name) => {
                 if let Self::Editing {
                     display_name,
@@ -469,7 +620,26 @@ impl ProfileSetupWindowState {
                     }
                 }
             }
+            Event::LocationChanged(location) => {
+                if let Self::Editing { wizard, notice, .. } = self
+                    && wizard.page == WizardPage::Source
+                    && wizard.location != location
+                {
+                    wizard.location = location;
+                    *notice = None;
+                }
+            }
+            Event::LocalAuthenticationToggled => {
+                if self.configuring_device()
+                    && let Self::Running { wizard, .. } = self
+                {
+                    wizard.local_auth = !wizard.local_auth;
+                }
+            }
             Event::RoamingKeyChanged(choice) => {
+                if let Self::Editing { wizard, .. } = self {
+                    wizard.intent_selected = true;
+                }
                 if let Self::Editing {
                     roaming_key,
                     notice,
@@ -488,23 +658,6 @@ impl ProfileSetupWindowState {
                     }
                 }
             }
-            Event::SignatureAlgorithmChanged(format) => {
-                if let Self::Editing {
-                    signature_algorithm,
-                    ..
-                } = self
-                {
-                    *signature_algorithm = format;
-                }
-            }
-            Event::AdvancedSettingsToggled => {
-                if let Self::Editing {
-                    advanced_settings, ..
-                } = self
-                {
-                    *advanced_settings = !*advanced_settings;
-                }
-            }
             Event::SetupRequested
             | Event::CredentialSelectionConfirmed
             | Event::PasskeyNotFoundChoiceConfirmed => return self.primary(),
@@ -515,6 +668,7 @@ impl ProfileSetupWindowState {
                     *page = EditingPage::PasskeyNotFound(choice);
                 }
             }
+            Event::BackToSetup | Event::BackRequested if !self.can_go_back() => return None,
             Event::BackToSetup | Event::BackRequested => match self {
                 Self::Running { prompt, .. } => {
                     *prompt = ProfileSetupPrompt::Cancelling {
@@ -522,13 +676,28 @@ impl ProfileSetupWindowState {
                     };
                     return Some(Command::CancelOperation);
                 }
-                Self::Editing { page, notice, .. } => {
+                Self::Editing {
+                    page,
+                    notice,
+                    wizard,
+                    ..
+                } => {
+                    if *page == EditingPage::Form {
+                        wizard.page = if wizard.page == WizardPage::Source {
+                            WizardPage::Intent
+                        } else {
+                            WizardPage::Name
+                        };
+                    }
                     *page = EditingPage::Form;
                     *notice = None;
                 }
                 Self::Completed { .. } => {}
             },
             Event::Dismissed => {
+                if let Self::Editing { wizard, .. } | Self::Running { wizard, .. } = self {
+                    wizard.signature_draft = None;
+                }
                 if let Self::Running { prompt, .. } = self {
                     *prompt = ProfileSetupPrompt::Cancelling { close_window: true };
                     return Some(Command::CancelOperation);
@@ -593,7 +762,24 @@ impl ProfileSetupWindowState {
     fn primary(&mut self) -> Option<ProfileSetupWindowCommand> {
         use ProfileSetupWindowCommand as Command;
         match self {
-            Self::Running { prompt, .. } => {
+            Self::Running {
+                prompt,
+                wizard,
+                signature_algorithm,
+                ..
+            } => {
+                if wizard.page == WizardPage::Device {
+                    wizard.page = WizardPage::Approval;
+                    *prompt = ProfileSetupPrompt::Preparing;
+                    return Some(Command::ConfigureDeviceKey(DeviceKeySetupConfig {
+                        signature_algorithm: signature_algorithm.clone(),
+                        local_authentication: if wizard.local_auth {
+                            LocalAuthentication::Required
+                        } else {
+                            LocalAuthentication::NotRequired
+                        },
+                    }));
+                }
                 if let ProfileSetupPrompt::CredentialSelection(selection) = prompt {
                     let selected = selection
                         .selected_id()
@@ -604,10 +790,10 @@ impl ProfileSetupWindowState {
             }
             Self::Completed { .. } => return Some(Command::CloseWindow),
             Self::Editing {
+                wizard,
                 display_name,
                 roaming_key,
                 signature_algorithm,
-                advanced_settings,
                 notice,
                 page,
             } => {
@@ -626,16 +812,46 @@ impl ProfileSetupWindowState {
                     *notice = Some(ProfileSetupNotice::MissingName);
                     return None;
                 }
-                let request = ProfileSetupInput {
+                if Profile::validate_display_name(display_name.trim()).is_err() {
+                    use keyringd_core::application::{ApplicationError, OperationRejectionReason};
+                    wizard.page = WizardPage::Name;
+                    let error = ApplicationError::OperationRejected(
+                        OperationRejectionReason::InvalidProfileName,
+                    );
+                    *notice = Some(ProfileSetupNotice::OperationFailed(error.user_message()));
+                    return None;
+                }
+                match wizard.page {
+                    WizardPage::Name => {
+                        wizard.page = WizardPage::Intent;
+                        return None;
+                    }
+                    WizardPage::Intent => {
+                        if wizard.intent_selected {
+                            wizard.page = WizardPage::Source;
+                        }
+                        return None;
+                    }
+                    WizardPage::Source => {}
+                    _ => return None,
+                }
+                let request = ProfileSetupRequest {
                     display_name: display_name.trim().to_owned(),
                     roaming_key: *roaming_key,
-                    device_key_signature_algorithm: signature_algorithm.clone(),
+                    location: wizard.location,
+                    roaming_key_signature_algorithm: if wizard.ca_p384
+                        && *roaming_key == RoamingKeyChoice::CreateNew
+                    {
+                        SshSignatureAlgorithm::SkEcdsaSha2NistP384
+                    } else {
+                        SshSignatureAlgorithm::SkEcdsaSha2NistP256
+                    },
                 };
                 *self = Self::Running {
                     display_name: request.display_name.clone(),
                     roaming_key: request.roaming_key,
-                    signature_algorithm: request.device_key_signature_algorithm.clone(),
-                    advanced_settings: *advanced_settings,
+                    wizard: *wizard,
+                    signature_algorithm: signature_algorithm.clone(),
                     progress: ProfileSetupProgress::Starting,
                     prompt: ProfileSetupPrompt::Hidden,
                 };
@@ -651,10 +867,10 @@ impl ProfileSetupWindowState {
     ) -> Option<ProfileSetupWindowCommand> {
         let close_window = self.is_closing();
         let Self::Running {
+            wizard,
             display_name,
             roaming_key,
             signature_algorithm,
-            advanced_settings,
             ..
         } = self
         else {
@@ -681,10 +897,19 @@ impl ProfileSetupWindowState {
                     }
                 };
                 Self::Editing {
+                    wizard: WizardSettings {
+                        page: WizardPage::Source,
+                        signature_draft: None,
+                        ..*wizard
+                    },
                     display_name: display_name.clone(),
-                    roaming_key: *roaming_key,
+                    roaming_key: if matches!(wizard.page, WizardPage::Device | WizardPage::Approval)
+                    {
+                        RoamingKeyChoice::Existing
+                    } else {
+                        *roaming_key
+                    },
                     signature_algorithm: signature_algorithm.clone(),
-                    advanced_settings: *advanced_settings,
                     notice: Some(notice),
                     page,
                 }
@@ -719,6 +944,7 @@ impl ProfileSetupWindowState {
             prompt,
             progress,
             roaming_key,
+            wizard,
             ..
         } = self
         else {
@@ -758,7 +984,8 @@ impl ProfileSetupWindowState {
                     value,
                     context,
                     unavailable,
-                    security_key_available,
+                    security_key_available: security_key_available
+                        && wizard.location != RoamingKeyLocation::PhoneOrTablet,
                 });
                 return Some(ProfileSetupWindowCommand::Acknowledge(presented));
             }
@@ -805,7 +1032,12 @@ impl ProfileSetupWindowState {
                 }
                 return Some(ProfileSetupWindowCommand::Acknowledge(acknowledged));
             }
-            Command::CancelOperation => return self.input(ProfileSetupEvent::BackRequested),
+            Command::CancelOperation => {
+                *prompt = ProfileSetupPrompt::Cancelling {
+                    close_window: false,
+                };
+                return Some(ProfileSetupWindowCommand::CancelOperation);
+            }
             Command::ActivateUsb(operation_id) => {
                 return self.input(ProfileSetupEvent::UseSecurityKeyRequested(operation_id));
             }
@@ -824,9 +1056,145 @@ mod tests {
 
     keyringd_testkit::scenario! {
         group "ProfileSetupWindowState::update" {
+            case "Reject invalid names before choosing a Roaming Key" {
+                verify "preserve input and allow correction at the character limit" {
+                    let mut state = ProfileSetupWindowState::default();
+                    for name in ["a".repeat(81), "bad\nname".to_owned()] {
+                        state.update(ProfileSetupEvent::NameChanged(name.clone()).into());
+                        assert!(state.update(ProfileSetupEvent::SetupRequested.into()).is_none());
+                        assert_eq!(state.page(), WizardPage::Name);
+                        assert_eq!(state.name(), name);
+                        assert!(state.error().is_some());
+                    }
+                    let valid = format!(" {} ", "名".repeat(80));
+                    state.update(ProfileSetupEvent::NameChanged(valid).into());
+                    assert!(state.error().is_none());
+                    assert!(state.update(ProfileSetupEvent::SetupRequested.into()).is_none());
+                    assert_eq!(state.page(), WizardPage::Intent);
+                }
+            }
+            case "Signature settings isolate the draft from the underlying wizard" {
+                verify "cancel discards the draft and only an explicit apply changes the next initial selection" {
+                    use ProfileSetupEvent as Input;
+                    let mut state = ProfileSetupWindowState::source_form();
+                    state.update(Input::NameChanged("Work".into()).into());
+                    state.update(Input::SignatureSettingsRequested.into());
+                    state.update(Input::SignatureChoiceChanged(1).into());
+                    state.update(Input::SignatureChoiceChanged(2).into());
+                    assert!(state.update(Input::SetupRequested.into()).is_none());
+                    state.update(Input::BackRequested.into());
+                    assert_eq!(state.page(), WizardPage::Source);
+                    assert_eq!(state.signature_draft().unwrap().selected(),1);
+                    assert!(!state.ca_p384());
+                    state.update(Input::SignatureSettingsCancelled.into());
+                    state.update(Input::SignatureSettingsApplied.into());
+                    assert!(state.signature_draft().is_none());
+                    state.update(Input::SignatureSettingsRequested.into());
+                    assert_eq!(state.signature_draft().unwrap().selected(),0);
+                    state.update(Input::SignatureChoiceChanged(1).into());
+                    state.update(Input::SignatureSettingsApplied.into());
+                    assert!(state.ca_p384());
+                    assert!(state.signature_draft().is_none());
+                    state.update(Input::SignatureSettingsRequested.into());
+                    assert_eq!(state.signature_draft().unwrap().selected(),1);
+                }
+            }
+            case "A single running setup receives the Device Key configuration exactly once" {
+                verify "require explicit choices, keep format defaults separate and retry from recovery" {
+                    use ProfileSetupEvent as Input;
+                    let mut state = ProfileSetupWindowState::default();
+                    assert_eq!(state.page(), WizardPage::Name);
+                    assert!(!state.can_go_back());
+                    assert!(!state.can_start());
+                    state.update(Input::NameChanged("Work".into()).into());
+                    assert!(state.update(Input::SetupRequested.into()).is_none());
+                    assert_eq!(state.page(), WizardPage::Intent);
+                    assert_eq!(state.name(), "Work");
+                    assert_eq!(state.steps(), [("Name", StepStatus::Completed), ("Roaming Key", StepStatus::Current), ("Device Key", StepStatus::Upcoming)]);
+                    assert!(!state.can_start());
+                    state.update(Input::RoamingKeyChanged(RoamingKeyChoice::CreateNew).into());
+                    state.update(Input::SetupRequested.into());
+                    assert_eq!(state.page(), WizardPage::Source);
+                    assert_eq!(state.location(), RoamingKeyLocation::PhoneOrTablet);
+                    assert!(state.can_start());
+                    state.update(Input::SignatureSettingsRequested.into());
+                    assert_eq!(state.signature_draft().unwrap().selected(),0);
+                    state.update(Input::SignatureChoiceChanged(1).into());
+                    state.update(Input::SignatureSettingsApplied.into());
+                    assert!(state.ca_p384());
+                    state.update(Input::BackRequested.into());
+                    assert_eq!(state.page(), WizardPage::Intent);
+                    state.update(Input::SetupRequested.into());
+                    assert!(matches!(state.update(Input::SetupRequested.into()),
+                        Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
+                            location: RoamingKeyLocation::PhoneOrTablet,
+                            roaming_key_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP384, ..
+                        }))));
+                    state.update(ProfileSetupWindowEvent::DeviceConfigurationRequested);
+                    assert!(state.is_running() && state.configuring_device());
+                    assert_eq!(state.steps()[2].1, StepStatus::Current);
+                    assert_eq!(state.screen(), ProfileSetupScreen::Form);
+                    assert!(!state.can_go_back());
+                    assert_eq!(state.signature_algorithm(), SshSignatureAlgorithm::EcdsaSha2NistP256);
+                    assert!(state.update(Input::BackRequested.into()).is_none());
+                    state.update(Input::LocalAuthenticationToggled.into());
+                    state.update(Input::SignatureSettingsRequested.into());
+                    state.update(Input::SignatureChoiceChanged(1).into());
+                    assert_eq!(state.signature_algorithm(),SshSignatureAlgorithm::EcdsaSha2NistP256);
+                    state.update(Input::SignatureSettingsApplied.into());
+                    assert!(matches!(state.update(Input::SetupRequested.into()),
+                        Some(ProfileSetupWindowCommand::ConfigureDeviceKey(DeviceKeySetupConfig {
+                            signature_algorithm: SshSignatureAlgorithm::EcdsaSha2NistP384,
+                            local_authentication: LocalAuthentication::Required,
+                        }))));
+                    assert!(state.update(Input::SetupRequested.into()).is_none());
+                    assert!(state.update(Input::BackRequested.into()).is_none());
+                    assert_eq!(state.page(), WizardPage::Approval);
+                    state.update(ProfileSetupWindowEvent::Finished(Arc::new(Err(
+                        ProfileSetupFailure::Failed(ApplicationError::InvariantViolation("approval failed".into()))
+                    ))));
+                    assert_eq!(state.submit_label(), "Try again");
+                    assert!(state.local_auth());
+                    assert_eq!(state.signature_algorithm(), SshSignatureAlgorithm::EcdsaSha2NistP384);
+                    assert!(matches!(state.update(Input::SetupRequested.into()),
+                        Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
+                            roaming_key: RoamingKeyChoice::Existing, location: RoamingKeyLocation::PhoneOrTablet, ..
+                        }))));
+                }
+            }
+        }
+    }
+
+    keyringd_testkit::scenario! {
+        group "ProfileSetupWindowState::update" {
+            case "Phone setup stays on the selected transport even when USB is available" {
+                verify "hide and reject the USB switch for an explicit phone selection" {
+                    let mut state = ProfileSetupWindowState::source_form();
+                    state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
+                    state.update(ProfileSetupEvent::LocationChanged(RoamingKeyLocation::PhoneOrTablet).into());
+                    state.update(ProfileSetupEvent::SetupRequested.into());
+                    state.update(ProfileSetupWindowEvent::Progressed(ProfileSetupProgress::CreatingPasskey));
+                    state.update(key(KeyOperationCommand::PresentHybridQr {
+                        prompt_id: request_id(1),
+                        presented: tokio::sync::oneshot::channel().0,
+                        replace_active: false,
+                        value: "FIDO:/test".into(),
+                        context: None,
+                        unavailable: None,
+                        security_key_available: true,
+                    }));
+                    assert!(matches!(state.interaction_presentation(), Presentation::HybridQr(qr) if !qr.security_key_available));
+                    assert!(state.update(ProfileSetupEvent::UseSecurityKeyRequested(OperationId::new(1)).into()).is_none());
+                }
+            }
+        }
+    }
+
+    keyringd_testkit::scenario! {
+        group "ProfileSetupWindowState::update" {
             case "Interaction snapshot follows prompt changes and hides during selection" {
                 verify "expose the current prompt in the snapshot and hide it during candidate selection" {
-                    let mut state = ProfileSetupWindowState::editing();
+                    let mut state = ProfileSetupWindowState::source_form();
                     assert!(matches!(
                         state.interaction_presentation(),
                         Presentation::Hidden
@@ -914,7 +1282,7 @@ mod tests {
                             ],
                         ),
                     ] {
-                        let mut state = ProfileSetupWindowState::editing();
+                        let mut state = ProfileSetupWindowState::source_form();
                         state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
                         state.update(ProfileSetupEvent::RoamingKeyChanged(choice).into());
                         state.update(ProfileSetupEvent::SetupRequested.into());
@@ -937,7 +1305,7 @@ mod tests {
         group "ProfileSetupWindowState::update" {
             case "Selected key presence replaces the pin prompt" {
                 verify "show the chosen key's presence prompt and clear the preceding PIN prompt" {
-                    let mut state = ProfileSetupWindowState::editing();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     state.update(ProfileSetupWindowEvent::PinRequested { request_id: request_id(1), prompt: SecurityKeyPinPrompt::Existing {
@@ -966,7 +1334,7 @@ mod tests {
         group "ProfileSetupWindowState::update" {
             case "Submitting pin shows security key presence" {
                 verify "replace PIN entry with the touch-instruction screen after submit" {
-                    let mut state = ProfileSetupWindowState::editing();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     state.update(ProfileSetupWindowEvent::PinRequested { request_id: request_id(1), prompt: SecurityKeyPinPrompt::Existing {
@@ -1009,7 +1377,7 @@ mod tests {
         group "ProfileSetupWindowState::update" {
             case "Choosing security key replaces qr page even when qr remains available" {
                 verify "show security-key instructions immediately after the user switches from QR" {
-                    let mut state = ProfileSetupWindowState::editing();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     state.update(key(KeyOperationCommand::PresentHybridQr { prompt_id: request_id(1), presented: tokio::sync::oneshot::channel().0, replace_active: false,
@@ -1054,7 +1422,7 @@ mod tests {
         group "ProfileSetupWindowState::update" {
             case "Later hybrid steps cannot offer a security key switch" {
                 verify "suppress USB switching after a Hybrid authenticator has been selected" {
-                    let mut state = ProfileSetupWindowState::editing();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     state.update(ProfileSetupWindowEvent::Progressed(
@@ -1084,7 +1452,7 @@ mod tests {
         group "ProfileSetupWindowState::update" {
             case "Passkey not found choices keep retry and new key distinct" {
                 verify "map the two choices to separate recovery and creation actions" {
-                    let mut state = ProfileSetupWindowState::editing();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
                     state.update(ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::Existing).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
@@ -1101,7 +1469,7 @@ mod tests {
                     let retry = state.update(ProfileSetupEvent::PasskeyNotFoundChoiceConfirmed.into());
                     assert!(matches!(
                         retry,
-                        Some(ProfileSetupWindowCommand::Start(ProfileSetupInput {
+                        Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
                             roaming_key: RoamingKeyChoice::Existing,
                             ..
                         }))
@@ -1141,7 +1509,7 @@ mod tests {
         group "ProfileSetupWindowState::update" {
             case "Start is synchronous and duplicate requests do not start another operation" {
                 verify "enter the running state before dispatch and ignore a second start event" {
-                    let mut state = ProfileSetupWindowState::editing();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged(" Work ".into()).into());
                     assert!(matches!(
                         state.update(ProfileSetupEvent::SetupRequested.into()),
@@ -1160,7 +1528,7 @@ mod tests {
         group "ProfileSetupWindowState::update" {
             case "Cancellation ignores late prompts until cleanup finishes" {
                 verify "ignore new prompts after cancellation and wait for cleanup before leaving the running state" {
-                    let mut state = ProfileSetupWindowState::editing();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     state.update(ProfileSetupEvent::BackRequested.into());
@@ -1195,18 +1563,17 @@ mod tests {
         group "ProfileSetupWindowState::update" {
             case "Failure retains settings for retry and late completion is ignored" {
                 verify "restore the editable request and ignore additional completion events" {
-                    let mut state = ProfileSetupWindowState::editing();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
-                    state.update(ProfileSetupEvent::SignatureAlgorithmChanged(
-                        SshSignatureAlgorithm::SkEcdsaSha2NistP256,
-                    ).into());
-                    state.update(ProfileSetupEvent::AdvancedSettingsToggled.into());
                     state.update(ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::Existing).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
+                    state.update(ProfileSetupWindowEvent::DeviceConfigurationRequested);
+                    state.update(ProfileSetupEvent::SignatureSettingsRequested.into());
+                    state.update(ProfileSetupEvent::SignatureChoiceChanged(2).into());
+                    state.update(ProfileSetupEvent::SignatureSettingsApplied.into());
                     state.update(ProfileSetupWindowEvent::Finished(std::sync::Arc::new(Err(
                         ProfileSetupFailure::Failed(ApplicationError::InvariantViolation("test failure".into())),
                     ))));
-                    assert!(state.advanced_settings());
                     assert_eq!(state.signature_algorithm(), SshSignatureAlgorithm::SkEcdsaSha2NistP256);
                     assert_eq!(state.roaming_key(), RoamingKeyChoice::Existing);
                     let settled = state.clone();
@@ -1216,8 +1583,7 @@ mod tests {
                     assert!(state == settled);
                     assert!(matches!(
                         state.update(ProfileSetupEvent::SetupRequested.into()),
-                        Some(ProfileSetupWindowCommand::Start(ProfileSetupInput {
-                            device_key_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP256,
+                        Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
                             roaming_key: RoamingKeyChoice::Existing,
                             ..
                         }))
@@ -1228,7 +1594,7 @@ mod tests {
     }
 
     fn failed_form() -> ProfileSetupWindowState {
-        let mut state = ProfileSetupWindowState::editing();
+        let mut state = ProfileSetupWindowState::source_form();
         state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
         state.update(ProfileSetupEvent::SetupRequested.into());
         state.update(ProfileSetupWindowEvent::Finished(std::sync::Arc::new(Err(
@@ -1252,7 +1618,8 @@ mod tests {
                     for event in [
                         ProfileSetupEvent::NameChanged("Work".into()),
                         ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::CreateNew),
-                        ProfileSetupEvent::SignatureAlgorithmChanged(SshSignatureAlgorithm::EcdsaSha2NistP256),
+                        ProfileSetupEvent::SignatureSettingsRequested,
+                        ProfileSetupEvent::SignatureSettingsApplied,
                     ] {
                         state.update(event.into());
                         assert!(state.notice() == notice.as_ref());
@@ -1288,7 +1655,7 @@ mod tests {
         group "ProfileSetupWindowState::update" {
             case "Start Setup with a valid request and issue a command" {
                 given "Prepare ProfileSetupWindowState, ProfileSetupEvent, RoamingKeyChoice" {
-                    let mut state = ProfileSetupWindowState::editing();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged(" Work ".to_owned()).into());
                     state.update(ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::Existing).into());
                 }
@@ -1298,7 +1665,7 @@ mod tests {
                 then "Start Setup with a valid request and issue a command" {
                     assert!(matches!(
                         command,
-                        Some(ProfileSetupWindowCommand::Start(ProfileSetupInput {
+                        Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
                             display_name,
                             roaming_key: RoamingKeyChoice::Existing,
                             ..
@@ -1309,7 +1676,7 @@ mod tests {
             }
             case "Do not issue commands with an empty name to keep it edited" {
                 given "Prepare ProfileSetupWindowState" {
-                    let mut state = ProfileSetupWindowState::editing();
+                    let mut state = ProfileSetupWindowState::source_form();
                 }
                 when "Call State.Update" {
                     let command = state.update(ProfileSetupEvent::SetupRequested.into());
@@ -1324,7 +1691,7 @@ mod tests {
             }
             case "Display the guide page in Wizard when Passkey is missing" {
                 given "Prepare ProfileSetupWindowState, ProfileSetUpEvent" {
-                    let mut state = ProfileSetupWindowState::editing();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
                     state.update(ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::Existing).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
@@ -1355,7 +1722,7 @@ mod tests {
             }
             case "The Key Operation display is owned by the Profile Setup Window State" {
                 given "Prepare ProfileSetupWindowState, ProfileSetUpEvent" {
-                    let mut state = ProfileSetupWindowState::editing();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                 }
@@ -1437,7 +1804,7 @@ mod tests {
     }
 
     fn running() -> ProfileSetupWindowState {
-        let mut state = ProfileSetupWindowState::default();
+        let mut state = ProfileSetupWindowState::source_form();
         state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
         assert!(matches!(
             state.update(ProfileSetupEvent::SetupRequested.into()),
@@ -1475,6 +1842,23 @@ mod tests {
 
     keyringd_testkit::scenario! {
         group "ProfileSetupWindowState::update" {
+            case "Closing the wizard while editing a Device Key signature" {
+                verify "discard the draft and cancel the running setup once" {
+                    use ProfileSetupEvent as Input;
+                    let mut state = running();
+                    state.update(Input::SignatureSettingsRequested.into());
+                    assert!(state.signature_draft().is_none());
+                    state.update(ProfileSetupWindowEvent::DeviceConfigurationRequested);
+                    state.update(Input::SignatureSettingsRequested.into());
+                    state.update(Input::SignatureChoiceChanged(2).into());
+                    assert_eq!(state.signature_draft().unwrap().selected(), 2);
+                    assert!(matches!(state.update(Input::Dismissed.into()), Some(ProfileSetupWindowCommand::CancelOperation)));
+                    assert!(state.signature_draft().is_none());
+                    assert!(state.update(Input::SignatureSettingsApplied.into()).is_none());
+                    assert!(state.is_closing());
+                    assert_eq!(state.signature_algorithm(), SshSignatureAlgorithm::EcdsaSha2NistP256);
+                }
+            }
             case "Close waits for cleanup and does not leak into the next setup" {
                 verify "defer closing until cleanup completes and clear the close intent before reuse" {
                     let mut state = running();
@@ -1750,10 +2134,9 @@ mod tests {
         group "ProfileSetupWindowState::update" {
             case "Missing passkey retry restarts recovery and new passkey choice returns to the form" {
                 verify "restart recovery directly on Retry and return to editing on Create New" {
-                    let mut state = ProfileSetupWindowState::default();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
                     state.update(ProfileSetupEvent::RoamingKeyChanged(RoamingKeyChoice::Existing).into());
-                    state.update(ProfileSetupEvent::SignatureAlgorithmChanged(SshSignatureAlgorithm::SkEcdsaSha2NistP256).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     let missing = || {
                         ProfileSetupWindowEvent::Finished(Arc::new(Err(ProfileSetupFailure::PasskeyNotFound)))
@@ -1761,9 +2144,8 @@ mod tests {
                     state.update(missing());
                     assert!(matches!(
                         state.update(ProfileSetupEvent::PasskeyNotFoundChoiceConfirmed.into()),
-                        Some(ProfileSetupWindowCommand::Start(ProfileSetupInput {
+                        Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
                             roaming_key: RoamingKeyChoice::Existing,
-                            device_key_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                             ..
                         }))
                     ));
@@ -1780,7 +2162,7 @@ mod tests {
                     assert_eq!(state.roaming_key(), RoamingKeyChoice::CreateNew);
                     assert!(matches!(
                         state.update(ProfileSetupEvent::SetupRequested.into()),
-                        Some(ProfileSetupWindowCommand::Start(ProfileSetupInput {
+                        Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
                             roaming_key: RoamingKeyChoice::CreateNew,
                             ..
                         }))

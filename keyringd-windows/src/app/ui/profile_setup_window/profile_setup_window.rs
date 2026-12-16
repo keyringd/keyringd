@@ -48,8 +48,8 @@ impl ProfileSetupWindow {
         let window_handle = self.window_handle.clone();
         let created_window = CreatedReactorWindowLocator::begin()?;
         ReactorWindow::new()
-            .title(ui_text::PROFILE_SETUP_WINDOW_TITLE)
-            .inner_size(crate::app::ui::PASSKEY_DIALOG_WIDTH, 500.0)
+            .title(ui_text::PROFILE_SETUP_TITLE)
+            .inner_size(824.0, 528.0)
             .backdrop(Backdrop::Mica)
             .render(move |cx| self.render(cx))?;
 
@@ -76,15 +76,15 @@ impl ProfileSetupWindow {
         events.bind(UiEventTarget::new(move |event| {
             Self::dispatch(&set_state, &handler, event, operation_window.get())
         }));
-        let height = if state.is_running() || state.advanced_settings() {
-            690
-        } else {
-            500
-        };
-        Self::resize(cx, self.window_handle.clone(), height);
         let interaction = state.interaction_presentation();
         let view_events = events.target().map(ProfileSetupWindowEvent::from);
-        ProfileSetupWizardView::render(cx, &state, &interaction, view_events)
+        ProfileSetupWizardView::render(
+            cx,
+            &state,
+            &interaction,
+            view_events,
+            self.window_handle.clone(),
+        )
     }
 
     fn dispatch(
@@ -121,55 +121,6 @@ impl ProfileSetupWindow {
                 let _ = DrawMenuBar(window);
             }
         }
-    }
-
-    fn resize(cx: &mut RenderCx, window_handle: Rc<Cell<usize>>, height: i32) {
-        cx.use_effect(height, move || {
-            use windows::Win32::Foundation::RECT;
-            use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
-            use windows::Win32::UI::WindowsAndMessaging::{
-                GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetWindowLongW, SWP_NOACTIVATE, SWP_NOMOVE,
-                SWP_NOZORDER, SetWindowPos, WINDOW_EX_STYLE, WINDOW_STYLE,
-            };
-            let window = HWND(window_handle.get() as *mut _);
-            if window.0.is_null() {
-                return;
-            }
-            unsafe {
-                let dpi = GetDpiForWindow(window);
-                let mut current = RECT::default();
-                if GetClientRect(window, &mut current).is_err() {
-                    return;
-                }
-                let mut bounds = RECT {
-                    left: 0,
-                    top: 0,
-                    right: ((crate::app::ui::PASSKEY_DIALOG_WIDTH * f64::from(dpi) / 96.0).round()
-                        as i32)
-                        .max(current.right - current.left),
-                    bottom: (height * dpi as i32 / 96).max(current.bottom - current.top),
-                };
-                if AdjustWindowRectExForDpi(
-                    &mut bounds,
-                    WINDOW_STYLE(GetWindowLongW(window, GWL_STYLE) as u32),
-                    false,
-                    WINDOW_EX_STYLE(GetWindowLongW(window, GWL_EXSTYLE) as u32),
-                    dpi,
-                )
-                .is_ok()
-                {
-                    let _ = SetWindowPos(
-                        window,
-                        None,
-                        0,
-                        0,
-                        bounds.right - bounds.left,
-                        bounds.bottom - bounds.top,
-                        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
-                    );
-                }
-            }
-        });
     }
 
     pub(super) fn close(value: usize) {

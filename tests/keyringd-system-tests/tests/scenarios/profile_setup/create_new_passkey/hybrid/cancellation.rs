@@ -37,10 +37,7 @@ scenario! {
                 .unwrap();
         }
         when "Start creating a new Passkey" {
-            scenario_steps::profile_setup::form::submit_creation(
-                &mut environment,
-                "cancelled-hybrid",
-            )
+            scenario_steps::profile_setup::form::start(&mut environment, "cancelled-hybrid", false, true)
             .unwrap();
         }
         then "Shows how to create a new Passkey and how to actually read it" {

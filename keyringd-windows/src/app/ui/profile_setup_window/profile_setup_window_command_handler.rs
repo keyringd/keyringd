@@ -75,7 +75,7 @@ impl ProfileSetupWindowCommandHandler {
                 let updates = flow.take_events();
                 let cancellation = flow.cancellation_token();
                 let session = Arc::new(ProfileSetupSession::new(
-                    &request,
+                    request.roaming_key,
                     cancellation,
                     self.events.clone(),
                 ));
@@ -103,6 +103,12 @@ impl ProfileSetupWindowCommandHandler {
                         events.send(ProfileSetupWindowEvent::Finished(Arc::new(result)));
                     });
                 });
+                None
+            }
+            ProfileSetupWindowCommand::ConfigureDeviceKey(config) => {
+                if let Some(session) = self.session.get_cloned() {
+                    session.answer_device_config(config);
+                }
                 None
             }
             ProfileSetupWindowCommand::SelectCredential(result) => {
