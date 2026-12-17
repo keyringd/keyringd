@@ -30,9 +30,7 @@ impl PinPromptWindow {
         events: UiEventSender<KeyOperationEvent>,
     ) -> Rc<Self> {
         let alert = NSAlert::new(mtm);
-        alert.setMessageText(&NSString::from_str(
-            keyringd_ui_core::pin_prompt_window::pin_heading(prompt.is_new()),
-        ));
+        alert.setMessageText(&NSString::from_str(prompt.heading()));
         alert.setInformativeText(&NSString::from_str(
             &keyringd_ui_core::pin_prompt_window::pin_explanation(
                 prompt.reason(),

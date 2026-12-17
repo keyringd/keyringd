@@ -1,6 +1,7 @@
 use crate::PivCurve;
 use crate::recovery_certificate::RecoveryCertificate;
 use anyhow::{Context, Result, ensure};
+use keyringd_core::application::PivFailure;
 use keyringd_core::{model::roaming_key::PivKey, service::PivService};
 use sha2::{Digest, Sha256, Sha384};
 use x509_cert::{
@@ -50,7 +51,7 @@ impl YubiKeyPiv {
 
     fn session(&self) -> Result<Session> {
         let mut session = open(&self.reader)?;
-        ensure!(session.get_serial()? == self.serial, "unexpected YubiKey");
+        ensure!(session.get_serial()? == self.serial, PivFailure::Changed);
         Ok(session)
     }
 }
@@ -74,6 +75,20 @@ impl YubiKeyPiv {
         curve: PivCurve,
         management: Option<&ManagementKey>,
     ) -> Result<PivKey> {
+        self.create(
+            curve,
+            management,
+            |_| anyhow::bail!(PivFailure::Management),
+            || Ok(()),
+        )
+    }
+    pub(crate) fn create(
+        &self,
+        curve: PivCurve,
+        management: Option<&ManagementKey>,
+        manual: impl FnOnce(yubikit::piv::ManagementKeyType) -> Result<ManagementKey>,
+        before_write: impl FnOnce() -> Result<()>,
+    ) -> Result<PivKey> {
         let mut session = self.session()?;
         let pin = (self.pin)()?;
         session.verify_pin(&pin)?;
@@ -81,24 +96,23 @@ impl YubiKeyPiv {
             Some(key) => session.authenticate(key)?,
             None => {
                 let entries = Zeroizing::new(piv_util::get_pivman_protected_data(&mut session)?);
-                let (_, bytes) = entries
+                let key = if let Some((_, bytes)) = entries
                     .iter()
                     .find(|(tag, _)| *tag == piv_util::TAG_PIVMAN_KEY)
-                    .context("no PIN-protected management key")?;
-                let key = ManagementKey::new(session.management_key_type(), bytes)?;
-                session.authenticate(&key)?;
+                {
+                    ManagementKey::new(session.management_key_type(), bytes)?
+                } else {
+                    manual(session.management_key_type())?
+                };
+                session.authenticate(&key).context(PivFailure::Management)?;
             }
         }
-        let slot = empty_slot(&mut session).context("no confirmed empty retired PIV slot")?;
+        let slot = empty_slot(&mut session).context(PivFailure::NoSlot)?;
+        before_write()?;
         let (kind, hash) = curve.parameters();
         let generated = session
             .generate_key(slot, kind, PinPolicy::Always, TouchPolicy::Always)
-            .with_context(|| {
-                format!(
-                    "could not confirm key generation in slot {:02X}",
-                    slot as u8
-                )
-            })?;
+            .context(PivFailure::Uncertain(slot as u8))?;
         // Never delete or retry generation after an ambiguous failure.
         let mut finish = || -> Result<PivKey> {
             let spki = generated.to_spki()?;
@@ -111,12 +125,7 @@ impl YubiKeyPiv {
             session.put_certificate(slot, &cert, false)?;
             recover(&mut session, slot)
         };
-        finish().with_context(|| {
-            format!(
-                "key generated in slot {:02X} but recovery certificate setup failed",
-                slot as u8
-            )
-        })
+        finish().context(PivFailure::Incomplete(slot as u8))
     }
 
     /// No PIN or management key is required to enumerate public discovery records.
@@ -138,7 +147,7 @@ impl YubiKeyPiv {
         Ok(keys)
     }
 
-    fn sign_message(&self, key: &PivKey, message: &[u8]) -> Result<Vec<u8>> {
+    pub(crate) fn sign_message(&self, key: &PivKey, message: &[u8]) -> Result<Vec<u8>> {
         let mut session = self.session()?;
         let slot = Slot::from_u8(key.slot()).context("invalid PIV slot")?;
         ensure!(

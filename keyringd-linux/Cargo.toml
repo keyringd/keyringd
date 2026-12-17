@@ -13,7 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 keyringd-core = { path = "../keyringd-core" }
-keyringd-ui-core = { path = "../keyringd-ui-core" }
+keyringd-ui-core = { path = "../keyringd-ui-core", features = ["piv"] }
 keyringd-fido = { path = "../keyringd-fido" }
 keyringd-fido-client = { path = "../keyringd-fido-client" }
 keyringd-ssh-agent-protocol = { path = "../keyringd-ssh-agent-protocol" }

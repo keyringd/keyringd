@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+tokio-util.workspace = true
 anyhow.workspace = true
 keyringd-core = { path = "../keyringd-core" }
 sha2.workspace = true

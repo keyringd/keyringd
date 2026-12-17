@@ -121,10 +121,11 @@ impl LinuxEntryPoint {
                 .with_hybrid_connector(hybrid_connector),
             prompt_handle.clone(),
         ));
-        Ok(KeyringdApplication::new(
+        Ok(KeyringdApplication::new_with_piv(
             device_key_service,
             passkey_service,
             store,
+            Some(prompt_handle.piv()),
         )?)
     }
 }

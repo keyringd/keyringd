@@ -56,7 +56,7 @@ impl PinPromptView {
         let enter_completion = completion.clone();
         let escape_set_state = set_state;
         let escape_completion = completion;
-        let heading = keyringd_ui_core::pin_prompt_window::pin_heading(kind.is_new());
+        let heading = kind.heading();
         let explanation = keyringd_ui_core::pin_prompt_window::pin_explanation(
             kind.reason(),
             kind.minimum_length(),
@@ -70,8 +70,8 @@ impl PinPromptView {
                 .into(),
             PasswordBox::new()
                 .value(state.pin())
-                .header(ui_text::PIN_PROMPT_PIN_LABEL)
-                .placeholder_text(ui_text::PIN_PROMPT_PIN_LABEL)
+                .header(kind.field_label())
+                .placeholder_text(kind.field_label())
                 .on_password_changed(move |pin| {
                     Self::dispatch(
                         &pin_set_state,

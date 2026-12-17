@@ -88,6 +88,7 @@ impl WindowsEntryPoint {
                         profile_repository,
                         device_key_service,
                         passkey_service,
+                        fido_handler.piv(),
                     )
                     .await?;
                     WindowsDesktop::run(
@@ -110,6 +111,7 @@ impl WindowsEntryPoint {
         profile_repository: Arc<FileProfileRepository>,
         device_key_service: CngDeviceKeyService,
         passkey_service: super::NativeWindowsPasskeyBackend,
+        piv: Arc<dyn keyringd_core::service::PivService>,
     ) -> anyhow::Result<Arc<WindowsApplication>> {
         use keyringd_core::application::KeyringdApplication;
 
@@ -118,10 +120,11 @@ impl WindowsEntryPoint {
         #[cfg(feature = "test-support")]
         let passkey_service: super::WindowsPasskeyBackend = passkey_service.into();
 
-        Ok(KeyringdApplication::new(
+        Ok(KeyringdApplication::new_with_piv(
             device_key_service,
             passkey_service,
             profile_repository,
+            Some(piv),
         )?)
     }
 
