@@ -6,8 +6,8 @@ use crate::application::PasskeyCredentialCandidate;
 use crate::application::ProfileSetupRequest;
 use crate::application::{ApplicationError, OperationRejectionReason, ProfileStore};
 use crate::application::{
-    DeviceKeySetupConfig, ProfileSetupFailure, ProfileSetupInteraction, ProfileSetupProgress,
-    RoamingKeyChoice,
+    PivCandidate, ProfileSetupFailure, ProfileSetupInteraction, ProfileSetupProgress,
+    RoamingKeyChoice, RoamingKeyMethod,
 };
 use crate::execution::ExecutionScope;
 use crate::execution::operation::FidoOperationTarget;
@@ -87,21 +87,58 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
     ) -> Result<Profile, ApplicationError> {
         interaction.report_progress(ProfileSetupProgress::Starting);
         check_cancellation(cancellation)?;
-        Passkey::curve_for_signature_algorithm(&request.roaming_key_signature_algorithm)
-            .map_err(|_| OperationRejectionReason::UnsupportedRoamingKeySignatureAlgorithm)?;
-        let draft = self.prepare_profile_draft(&request)?;
-        let mut fido_target = request.transport.into();
-        let roaming_key_ready = match request.roaming_key {
-            RoamingKeyChoice::CreateNew => {
-                interaction.report_progress(ProfileSetupProgress::CreatingPasskey);
-                check_cancellation(cancellation)?;
-                self.create_passkey(cancellation, &mut fido_target, draft)
-                    .await?
+        let name = request.display_name.trim();
+        Profile::validate_display_name(name)
+            .map_err(|_| OperationRejectionReason::InvalidProfileName)?;
+        let mut fido_target = FidoOperationTarget::Unselected;
+        let roaming_key_ready = match request.method {
+            RoamingKeyMethod::Passkey {
+                transport,
+                signature_algorithm,
+            } => {
+                Passkey::curve_for_signature_algorithm(&signature_algorithm).map_err(|_| {
+                    OperationRejectionReason::UnsupportedRoamingKeySignatureAlgorithm
+                })?;
+                let draft =
+                    ProfileDraft::new(ProfileId::new(), name.to_owned(), signature_algorithm);
+                fido_target = transport.into();
+                match request.roaming_key {
+                    RoamingKeyChoice::CreateNew => {
+                        interaction.report_progress(ProfileSetupProgress::CreatingPasskey);
+                        check_cancellation(cancellation)?;
+                        self.create_passkey(cancellation, &mut fido_target, draft)
+                            .await?
+                    }
+                    RoamingKeyChoice::Existing => {
+                        self.recover_passkey(
+                            &mut fido_target,
+                            draft,
+                            cancellation,
+                            &mut interaction,
+                        )
+                        .await?
+                    }
+                }
             }
-            RoamingKeyChoice::Existing => {
-                self.recover_passkey(&mut fido_target, draft, cancellation, &mut interaction)
-                    .await?
-            }
+            method => match self
+                .prepare_piv(&method, request.roaming_key, cancellation, &mut interaction)
+                .await?
+            {
+                Some(key) => {
+                    ProfileDraft::new(ProfileId::new(), name.to_owned(), key.signature_algorithm())
+                        .with_roaming_key(RoamingKey::Piv(key))
+                }
+                None => {
+                    fido_target = crate::application::PasskeyTransport::Usb.into();
+                    let draft = ProfileDraft::new(
+                        ProfileId::new(),
+                        name.to_owned(),
+                        SshSignatureAlgorithm::SkEcdsaSha2NistP256,
+                    );
+                    self.recover_passkey(&mut fido_target, draft, cancellation, &mut interaction)
+                        .await?
+                }
+            },
         };
         check_cancellation(cancellation)?;
         let config = tokio::select! {
@@ -121,50 +158,100 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         .await
     }
 
-    pub(crate) async fn execute_piv(
+    async fn prepare_piv(
         &self,
-        context: &D::OperationContext,
+        method: &RoamingKeyMethod,
+        intent: RoamingKeyChoice,
         cancellation: &CancellationToken,
-        name: String,
-        key: crate::model::roaming_key::PivKey,
-        device_algorithm: keyringd_ssh_agent_protocol::SshSignatureAlgorithm,
-    ) -> Result<Profile, ApplicationError> {
-        check_cancellation(cancellation)?;
-        if self.roaming_keys.piv.is_none() {
-            return Err(ApplicationError::Piv("PIV service unavailable".into()));
+        interaction: &mut impl ProfileSetupInteraction,
+    ) -> Result<Option<crate::model::roaming_key::PivKey>, ApplicationError> {
+        let invalid = || ApplicationError::InvariantViolation("invalid PIV setup selection".into());
+        let creating = matches!(method, RoamingKeyMethod::CreatePiv { .. });
+        if creating != (intent == RoamingKeyChoice::CreateNew) {
+            return Err(invalid());
         }
-        let mut request = ProfileSetupRequest::new(name, RoamingKeyChoice::Existing);
-        request.roaming_key_signature_algorithm = key.signature_algorithm();
-
-        let draft = self
-            .prepare_profile_draft(&request)?
-            .with_roaming_key(RoamingKey::Piv(key));
-        self.provision_and_commit_profile(
-            context,
-            cancellation,
-            &mut FidoOperationTarget::Unselected,
-            draft.with_device_key_config(DeviceKeySetupConfig {
-                signature_algorithm: device_algorithm,
-                ..Default::default()
-            })?,
-            RoamingKeyChoice::Existing,
-            |_| {},
-        )
-        .await
-    }
-
-    fn prepare_profile_draft(
-        &self,
-        request: &ProfileSetupRequest,
-    ) -> Result<ProfileDraft, ApplicationError> {
-        let name = request.display_name.trim();
-        Profile::validate_display_name(name)
-            .map_err(|_| OperationRejectionReason::InvalidProfileName)?;
-        Ok(ProfileDraft::new(
-            ProfileId::new(),
-            name.to_string(),
-            request.roaming_key_signature_algorithm.clone(),
-        ))
+        let Some(service) = self
+            .roaming_keys
+            .piv
+            .clone()
+            .filter(|s| s.enrollment().is_some())
+        else {
+            return if creating {
+                Err(ApplicationError::Piv("PIV service unavailable".into()))
+            } else {
+                Ok(None)
+            };
+        };
+        let scan = service.clone();
+        let mut candidates = self
+            .roaming_keys
+            .run_with_cancellable_wait(cancellation, |_| async move {
+                tokio::task::spawn_blocking(move || {
+                    scan.enrollment().ok_or_else(invalid)?.candidates(intent)
+                })
+                .await
+                .map_err(|err| ApplicationError::Piv(err.into()))?
+            })
+            .await?;
+        check_cancellation(cancellation)?;
+        if !creating {
+            if candidates.is_empty() {
+                return Ok(None);
+            }
+            candidates.push(PivCandidate::FindPasskey);
+        }
+        if candidates.is_empty() {
+            return Err(ApplicationError::Piv(
+                "No compatible USB YubiKey found".into(),
+            ));
+        }
+        let selected = tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => return Err(ApplicationError::OperationCanceled),
+            choice = interaction.select_piv(candidates.clone()) => choice?,
+        };
+        check_cancellation(cancellation)?;
+        match (
+            method,
+            candidates.into_iter().nth(selected).ok_or_else(invalid)?,
+        ) {
+            (RoamingKeyMethod::DiscoverUsb, PivCandidate::FindPasskey) => Ok(None),
+            (RoamingKeyMethod::DiscoverUsb, PivCandidate::Recover { key, .. }) => Ok(Some(key)),
+            (&RoamingKeyMethod::CreatePiv { p384 }, PivCandidate::Create { serial }) => {
+                let token = cancellation.clone();
+                let action = crate::application::ActionId::current();
+                let key = self
+                    .roaming_keys
+                    .run_with_cancellable_wait(cancellation, |_| async move {
+                        tokio::task::spawn_blocking(move || {
+                            let create = || {
+                                service
+                                    .enrollment()
+                                    .ok_or_else(invalid)?
+                                    .create(serial, p384, &token)
+                            };
+                            match action {
+                                Some(id) => id.sync_scope(create),
+                                None => create(),
+                            }
+                        })
+                        .await
+                        .map_err(|err| ApplicationError::Piv(err.into()))?
+                    })
+                    .await?;
+                if key.signature_algorithm()
+                    != if p384 {
+                        SshSignatureAlgorithm::EcdsaSha2NistP384
+                    } else {
+                        SshSignatureAlgorithm::EcdsaSha2NistP256
+                    }
+                {
+                    return Err(invalid());
+                }
+                Ok(Some(key))
+            }
+            _ => Err(invalid()),
+        }
     }
 
     async fn create_passkey(

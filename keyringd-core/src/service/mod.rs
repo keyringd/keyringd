@@ -1,3 +1,5 @@
+mod piv_enrollment;
+pub use piv_enrollment::PivEnrollment;
 mod piv_service;
 pub use piv_service::PivService;
 mod device_key_generation_reason;

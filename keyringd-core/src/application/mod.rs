@@ -1,3 +1,7 @@
+mod piv_candidate;
+mod roaming_key_method;
+pub use piv_candidate::PivCandidate;
+pub use roaming_key_method::RoamingKeyMethod;
 mod action_id;
 mod application_error;
 mod device_key_setup_config;

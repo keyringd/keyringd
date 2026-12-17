@@ -25,12 +25,19 @@ pub(in crate::execution) async fn sign_roaming_key<F: PasskeyService>(
                 .clone();
             let key = key.clone();
             let message = message.to_vec();
+            let action = crate::application::ActionId::current();
             tokio::task::spawn_blocking(move || {
-                let signature = service
-                    .sign(&key, &message)
-                    .map_err(ApplicationError::Piv)?;
-                key.verify(&message, &signature)
-                    .map_err(|err| ApplicationError::InvalidAuthenticatorResponse(err.into()))
+                let sign = || {
+                    let signature = service
+                        .sign(&key, &message)
+                        .map_err(ApplicationError::Piv)?;
+                    key.verify(&message, &signature)
+                        .map_err(|err| ApplicationError::InvalidAuthenticatorResponse(err.into()))
+                };
+                match action {
+                    Some(id) => id.sync_scope(sign),
+                    None => sign(),
+                }
             })
             .await
             .map_err(|err| ApplicationError::Piv(err.into()))?

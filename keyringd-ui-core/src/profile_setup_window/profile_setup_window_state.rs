@@ -3,9 +3,9 @@ use super::{WizardPage, WizardSettings};
 #[cfg(test)]
 use crate::text;
 use keyringd_core::application::ProfileSetupFailure;
-use keyringd_core::application::ProfileSetupRequest;
 use keyringd_core::application::{DeviceKeySetupConfig, PasskeyTransport};
 use keyringd_core::application::{ProfileSetupProgress, RoamingKeyChoice};
+use keyringd_core::application::{ProfileSetupRequest, RoamingKeyMethod};
 use keyringd_core::model::Profile;
 use keyringd_core::model::device_key::LocalAuthentication;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
@@ -839,13 +839,15 @@ impl ProfileSetupWindowState {
                 let request = ProfileSetupRequest {
                     display_name: display_name.trim().to_owned(),
                     roaming_key: *roaming_key,
-                    transport: wizard.transport,
-                    roaming_key_signature_algorithm: if wizard.ca_p384
-                        && *roaming_key == RoamingKeyChoice::CreateNew
-                    {
-                        SshSignatureAlgorithm::SkEcdsaSha2NistP384
-                    } else {
-                        SshSignatureAlgorithm::SkEcdsaSha2NistP256
+                    method: RoamingKeyMethod::Passkey {
+                        transport: wizard.transport,
+                        signature_algorithm: if wizard.ca_p384
+                            && *roaming_key == RoamingKeyChoice::CreateNew
+                        {
+                            SshSignatureAlgorithm::SkEcdsaSha2NistP384
+                        } else {
+                            SshSignatureAlgorithm::SkEcdsaSha2NistP256
+                        },
                     },
                 };
                 *self = Self::Running {
@@ -1128,8 +1130,7 @@ mod tests {
                     state.update(Input::SetupRequested.into());
                     assert!(matches!(state.update(Input::SetupRequested.into()),
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
-                            transport: PasskeyTransport::Hybrid,
-                            roaming_key_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP384, ..
+                            method: RoamingKeyMethod::Passkey{transport: PasskeyTransport::Hybrid, signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP384}, ..
                         }))));
                     state.update(ProfileSetupWindowEvent::DeviceConfigurationRequested);
                     assert!(state.is_running() && state.configuring_device());
@@ -1159,7 +1160,7 @@ mod tests {
                     assert_eq!(state.signature_algorithm(), SshSignatureAlgorithm::EcdsaSha2NistP384);
                     assert!(matches!(state.update(Input::SetupRequested.into()),
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
-                            roaming_key: RoamingKeyChoice::Existing, transport: PasskeyTransport::Hybrid, ..
+                            roaming_key: RoamingKeyChoice::Existing, method: RoamingKeyMethod::Passkey{transport: PasskeyTransport::Hybrid,..}, ..
                         }))));
                 }
             }
