@@ -67,3 +67,8 @@ pub(crate) use recording_open_ssh_service::RecordingOpenSshService;
 mod model_profile_fixture;
 #[cfg(test)]
 pub(crate) use model_profile_fixture::ModelProfileFixture;
+
+mod test_profile_setup_interaction;
+pub use test_profile_setup_interaction::{
+    default_setup_interaction, setup_interaction, setup_with_device_algorithm,
+};

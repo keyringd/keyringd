@@ -4,8 +4,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::{ApplicationError, ProfileStore};
 use crate::application::ProfileSetupFailure;
+use crate::application::ProfileSetupInteraction;
 use crate::application::ProfileSetupRequest;
-use crate::application::{PasskeyCredentialSelector, ProfileSetupProgressReporter};
 use crate::execution::key_management::{
     ChangeDeviceKeyProtectionExecution, ReplaceDeviceKeyExecution,
 };
@@ -105,17 +105,10 @@ where
         context: &D::OperationContext,
         cancellation: &CancellationToken,
         request: ProfileSetupRequest,
-        progress_reporter: impl ProfileSetupProgressReporter,
-        credential_selector: impl PasskeyCredentialSelector,
+        interaction: impl ProfileSetupInteraction,
     ) -> Result<Profile, ProfileSetupFailure> {
         SetupProfileExecution::new(&self.device_key_service, &self.roaming_keys, &self.profiles)
-            .execute(
-                context,
-                cancellation,
-                request,
-                progress_reporter,
-                credential_selector,
-            )
+            .execute(context, cancellation, request, interaction)
             .await
     }
 

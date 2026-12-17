@@ -50,30 +50,28 @@ impl ProfileSetupSession {
         self: &Arc<Self>,
         application: &keyringd_core::application::KeyringdApplication<D, F>,
         context: &D::OperationContext,
-        request: keyringd_core::application::ProfileSetupRequest,
+        input: super::ProfileSetupInput,
         events: UiEventSender<ProfileSetupWindowEvent>,
     ) -> Result<keyringd_core::model::Profile, keyringd_core::application::ProfileSetupFailure>
     where
         D: keyringd_core::service::DeviceKeyService + 'static,
         F: keyringd_core::service::PasskeyService + 'static,
     {
-        let progress_events = events.clone();
-        let progress_session = self.clone();
-        let session = self.clone();
-        application.setup_profile(context, &self.cancellation, request,
-            move |progress| {
-                progress_events.send(progress_session.progressed(progress));
+        let request = keyringd_core::application::ProfileSetupRequest::new(
+            input.display_name,
+            input.roaming_key,
+        );
+        let interaction = super::setup_interaction::SetupInteraction {
+            session: self,
+            events,
+            config: keyringd_core::application::DeviceKeySetupConfig {
+                signature_algorithm: input.device_key_signature_algorithm,
+                ..Default::default()
             },
-            move |candidates| {
-                let events = events.clone();
-                let session = session.clone();
-                async move {
-                    session.select_credential(candidates, move |candidates| {
-                        events.send(crate::profile_setup_window::ProfileSetupWindowEvent::CredentialSelectionRequested(candidates));
-                    }).await
-                }
-            },
-        ).await
+        };
+        application
+            .setup_profile(context, &self.cancellation, request, interaction)
+            .await
     }
 
     pub fn log_failure(failure: &keyringd_core::application::ProfileSetupFailure) {

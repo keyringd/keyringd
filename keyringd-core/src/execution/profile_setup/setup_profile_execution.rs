@@ -1,3 +1,4 @@
+use super::DeviceKeyConfiguredProfileDraft;
 use super::DeviceKeyReadyProfileDraft;
 use super::ProfileDraft;
 use super::RoamingKeyReadyProfileDraft;
@@ -5,8 +6,8 @@ use crate::application::PasskeyCredentialCandidate;
 use crate::application::ProfileSetupRequest;
 use crate::application::{ApplicationError, OperationRejectionReason, ProfileStore};
 use crate::application::{
-    PasskeyCredentialSelector, ProfileSetupFailure, ProfileSetupProgress,
-    ProfileSetupProgressReporter, RoamingKeyChoice,
+    DeviceKeySetupConfig, ProfileSetupFailure, ProfileSetupInteraction, ProfileSetupProgress,
+    RoamingKeyChoice,
 };
 use crate::execution::ExecutionScope;
 use crate::execution::operation::FidoOperationTarget;
@@ -15,7 +16,6 @@ use crate::execution::util::delete_key_best_effort;
 use crate::model::Profile;
 use crate::model::ProfileId;
 use crate::model::device_key::DeviceKey;
-use crate::model::device_key::LocalAuthentication;
 use crate::model::roaming_key::Challenge;
 use crate::model::roaming_key::CredentialId;
 use crate::model::roaming_key::Passkey;
@@ -70,17 +70,10 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         context: &D::OperationContext,
         cancellation: &CancellationToken,
         request: ProfileSetupRequest,
-        progress_reporter: impl ProfileSetupProgressReporter,
-        credential_selector: impl PasskeyCredentialSelector,
+        interaction: impl ProfileSetupInteraction,
     ) -> Result<Profile, ProfileSetupFailure> {
         self.scope
-            .run(self.execute_inner(
-                context,
-                cancellation,
-                request,
-                progress_reporter,
-                credential_selector,
-            ))
+            .run(self.execute_inner(context, cancellation, request, interaction))
             .await
             .map_err(ProfileSetupFailure::from)
     }
@@ -90,42 +83,40 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         context: &D::OperationContext,
         cancellation: &CancellationToken,
         request: ProfileSetupRequest,
-        mut progress_reporter: impl ProfileSetupProgressReporter,
-        credential_selector: impl PasskeyCredentialSelector,
+        mut interaction: impl ProfileSetupInteraction,
     ) -> Result<Profile, ApplicationError> {
-        progress_reporter.report_progress(ProfileSetupProgress::Starting);
+        interaction.report_progress(ProfileSetupProgress::Starting);
         check_cancellation(cancellation)?;
         Passkey::curve_for_signature_algorithm(&request.roaming_key_signature_algorithm)
             .map_err(|_| OperationRejectionReason::UnsupportedRoamingKeySignatureAlgorithm)?;
         let draft = self.prepare_profile_draft(&request)?;
-        let mut fido_target = FidoOperationTarget::Unselected;
+        let mut fido_target = request.transport.into();
         let roaming_key_ready = match request.roaming_key {
             RoamingKeyChoice::CreateNew => {
-                progress_reporter.report_progress(ProfileSetupProgress::CreatingPasskey);
+                interaction.report_progress(ProfileSetupProgress::CreatingPasskey);
                 check_cancellation(cancellation)?;
                 self.create_passkey(cancellation, &mut fido_target, draft)
                     .await?
             }
             RoamingKeyChoice::Existing => {
-                self.recover_passkey(
-                    &mut fido_target,
-                    draft,
-                    cancellation,
-                    &mut progress_reporter,
-                    credential_selector,
-                )
-                .await?
+                self.recover_passkey(&mut fido_target, draft, cancellation, &mut interaction)
+                    .await?
             }
         };
-        progress_reporter.report_progress(ProfileSetupProgress::ProvisioningDeviceKey);
+        check_cancellation(cancellation)?;
+        let config = tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => return Err(ApplicationError::OperationCanceled),
+            result = interaction.configure_device_key() => result?,
+        };
         check_cancellation(cancellation)?;
         self.provision_and_commit_profile(
             context,
             cancellation,
             &mut fido_target,
-            roaming_key_ready,
+            roaming_key_ready.with_device_key_config(config)?,
             request.roaming_key,
-            &mut progress_reporter,
+            |step| interaction.report_progress(step),
         )
         .await
     }
@@ -144,7 +135,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         }
         let mut request = ProfileSetupRequest::new(name, RoamingKeyChoice::Existing);
         request.roaming_key_signature_algorithm = key.signature_algorithm();
-        request.device_key_signature_algorithm = device_algorithm;
+
         let draft = self
             .prepare_profile_draft(&request)?
             .with_roaming_key(RoamingKey::Piv(key));
@@ -152,9 +143,12 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
             context,
             cancellation,
             &mut FidoOperationTarget::Unselected,
-            draft,
+            draft.with_device_key_config(DeviceKeySetupConfig {
+                signature_algorithm: device_algorithm,
+                ..Default::default()
+            })?,
             RoamingKeyChoice::Existing,
-            &mut |_| {},
+            |_| {},
         )
         .await
     }
@@ -163,17 +157,13 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         &self,
         request: &ProfileSetupRequest,
     ) -> Result<ProfileDraft, ApplicationError> {
-        DeviceKey::validate_signature_algorithm(&request.device_key_signature_algorithm)
-            .map_err(|_| OperationRejectionReason::UnsupportedDeviceKeySignatureAlgorithm)?;
         let name = request.display_name.trim();
         Profile::validate_display_name(name)
             .map_err(|_| OperationRejectionReason::InvalidProfileName)?;
         Ok(ProfileDraft::new(
             ProfileId::new(),
             name.to_string(),
-            LocalAuthentication::NotRequired,
             request.roaming_key_signature_algorithm.clone(),
-            request.device_key_signature_algorithm.clone(),
         ))
     }
 
@@ -242,7 +232,14 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                         .response()
                         .transports()
                         .iter()
-                        .find(|transport| transport.as_str() == "usb")
+                        .find(|transport| {
+                            transport.as_str()
+                                == if matches!(fido_target, FidoOperationTarget::Hybrid) {
+                                    "hybrid"
+                                } else {
+                                    "usb"
+                                }
+                        })
                         .or_else(|| credential.response().transports().first())
                         .expect("validated transport"),
                     result.usb_device_handle(),
@@ -298,11 +295,10 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         fido_target: &mut FidoOperationTarget,
         draft: ProfileDraft,
         cancellation: &CancellationToken,
-        progress_reporter: &mut impl ProfileSetupProgressReporter,
-        mut credential_selector: impl PasskeyCredentialSelector,
+        interaction: &mut impl ProfileSetupInteraction,
     ) -> Result<RoamingKeyReadyProfileDraft, ApplicationError> {
         let challenge = Challenge::generate();
-        progress_reporter.report_progress(ProfileSetupProgress::DiscoveringPasskey);
+        interaction.report_progress(ProfileSetupProgress::DiscoveringPasskey);
         check_cancellation(cancellation)?;
         let assertions = self
             .roaming_keys
@@ -343,7 +339,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
             let id = tokio::select! {
                 biased;
                 _ = cancellation.cancelled() => return Err(ApplicationError::OperationCanceled),
-                result = credential_selector.select_credential(candidates) => result?,
+                result = interaction.select_credential(candidates) => result?,
             };
             assertions
                 .responses()
@@ -373,16 +369,11 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         let (attestation, public_key) = if let Some((attestation, key)) = recovered_attestation {
             (Some(attestation), key)
         } else {
-            progress_reporter.report_progress(ProfileSetupProgress::RecoveringPasskeyPublicKey);
+            interaction.report_progress(ProfileSetupProgress::RecoveringPasskeyPublicKey);
             (
                 None,
-                self.recover_public_key(
-                    cancellation,
-                    fido_target,
-                    &assertion,
-                    &draft.roaming_key_signature_algorithm(),
-                )
-                .await?,
+                self.recover_public_key(cancellation, fido_target, &assertion)
+                    .await?,
             )
         };
         let user_handle = assertion
@@ -400,8 +391,24 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
             ));
         }
         let credential = assertion.credential();
+        // Both paths above return verified uncompressed SEC1 points. The SSH
+        // encoding preference is independent of the credential's actual curve.
+        let webauthn = draft
+            .roaming_key_signature_algorithm()
+            .is_webauthn_sk_ecdsa();
+        let algorithm = match (public_key.len(), webauthn) {
+            (65, false) => SshSignatureAlgorithm::SkEcdsaSha2NistP256,
+            (97, false) => SshSignatureAlgorithm::SkEcdsaSha2NistP384,
+            (65, true) => SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256,
+            (97, true) => SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP384,
+            _ => {
+                return Err(ApplicationError::InvalidAuthenticatorResponse(
+                    "unsupported Passkey point".into(),
+                ));
+            }
+        };
         let roaming_key = Passkey::new(
-            draft.roaming_key_signature_algorithm(),
+            algorithm,
             CredentialId::new(credential.id().to_vec()),
             user_handle,
             public_key,
@@ -422,19 +429,27 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         cancellation: &CancellationToken,
         fido_target: &mut FidoOperationTarget,
         assertion1: &GetAssertionResult,
-        algorithm: &SshSignatureAlgorithm,
     ) -> Result<Vec<u8>, ApplicationError> {
         self.roaming_keys
             .run_with_cancellable_wait(cancellation, |passkey_service| async {
                 let signed_data1 = assertion1.signed_data();
-                let curve = Passkey::curve_for_signature_algorithm(algorithm)
-                    .expect("Passkey algorithm was validated before setup");
-                let candidates = crypto::RecoveryCandidates::from_signature(
-                    curve,
-                    &signed_data1,
-                    assertion1.response().signature(),
-                )
-                .map_err(|error| ApplicationError::Passkey(Box::new(error)))?;
+                use keyringd_ssh_agent_protocol::SshEllipticCurve::{NistP256, NistP384};
+                let candidates = [NistP256, NistP384]
+                    .into_iter()
+                    .filter_map(|curve| {
+                        crypto::RecoveryCandidates::from_signature(
+                            curve,
+                            &signed_data1,
+                            assertion1.response().signature(),
+                        )
+                        .ok()
+                    })
+                    .collect::<Vec<_>>();
+                if candidates.is_empty() {
+                    return Err(ApplicationError::InvalidAuthenticatorResponse(
+                        "no supported Passkey curve".into(),
+                    ));
+                }
                 let challenge2 = Challenge::generate();
                 let credential = assertion1.credential();
                 let options =
@@ -450,9 +465,16 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                     .await?;
                 let assertion2 = assertions.select(Some(credential.id()))?;
                 let signed_data2 = assertion2.signed_data();
-                candidates
-                    .identify(&signed_data2, assertion2.response().signature())
-                    .map_err(|error| ApplicationError::Passkey(Box::new(error)))
+                let mut matches = candidates.iter().filter_map(|set| {
+                    set.identify(&signed_data2, assertion2.response().signature())
+                        .ok()
+                });
+                match (matches.next(), matches.next()) {
+                    (Some(key), None) => Ok(key),
+                    _ => Err(ApplicationError::InvalidAuthenticatorResponse(
+                        "could not uniquely recover the Passkey public key".into(),
+                    )),
+                }
             })
             .await
     }
@@ -462,13 +484,17 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         context: &D::OperationContext,
         cancellation: &CancellationToken,
         fido_target: &mut FidoOperationTarget,
-        draft: RoamingKeyReadyProfileDraft,
+        configured: DeviceKeyConfiguredProfileDraft,
         roaming_key_choice: RoamingKeyChoice,
-        progress_reporter: &mut impl ProfileSetupProgressReporter,
+        mut report_progress: impl FnMut(ProfileSetupProgress) + Send,
     ) -> Result<Profile, ApplicationError> {
-        let algorithm =
-            DeviceKey::algorithm_for_signature_algorithm(&draft.device_key_signature_algorithm())
-                .expect("Device Key signature algorithm was validated before setup");
+        let DeviceKeyConfiguredProfileDraft {
+            draft,
+            config,
+            algorithm,
+        } = configured;
+        report_progress(ProfileSetupProgress::ProvisioningDeviceKey);
+        check_cancellation(cancellation)?;
         let DeviceKeyMaterial { handle, public_key } = self
             .device_key_service
             .generate_key(
@@ -477,7 +503,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                     profile_name: draft.display_name(),
                     reason: DeviceKeyGenerationReason::InitialSetup,
                     algorithm,
-                    local_authentication: draft.device_key_local_authentication(),
+                    local_authentication: config.local_authentication,
                 },
             )
             .await
@@ -488,8 +514,8 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
             let certificate = self
                 .roaming_keys
                 .run_with_cancellable_wait(cancellation, |passkey_service| async {
-                    let application = draft
-                        .device_key_signature_algorithm()
+                    let application = config
+                        .signature_algorithm
                         .is_sk_ecdsa()
                         .then_some(Passkey::RP_ID);
                     let mut issuer = DeviceKeyCertificateIssuer::new(
@@ -510,12 +536,12 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
             let device_key = DeviceKey::new(
                 handle.clone(),
                 certificate,
-                draft.device_key_local_authentication(),
-                draft.device_key_signature_algorithm(),
+                config.local_authentication,
+                config.signature_algorithm,
             )
             .map_err(|error| ApplicationError::InvariantViolation(error.into()))?;
             let provisioned = draft.with_device_key(device_key);
-            progress_reporter.report_progress(ProfileSetupProgress::CommittingProfile);
+            report_progress(ProfileSetupProgress::CommittingProfile);
             self.commit_profile(cancellation, provisioned).await
         }
         .await;
