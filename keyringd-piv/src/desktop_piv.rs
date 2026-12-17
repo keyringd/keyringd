@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use yubikit::{
     piv::PivError,
-    platform::pcsc::{is_reader_usb, list_readers},
+    platform::pcsc::{PcscError, is_reader_usb, list_readers},
 };
 use zeroize::Zeroizing;
 
@@ -29,7 +29,14 @@ impl DesktopPiv {
     }
     fn tokens(&self) -> Result<Vec<(u32, YubiKeyPiv)>> {
         let mut tokens = Vec::new();
-        for reader in list_readers()?.into_iter().filter(|r| is_reader_usb(r)) {
+        // A host without PC/SC can still recover FIDO credentials over USB.
+        let readers = match list_readers() {
+            Err(PcscError::Pcsc(pcsc::Error::NoService | pcsc::Error::ServiceStopped)) => {
+                return Ok(tokens);
+            }
+            other => other?,
+        };
+        for reader in readers.into_iter().filter(|r| is_reader_usb(r)) {
             let Ok(serial) = YubiKeyPiv::reader_serial(&reader) else {
                 continue;
             };

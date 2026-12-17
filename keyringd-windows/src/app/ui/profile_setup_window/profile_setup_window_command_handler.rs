@@ -107,6 +107,12 @@ impl ProfileSetupWindowCommandHandler {
                 });
                 None
             }
+            ProfileSetupWindowCommand::SelectPiv(index) => {
+                if let Some(session) = self.session.get_cloned() {
+                    session.answer_piv(index);
+                }
+                None
+            }
             ProfileSetupWindowCommand::ConfigureDeviceKey(config) => {
                 if let Some(session) = self.session.get_cloned() {
                     session.configure_device_key(config);

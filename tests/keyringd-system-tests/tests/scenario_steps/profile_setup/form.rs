@@ -23,7 +23,7 @@ pub fn assert_content(
         let title = if existing {
             "Where is your Roaming Key?"
         } else {
-            "Where do you want to create your Roaming Key?"
+            "Create a Passkey"
         };
         if (form.heading == title || form.texts.iter().any(|text| text == title))
             && !form.texts.iter().any(|text| text.contains(name.trim()))
@@ -32,7 +32,7 @@ pub fn assert_content(
         }
         ensure!(
             Instant::now() < deadline,
-            "expected location page for existing={existing} without profile name {name:?} in progress: {form:?}"
+            "expected {title:?} for existing={existing} without profile name {name:?} in progress: {form:?}"
         );
         std::thread::sleep(Duration::from_millis(25));
     }
@@ -121,6 +121,37 @@ pub fn submit_recovery(environment: &mut impl SystemTestEnvironment, name: &str)
     start(environment, name, true, false)
 }
 pub fn start(
+    environment: &mut impl SystemTestEnvironment,
+    name: &str,
+    existing: bool,
+    phone: bool,
+) -> Result<()> {
+    choose_location(environment, name, existing, phone)?;
+    if existing {
+        return Ok(());
+    }
+    if phone {
+        return show_qr(environment);
+    }
+    let mut window = environment.application().profile_setup_window();
+    let mut setup = window.wizard()?;
+    let mut page = setup.profile_form_page()?;
+    page.select_usb_method(false)?;
+    page.submit()
+}
+
+pub fn show_qr(environment: &mut impl SystemTestEnvironment) -> Result<()> {
+    super::progress::assert_when_ready(environment, |p| {
+        ensure!(
+            p.heading == "Create a Passkey" || p.texts.iter().any(|s| s == "Create a Passkey"),
+            "expected phone preparation: {p:?}"
+        );
+        Ok(())
+    })?;
+    submit(environment)
+}
+
+pub fn choose_location(
     environment: &mut impl SystemTestEnvironment,
     name: &str,
     existing: bool,

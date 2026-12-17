@@ -83,7 +83,7 @@ impl ProfileSetupWizardView {
             let cancel_events = enter_events.clone();
 
             Self::layout(
-                ui_text::PROFILE_SETUP_CHOOSE_PASSKEY,
+                selection.heading(),
                 crate::app::ui::profile_setup_wizard::PasskeySelectionPage::render(
                     selection.clone(),
                     events.clone(),
@@ -94,10 +94,10 @@ impl ProfileSetupWizardView {
                         button(ui_text::BACK)
                             .on_click(move || back_events.send(ProfileSetupEvent::BackRequested))
                     },
-                    button(ui_text::CONTINUE)
+                    button(selection.confirm_label())
                         .automation_id("profile-setup-select-passkey")
                         .accent()
-                        .enabled(selection.selected_id().is_some())
+                        .enabled(!selection.labels().is_empty())
                         .on_click(move || {
                             continue_events.send(ProfileSetupEvent::CredentialSelectionConfirmed)
                         }),
@@ -232,25 +232,42 @@ impl ProfileSetupWizardView {
                 Element::Empty
             };
             let body = ProfileFormPage::render(state, input, on_event);
-            Self::layout(
-                state.heading(),
-                body,
-                hstack((
-                    back,
-                    cancel,
-                    button(state.submit_label())
-                        .automation_id("profile-setup-create")
-                        .with_key(format!("submit-{:?}", state.page()))
-                        .accent()
-                        .enabled(state.can_start())
-                        .on_click(move || {
-                            create_events.send(ProfileSetupEvent::SetupRequested);
-                        }),
+            let format: Element = if state.can_edit_signature() {
+                button(ui_text::PROFILE_SETUP_ADVANCED)
+                    .automation_id("profile-setup-advanced-settings")
+                    .horizontal_alignment(HorizontalAlignment::Left)
+                    .on_click(move || events.send(ProfileSetupEvent::SignatureSettingsRequested))
+                    .into()
+            } else {
+                Element::Empty
+            };
+            let navigation = hstack((
+                back,
+                cancel,
+                button(state.submit_label())
+                    .automation_id("profile-setup-create")
+                    .with_key(format!("submit-{:?}", state.page()))
+                    .accent()
+                    .enabled(state.can_start())
+                    .on_click(move || {
+                        create_events.send(ProfileSetupEvent::SetupRequested);
+                    }),
+            ))
+            .spacing(8.0)
+            .horizontal_alignment(HorizontalAlignment::Right);
+            let (content, footer) = Self::layout(state.heading(), body, navigation.into());
+            if state.can_edit_signature() {
+                let main = grid((
+                    border(content),
+                    border(format)
+                        .padding(Thickness::xy(24.0, 16.0))
+                        .grid_row(1),
                 ))
-                .spacing(8.0)
-                .horizontal_alignment(HorizontalAlignment::Right)
-                .into(),
-            )
+                .rows([GridLength::STAR, GridLength::Auto]);
+                (main.into(), footer)
+            } else {
+                (content, footer)
+            }
         };
 
         let rail = super::setup_progress::render(state);

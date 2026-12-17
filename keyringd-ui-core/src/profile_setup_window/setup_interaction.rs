@@ -30,6 +30,12 @@ impl ProfileSetupInteraction for SetupInteraction<'_> {
             .await
     }
 
+    async fn select_piv(
+        &mut self,
+        candidates: Vec<keyringd_core::application::PivCandidate>,
+    ) -> Result<usize, ApplicationError> {
+        self.session.select_piv(&self.events, candidates).await
+    }
     async fn configure_device_key(&mut self) -> Result<DeviceKeySetupConfig, ApplicationError> {
         self.session.request_device_config(&self.events).await
     }

@@ -30,6 +30,19 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
         self.driver.press(id)?;
         self.driver.wait_value(id, if expected { "1" } else { "0" })
     }
+    fn select_usb_method(&self, piv: bool) -> Result<()> {
+        let id = if piv {
+            "profile-setup.usb-piv"
+        } else {
+            "profile-setup.usb-passkey"
+        };
+        self.driver
+            .wait_until(id, "to be visible", |e| e.hidden == Some(false))?;
+        self.driver.press(id)?;
+        self.driver
+            .wait_until(id, "to be selected", |e| e.value.as_deref() == Some("1"))?;
+        Ok(())
+    }
     fn select_location(&self, phone: bool) -> Result<()> {
         let id = if phone {
             "profile-setup.phone"
@@ -73,6 +86,9 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
         })?;
         self.settings().wait_absent("profile-setup.apply")?;
         Ok(())
+    }
+    fn select_p384_ca_format(&self) -> Result<()> {
+        self.settings().press("profile-setup.ca-p384")
     }
     fn select_p384_signature_format(&self) -> Result<()> {
         self.settings().press("profile-setup.ecdsa-p384-format")

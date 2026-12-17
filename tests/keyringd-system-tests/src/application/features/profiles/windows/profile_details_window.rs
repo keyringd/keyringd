@@ -33,7 +33,7 @@ impl<'a> ProfileDetailsWindow<'a> {
             )?,
             ca_signature_algorithm: self
                 .driver
-                .detail_value(&self.window, "SSH CA signature format (Passkey)")?,
+                .detail_value(&self.window, "SSH CA signature format")?,
             protection: self
                 .driver
                 .detail_value(&self.window, "Local authentication")?,

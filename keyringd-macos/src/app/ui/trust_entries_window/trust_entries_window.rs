@@ -194,14 +194,14 @@ impl TrustEntriesWindow {
             value: state.value(TrustEntryKind::DeviceKey),
         });
         let passkey_entry = self.entry(TrustEntryViewProps {
-            kind: TrustEntryKind::RoamingKey,
+            kind: state.roaming_kind(),
             description: ui_text::TRUST_ENTRIES_PASSKEY_DESCRIPTION,
-            value: state.value(TrustEntryKind::RoamingKey),
+            value: state.value(state.roaming_kind()),
         });
         let copy_both = self.button(
-            TrustEntryKind::DirectKeys.copy_label(),
+            state.direct_kind().copy_label(),
             "trust-entries.copy-direct-keys",
-            TrustEntriesEvent::CopyRequested(TrustEntryKind::DirectKeys),
+            TrustEntriesEvent::CopyRequested(state.direct_kind()),
         );
         let direct_actions = Layout::actions(&[&copy_both], mtm);
         let direct_group = Layout::group(
@@ -258,8 +258,11 @@ impl TrustEntriesWindow {
         let identifier = match props.kind {
             TrustEntryKind::CertificateAuthority => "trust-entries.copy-ca",
             TrustEntryKind::DeviceKey => "trust-entries.copy-device-key",
+            TrustEntryKind::PivKey => "trust-entries.copy-piv",
             TrustEntryKind::RoamingKey => "trust-entries.copy-passkey",
-            TrustEntryKind::DirectKeys => "trust-entries.copy-direct-keys",
+            TrustEntryKind::DeviceAndPiv | TrustEntryKind::DirectKeys => {
+                "trust-entries.copy-direct-keys"
+            }
         };
         TrustEntryView::render(props, self.events.clone(), identifier, self.mtm)
     }

@@ -20,7 +20,8 @@ pub(super) async fn observe_progress(session: &UiDriver) -> Result<ProfileSetupP
         .find(|text| {
             matches!(
                 text.as_str(),
-                "Create Passkey"
+                "Create a Passkey"
+                    | "Create Passkey"
                     | "Find Passkey"
                     | "Verify Passkey"
                     | "Set up your Device Key"

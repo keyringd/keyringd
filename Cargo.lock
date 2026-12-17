@@ -2563,6 +2563,7 @@ dependencies = [
  "keyringd-testkit",
  "p256",
  "p384",
+ "pcsc",
  "sha2",
  "tokio-util",
  "x509-cert",

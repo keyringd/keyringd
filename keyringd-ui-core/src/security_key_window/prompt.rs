@@ -120,6 +120,9 @@ pub fn waiting(
 
 fn approval_title(context: Option<&AuthenticatorPromptPurpose>) -> &'static str {
     match context {
+        Some(
+            AuthenticatorPromptPurpose::ApproveWithPiv | AuthenticatorPromptPurpose::CreatePiv,
+        ) => "Touch your YubiKey",
         Some(AuthenticatorPromptPurpose::CreatePasskey) => text::SECURITY_KEY_CREATE_HEADING,
         Some(
             AuthenticatorPromptPurpose::AuthorizeWithNewPasskey
@@ -137,6 +140,9 @@ fn security_key_touch_instruction(
     after_pin: bool,
 ) -> String {
     let instruction = match context {
+        Some(
+            AuthenticatorPromptPurpose::ApproveWithPiv | AuthenticatorPromptPurpose::CreatePiv,
+        ) => return "Touch your YubiKey when it flashes.".into(),
         Some(AuthenticatorPromptPurpose::CreatePasskey) => text::SECURITY_KEY_CREATE_TOUCH,
         Some(AuthenticatorPromptPurpose::AuthorizeWithNewPasskey) => {
             text::SECURITY_KEY_AUTHORIZE_NEW_TOUCH

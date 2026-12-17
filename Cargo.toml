@@ -42,6 +42,7 @@ edition = "2024"
 license = "Apache-2.0"
 
 [workspace.dependencies]
+pcsc = "2.9"
 yubikit = { version = "=1.0.0-beta.1", default-features = false, features = ["pcsc"] }
 x509-cert = { version = "0.3", features = ["builder"] }
 aes = "0.9"

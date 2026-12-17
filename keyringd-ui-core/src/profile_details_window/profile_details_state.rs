@@ -22,12 +22,15 @@ impl ProfileDetailsState {
             heading: crate::profile_details_window::heading(profile.display_name()),
             status: crate::profile_details_window::status(profile.is_enabled()),
             device_key_signature_algorithm: profile.device_key().signature_algorithm().to_string(),
-            ca_signature_algorithm: profile
-                .device_key()
-                .certificate()
-                .signature()
-                .algorithm()
-                .to_string(),
+            ca_signature_algorithm: {
+                let algorithm = profile.device_key().certificate().signature().algorithm();
+                match profile.roaming_key() {
+                    keyringd_core::model::roaming_key::RoamingKey::Piv(key) => {
+                        format!("{algorithm} (PIV · {:02X})", key.slot())
+                    }
+                    _ => algorithm.to_string(),
+                }
+            },
             device_key_local_authentication:
                 crate::device_key_protection_window::authentication_label(
                     profile.device_key().local_authentication(),

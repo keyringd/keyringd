@@ -205,6 +205,16 @@ impl ProfileSetupWizardView {
             .constraintGreaterThanOrEqualToConstant(0.0);
         body_minimum_height.setActive(true);
         let form = ProfileFormView::new(&body, events.clone(), mtm);
+        content.addSubview(&form.advanced);
+        Layout::prepare(&form.advanced);
+        form.advanced
+            .leadingAnchor()
+            .constraintEqualToAnchor(&heading.leadingAnchor())
+            .setActive(true);
+        form.advanced
+            .bottomAnchor()
+            .constraintEqualToAnchor(&body.bottomAnchor())
+            .setActive(true);
 
         let not_found = PasskeyNotFoundPage::new(&body, events.clone(), mtm);
 
@@ -302,11 +312,10 @@ impl ProfileSetupWizardView {
                     .setKeyEquivalent(&NSString::from_str("\r"));
             }
             ProfileSetupScreen::Credentials => {
-                self.header(
-                    ui_text::PROFILE_SETUP_CHOOSE_PASSKEY,
-                    ui_text::PROFILE_SETUP_CHOOSE_PASSKEY_DESCRIPTION,
-                );
                 if let Some(selection) = state.credential_selection() {
+                    self.header(selection.heading(), selection.description());
+                    self.credential_continue
+                        .setTitle(&NSString::from_str(selection.confirm_label()));
                     self.selection.render(selection);
                 }
                 self.cancel.setHidden(false);

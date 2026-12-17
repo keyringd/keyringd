@@ -11,5 +11,5 @@ pub fn status(enabled: bool) -> &'static str {
 }
 
 pub fn replacement_description(backend: &str) -> String {
-    format!("Create a new {backend} key and authorize it with the Passkey.")
+    format!("Create a new {backend} key and approve it with the Roaming Key.")
 }

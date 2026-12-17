@@ -70,6 +70,11 @@ impl ProfileSetupWindowCommandHandler {
                     on_event.send(ProfileSetupWindowEvent::SecurityKeyActivationRejected);
                 }
             }
+            ProfileSetupWindowCommand::SelectPiv(index) => {
+                if let Some(session) = self.session.borrow().as_ref() {
+                    session.answer_piv(index);
+                }
+            }
             ProfileSetupWindowCommand::ConfigureDeviceKey(config) => {
                 if let Some(session) = self.session.borrow().as_ref() {
                     session.configure_device_key(config);

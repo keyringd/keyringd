@@ -19,10 +19,7 @@ impl super::super::PasskeyNotFoundPageDriver for LinuxPasskeyNotFoundPage<'_> {
                 .await?;
             self.session.click(&button).await?;
             self.session
-                .wait_for_visible_name(
-                    "Where do you want to create your Roaming Key?",
-                    ELEMENT_TIMEOUT,
-                )
+                .wait_for_group("Profile setup", ELEMENT_TIMEOUT)
                 .await?;
             Ok(())
         })
