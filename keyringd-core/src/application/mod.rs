@@ -1,3 +1,5 @@
+mod piv_failure;
+pub use piv_failure::PivFailure;
 mod piv_candidate;
 mod roaming_key_method;
 pub use piv_candidate::PivCandidate;

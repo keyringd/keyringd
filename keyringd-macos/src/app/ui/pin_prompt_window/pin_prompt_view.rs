@@ -123,6 +123,11 @@ impl PinPromptView {
     pub(crate) fn render(&self, prompt: Option<&SecurityKeyPinPrompt>) {
         let changed = self.prompt.borrow().as_ref() != prompt;
         if changed {
+            if let Some(prompt) = prompt {
+                let label = NSString::from_str(prompt.field_label());
+                self.pin.setPlaceholderString(Some(&label));
+                self.pin.setAccessibilityLabel(Some(&label));
+            }
             self.state.replace(prompt.map(PinPromptState::for_prompt));
             self.prompt.replace(prompt.cloned());
         }

@@ -2564,6 +2564,7 @@ dependencies = [
  "p256",
  "p384",
  "sha2",
+ "tokio-util",
  "x509-cert",
  "yubikit",
  "zeroize",
@@ -2725,15 +2726,18 @@ dependencies = [
 name = "keyringd-ui-core"
 version = "0.7.4"
 dependencies = [
+ "anyhow",
  "futures-util",
  "keyringd-core",
  "keyringd-fido",
  "keyringd-fido-client",
+ "keyringd-piv",
  "keyringd-ssh-agent-protocol",
  "keyringd-testkit",
  "tokio",
  "tokio-util",
  "tracing",
+ "zeroize",
 ]
 
 [[package]]

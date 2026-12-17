@@ -163,7 +163,7 @@ impl ApplicationError {
             Self::InvalidAuthenticatorResponse(_) | Self::InvariantViolation(_) | Self::Certificate(_) => "Could not complete the operation. Try again. If the problem continues, contact support.".into(),
             Self::DeviceKey(_) => "Could not use this PC's Device Key. Check the device unlock or key protection settings, then try again.".into(),
             Self::DeviceKeyUnavailable(_) => "Hardware-backed Device Key storage is unavailable on this computer. Check that TPM or Secure Enclave is supported, enabled, and accessible, then try again.".into(),
-            Self::Piv(_) => "Could not use the PIV key.".into(),
+            Self::Piv(error) => error.downcast_ref::<super::PivFailure>().map(ToString::to_string).unwrap_or_else(||"Could not use the PIV key.".into()),
             Self::Passkey(_) => "Could not use the Passkey. Reconnect your security key or phone, then try again.".into(),
             Self::PasskeyHybridTunnelConnectionTimedOut(_)
             | Self::PasskeyAuthenticatorNotFound(_) | Self::PasskeySecurityKeyTimedOut(_)

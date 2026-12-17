@@ -56,8 +56,12 @@ impl MacOsEntryPoint {
         let device_key_service: crate::app::MacOsDeviceKeyBackend = device_key_service.into();
         #[cfg(feature = "test-support")]
         let passkey_service: crate::app::MacOsPasskeyBackend = passkey_service.into();
-        let keyringd =
-            KeyringdApplication::new(device_key_service, passkey_service, profile_repository)?;
+        let keyringd = KeyringdApplication::new_with_piv(
+            device_key_service,
+            passkey_service,
+            profile_repository,
+            Some(interaction.piv()),
+        )?;
         MacOsDesktop::new(
             runtime,
             interaction,

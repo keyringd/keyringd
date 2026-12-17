@@ -1,4 +1,6 @@
 mod authenticator_prompt_kind;
+#[cfg(feature = "piv")]
+mod piv;
 pub use authenticator_prompt_kind::AuthenticatorPromptKind;
 mod authenticator_prompt_purpose;
 pub use authenticator_prompt_purpose::AuthenticatorPromptPurpose;

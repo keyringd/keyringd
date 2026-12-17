@@ -202,7 +202,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         }
         if candidates.is_empty() {
             return Err(ApplicationError::Piv(
-                "No compatible USB YubiKey found".into(),
+                crate::application::PivFailure::Unavailable.into(),
             ));
         }
         let selected = tokio::select! {

@@ -1,16 +1,30 @@
 use super::{PinPromptCommand, PinPromptEvent, SecurityKeyPinPrompt};
 use crate::ComponentModel;
 use keyringd_fido::ctap::Pin;
+use zeroize::Zeroize;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct PinPromptState {
     pin: String,
     confirmation: String,
     minimum_length: u64,
     new_pin: bool,
+    piv: bool,
+    management_digits: Option<usize>,
     completed: bool,
 }
 
+impl std::fmt::Debug for PinPromptState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PinPromptState([REDACTED])")
+    }
+}
+impl Drop for PinPromptState {
+    fn drop(&mut self) {
+        self.pin.zeroize();
+        self.confirmation.zeroize();
+    }
+}
 impl Default for PinPromptState {
     fn default() -> Self {
         Self::new(4)
@@ -24,15 +38,23 @@ impl PinPromptState {
             confirmation: String::new(),
             minimum_length,
             new_pin: false,
+            piv: false,
+            management_digits: None,
             completed: false,
         }
     }
 
     pub fn for_prompt(prompt: &SecurityKeyPinPrompt) -> Self {
-        Self {
-            new_pin: prompt.is_new(),
-            ..Self::new(prompt.minimum_length().unwrap_or(4))
+        let mut state = Self::new(prompt.minimum_length().unwrap_or(4));
+        state.new_pin = prompt.is_new();
+        if let SecurityKeyPinPrompt::Piv {
+            management_digits, ..
+        } = prompt
+        {
+            state.piv = true;
+            state.management_digits = *management_digits;
         }
+        state
     }
 
     pub fn pin(&self) -> &str {
@@ -56,6 +78,20 @@ impl PinPromptState {
     }
 
     fn validation(&self) -> (bool, Option<&'static str>) {
+        if let Some(n) = self.management_digits {
+            let ok = self.pin.len() == n && self.pin.bytes().all(|b| b.is_ascii_hexdigit());
+            return (
+                ok,
+                (!ok && !self.pin.is_empty())
+                    .then_some("Enter the complete hexadecimal management key."),
+            );
+        }
+        if self.piv {
+            return (
+                (1..=8).contains(&self.pin.len()),
+                (self.pin.len() > 8).then_some("A PIV PIN can contain at most 8 bytes."),
+            );
+        }
         let valid = Pin::from_text_with_minimum(&self.pin, self.minimum_length).is_ok();
         let matches = !self.new_pin || self.confirmation == self.pin;
         let message = if self.new_pin && !self.confirmation.is_empty() && !matches {
@@ -78,23 +114,29 @@ impl ComponentModel for PinPromptState {
             return None;
         }
         match event {
-            PinPromptEvent::PinChanged(pin) => self.pin = pin,
-            PinPromptEvent::ConfirmationChanged(confirmation) => self.confirmation = confirmation,
+            PinPromptEvent::PinChanged(pin) => {
+                self.pin.zeroize();
+                self.pin = pin;
+            }
+            PinPromptEvent::ConfirmationChanged(confirmation) => {
+                self.confirmation.zeroize();
+                self.confirmation = confirmation;
+            }
             PinPromptEvent::SubmitRequested if self.can_submit() => {
                 self.completed = true;
-                self.confirmation.clear();
+                self.confirmation.zeroize();
                 return Some(PinPromptCommand::Submit(std::mem::take(&mut self.pin)));
             }
             PinPromptEvent::CancelRequested => {
                 self.completed = true;
-                self.pin.clear();
-                self.confirmation.clear();
+                self.pin.zeroize();
+                self.confirmation.zeroize();
                 return Some(PinPromptCommand::Cancel);
             }
             PinPromptEvent::Dismissed => {
                 self.completed = true;
-                self.pin.clear();
-                self.confirmation.clear();
+                self.pin.zeroize();
+                self.confirmation.zeroize();
                 return Some(PinPromptCommand::Dismiss);
             }
             PinPromptEvent::SubmitRequested => {}
@@ -134,6 +176,23 @@ mod tests {
 
     keyringd_testkit::scenario! {
         group "PinPromptState::update" {
+            case "PIV PIN and management key use different validation" {
+                verify "count PIN bytes and require the complete hexadecimal key" {
+                    let mut state=PinPromptState::for_prompt(&SecurityKeyPinPrompt::Piv{reason:String::new(),management_digits:None});
+                    state.update(PinPromptEvent::PinChanged("12345678".into()));
+                    assert!(state.can_submit());
+                    state.update(PinPromptEvent::PinChanged("1234567é".into()));
+                    assert!(!state.can_submit());
+                    let mut state=PinPromptState::for_prompt(&SecurityKeyPinPrompt::Piv{reason:String::new(),management_digits:Some(64)});
+                    for value in ["gg".repeat(32),"aa".repeat(31)] {
+                        state.update(PinPromptEvent::PinChanged(value));
+                        assert!(!state.can_submit());
+                    }
+                    state.update(PinPromptEvent::PinChanged("AB".repeat(32)));
+                    assert!(state.can_submit());
+                    assert!(!format!("{state:?}").contains("ABAB"));
+                }
+            }
             case "New pin cannot submit until confirmation matches the current pin" {
                 verify "enable new PIN submission after both fields match" {
                     let mut state = PinPromptState::for_prompt(&SecurityKeyPinPrompt::New {
