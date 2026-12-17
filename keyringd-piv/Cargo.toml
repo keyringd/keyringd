@@ -1,0 +1,19 @@
+[package]
+name = "keyringd-piv"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+keyringd-core = { path = "../keyringd-core" }
+sha2.workspace = true
+x509-cert.workspace = true
+yubikit.workspace = true
+zeroize.workspace = true
+getrandom.workspace = true
+
+[dev-dependencies]
+p256.workspace = true
+p384.workspace = true
+keyringd-testkit = { path = "../tests/keyringd-testkit" }

@@ -1,0 +1,8 @@
+//! Blocking USB PIV operations. Desktop clients opt in by injecting YubiKeyPiv.
+mod piv_curve;
+pub use piv_curve::PivCurve;
+mod recovery_certificate;
+mod yubi_key_piv;
+pub use yubi_key_piv::YubiKeyPiv;
+pub use yubikit::piv::{ManagementKey, ManagementKeyType, PivPin};
+pub use yubikit::platform::pcsc::list_readers;

@@ -2,24 +2,21 @@ use super::authorize_signing_request;
 use crate::application::{ApplicationError, ProfileStore};
 use crate::execution::ExecutionScope;
 use crate::model::{ProfileId, ProfileSshIdentityKind};
-use crate::service::{PasskeyService, SerializedPasskeyService};
+use crate::service::{PasskeyService, RoamingKeyServices};
 use crate::signing::fido::PasskeyAssertionProvider;
 use keyringd_ssh_agent_protocol::SshAgentSignRequest;
 
 pub(crate) struct SignWithRoamingKeyExecution<'a, F> {
     scope: ExecutionScope,
-    passkey_service: &'a SerializedPasskeyService<F>,
+    roaming_keys: &'a RoamingKeyServices<F>,
     profiles: &'a ProfileStore,
 }
 
 impl<'a, F> SignWithRoamingKeyExecution<'a, F> {
-    pub(crate) fn new(
-        passkey_service: &'a SerializedPasskeyService<F>,
-        profiles: &'a ProfileStore,
-    ) -> Self {
+    pub(crate) fn new(roaming_keys: &'a RoamingKeyServices<F>, profiles: &'a ProfileStore) -> Self {
         Self {
-            scope: ExecutionScope::new("sign_with_passkey"),
-            passkey_service,
+            scope: ExecutionScope::new("sign_with_roaming_key"),
+            roaming_keys,
             profiles,
         }
     }
@@ -44,7 +41,7 @@ where
         profile_id: &ProfileId,
         request: &SshAgentSignRequest,
     ) -> Result<keyringd_ssh_agent_protocol::SshSignature, ApplicationError> {
-        self.passkey_service
+        self.roaming_keys
             .run(|passkey_service| async move {
                 let profile = authorize_signing_request(
                     self.profiles,
@@ -53,9 +50,14 @@ where
                     &[ProfileSshIdentityKind::RoamingKey],
                 )?;
                 let mut fido_target = crate::execution::operation::FidoOperationTarget::Unselected;
-                PasskeyAssertionProvider::new(passkey_service, &mut fido_target)
-                    .sign_ssh(profile.roaming_key().passkey(), request.data())
-                    .await
+                crate::execution::util::sign_roaming_key(
+                    &mut PasskeyAssertionProvider::new(passkey_service, &mut fido_target),
+                    self.roaming_keys.piv.as_ref(),
+                    profile.roaming_key(),
+                    request.data(),
+                    false,
+                )
+                .await
             })
             .await
     }

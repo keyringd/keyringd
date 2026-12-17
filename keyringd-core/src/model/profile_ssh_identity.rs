@@ -40,7 +40,11 @@ impl ProfileSshIdentity {
             ),
             ProfileSshIdentityKind::RoamingKey => (
                 profile.roaming_key().to_ssh_public_key().into_key_blob(),
-                format!("keyringd {} passkey", profile.display_name()),
+                format!(
+                    "keyringd {} {}",
+                    profile.display_name(),
+                    profile.roaming_key().label()
+                ),
             ),
         };
         Some(Self {

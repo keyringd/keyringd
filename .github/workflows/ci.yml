@@ -49,7 +49,7 @@ jobs:
       - name: Install Linux test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libtss2-dev libgtk-4-dev libadwaita-1-dev libdbus-1-dev libudev-dev pkg-config swtpm swtpm-tools openssh-server xvfb xauth
+          sudo apt-get install -y libtss2-dev libgtk-4-dev libadwaita-1-dev libdbus-1-dev libudev-dev libpcsclite-dev pkg-config swtpm swtpm-tools openssh-server xvfb xauth
       - name: Check formatting
         if: ${{ !inputs.coverage }}
         run: cargo fmt --all -- --check
@@ -77,6 +77,7 @@ jobs:
           -p keyringd-ssh-agent-protocol
           -p keyringd-ui-core
           -p keyringd-core
+          -p keyringd-piv
           -p keyringd-linux
           -p keyringd-wsl
           -p keyringd-system-tests-macos-runner
@@ -125,7 +126,7 @@ jobs:
           runner-image: windows-2025
       - name: Lint Windows application
         if: ${{ !inputs.coverage }}
-        run: cargo clippy -p keyringd-ui-core -p keyringd-core -p keyringd-windows --all-targets -- -D warnings
+        run: cargo clippy -p keyringd-ui-core -p keyringd-core -p keyringd-piv -p keyringd-windows --all-targets -- -D warnings
       - name: Build Windows application
         if: ${{ !inputs.coverage }}
         run: cargo xtask build --locked
@@ -144,6 +145,7 @@ jobs:
           -p keyringd-ssh-agent-protocol
           -p keyringd-ui-core
           -p keyringd-core
+          -p keyringd-piv
           -p keyringd-windows
           -p keyringd-system-tests
           -p keyringd-system-tests-windows-runner
@@ -189,7 +191,7 @@ jobs:
           runner-image: macos-15
       - name: Lint macOS application
         if: ${{ !inputs.coverage }}
-        run: cargo clippy -p xtask -p keyringd-ui-core -p keyringd-core -p keyringd-macos --features keyringd-macos/test-support --all-targets -- -D warnings
+        run: cargo clippy -p xtask -p keyringd-ui-core -p keyringd-core -p keyringd-piv -p keyringd-macos --features keyringd-macos/test-support --all-targets -- -D warnings
       - name: Check macOS UI fixture
         if: ${{ !inputs.coverage }}
         run: cargo check --locked -p keyringd-macos --features test-support --bin keyringd-macos-ui-test-app
@@ -267,6 +269,7 @@ jobs:
           -p keyringd-ssh-agent-protocol
           -p keyringd-ui-core
           -p keyringd-core
+          -p keyringd-piv
           -p keyringd-macos
           -p keyringd-system-tests
           -p keyringd-system-tests-macos-runner
