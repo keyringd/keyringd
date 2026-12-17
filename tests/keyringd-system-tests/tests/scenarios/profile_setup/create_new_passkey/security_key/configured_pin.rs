@@ -1,9 +1,7 @@
 use keyringd_system_tests::application::ApplicationConfiguration;
 use keyringd_system_tests::application::SystemTestApplication;
+use keyringd_system_tests::application::features::profile_setup::CompletionPageDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
-use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
-};
 use keyringd_system_tests::application::features::profile_setup::{
     ProfileSetupStep, ProfileSetupWizardDriver,
 };
@@ -42,19 +40,7 @@ scenario! {
                     "pin-created",
                 )
                 .unwrap();
-                scenario_steps::profile_setup::transport_choices::assert_creation(&mut environment)
-                    .unwrap();
-                environment
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+
                 let mut pin_entered = false;
             }
             when "Approve Passkey creation and Device Key authorization on your PIN" {

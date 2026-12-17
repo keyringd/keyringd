@@ -44,10 +44,6 @@ pub enum UiCommand {
         from: usize,
         to: usize,
     },
-    SelectRow {
-        target: Target,
-        row: usize,
-    },
     CloseWindow {
         target: Target,
     },

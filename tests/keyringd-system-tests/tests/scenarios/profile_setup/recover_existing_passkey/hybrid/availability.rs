@@ -33,10 +33,7 @@ scenario! {
                     .unwrap();
             }
             when "Start creating or recovering a profile" {
-                scenario_steps::profile_setup::form::submit_recovery(
-                    &mut environment,
-                    "bluetooth-disabled",
-                )
+                scenario_steps::profile_setup::form::start(&mut environment, "bluetooth-disabled", true, true)
                 .unwrap();
                 scenario_steps::profile_setup::progress::wait_for_step(
                     &mut environment,
@@ -126,10 +123,7 @@ scenario! {
                     .unwrap();
             }
             when "Start creating or recovering a profile" {
-                scenario_steps::profile_setup::form::submit_recovery(
-                    &mut environment,
-                    "no-bluetooth-adapter",
-                )
+                scenario_steps::profile_setup::form::start(&mut environment, "no-bluetooth-adapter", true, true)
                 .unwrap();
                 scenario_steps::profile_setup::progress::wait_for_step(
                     &mut environment,

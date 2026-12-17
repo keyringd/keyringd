@@ -56,7 +56,7 @@ impl Profile {
         &self.roaming_key
     }
 
-    pub(crate) fn validate_display_name(name: &str) -> Result<(), &'static str> {
+    pub fn validate_display_name(name: &str) -> Result<(), &'static str> {
         if name.trim() != name || name.is_empty() || name.chars().count() > 80 {
             Err("profile name must contain 1 to 80 characters without surrounding whitespace")
         } else if name

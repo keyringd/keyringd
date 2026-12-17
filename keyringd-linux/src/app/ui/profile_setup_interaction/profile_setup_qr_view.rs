@@ -24,27 +24,17 @@ pub(super) struct ProfileSetupQrView {
 impl ProfileSetupQrView {
     pub(super) fn new() -> Self {
         let body = interaction_body();
-        let instruction = gtk4::Label::builder()
-            .xalign(0.5)
-            .justify(gtk4::Justification::Center)
-            .wrap(true)
-            .build();
-        instruction.set_halign(gtk4::Align::Center);
-        instruction.set_size_request(320, -1);
+        let instruction = gtk4::Label::builder().xalign(0.0).wrap(true).build();
         let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-        content.set_halign(gtk4::Align::Center);
         content.set_size_request(HYBRID_QR_SIZE, HYBRID_QR_SIZE);
         let use_security_key = gtk4::Button::with_label(ui_text::QR_PROMPT_USE_SECURITY_KEY);
         use_security_key.set_halign(gtk4::Align::Start);
-        let qr_section = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
-        qr_section.set_halign(gtk4::Align::Center);
-        qr_section.append(&content);
-        qr_section.append(&use_security_key);
         let cancel = gtk4::Button::with_label(ui_text::CANCEL);
         let actions = gtk4::ActionBar::new();
         actions.pack_end(&cancel);
         body.append(&instruction);
-        body.append(&qr_section);
+        body.append(&content);
+        body.append(&use_security_key);
         let header = PageHeaderView::new();
         let wrapper = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         wrapper.append(&header.root);

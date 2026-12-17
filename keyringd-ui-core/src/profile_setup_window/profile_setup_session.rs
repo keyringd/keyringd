@@ -9,6 +9,7 @@ use crate::{
 };
 use keyringd_core::application::ActionId;
 use keyringd_core::application::ApplicationError;
+use keyringd_core::application::DeviceKeySetupConfig;
 use keyringd_core::application::PasskeyCredentialCandidate;
 use keyringd_core::application::RoamingKeyChoice;
 use keyringd_core::model::roaming_key::CredentialId;
@@ -20,6 +21,7 @@ pub struct ProfileSetupSession {
     operation: ProfileSetupOperation,
     cancellation: CancellationToken,
     authentication: Mutex<Authentication>,
+    device_config: Mutex<Option<tokio::sync::oneshot::Sender<DeviceKeySetupConfig>>>,
 }
 
 enum ProfileSetupOperation {
@@ -50,28 +52,38 @@ impl ProfileSetupSession {
         self: &Arc<Self>,
         application: &keyringd_core::application::KeyringdApplication<D, F>,
         context: &D::OperationContext,
-        input: super::ProfileSetupInput,
+        request: keyringd_core::application::ProfileSetupRequest,
         events: UiEventSender<ProfileSetupWindowEvent>,
     ) -> Result<keyringd_core::model::Profile, keyringd_core::application::ProfileSetupFailure>
     where
         D: keyringd_core::service::DeviceKeyService + 'static,
         F: keyringd_core::service::PasskeyService + 'static,
     {
-        let request = keyringd_core::application::ProfileSetupRequest::new(
-            input.display_name,
-            input.roaming_key,
-        );
         let interaction = super::setup_interaction::SetupInteraction {
             session: self,
             events,
-            config: keyringd_core::application::DeviceKeySetupConfig {
-                signature_algorithm: input.device_key_signature_algorithm,
-                ..Default::default()
-            },
         };
         application
             .setup_profile(context, &self.cancellation, request, interaction)
             .await
+    }
+
+    pub(super) async fn request_device_config(
+        &self,
+        events: &UiEventSender<ProfileSetupWindowEvent>,
+    ) -> Result<DeviceKeySetupConfig, ApplicationError> {
+        let (send, receive) = tokio::sync::oneshot::channel();
+        *self.device_config.lock().unwrap() = Some(send);
+        events.send(ProfileSetupWindowEvent::DeviceConfigurationRequested);
+        receive
+            .await
+            .map_err(|_| ApplicationError::OperationCanceled)
+    }
+
+    pub fn configure_device_key(&self, config: DeviceKeySetupConfig) {
+        if let Some(response) = self.device_config.lock().unwrap().take() {
+            let _ = response.send(config);
+        }
     }
 
     pub fn log_failure(failure: &keyringd_core::application::ProfileSetupFailure) {
@@ -90,6 +102,7 @@ impl ProfileSetupSession {
     pub fn new(choice: RoamingKeyChoice, cancellation: CancellationToken) -> Self {
         Self {
             cancellation: cancellation.clone(),
+            device_config: Mutex::new(None),
             authentication: Mutex::new(Authentication::default()),
             operation: match choice {
                 RoamingKeyChoice::CreateNew => ProfileSetupOperation::Create,
@@ -102,6 +115,7 @@ impl ProfileSetupSession {
 
     pub fn cancel(&self) {
         self.cancellation.cancel();
+        self.device_config.lock().unwrap().take();
         self.authentication.lock().unwrap().cancel_pin();
     }
 
@@ -252,6 +266,28 @@ mod tests {
     use super::*;
     use crate::pin_prompt_window::SecurityKeyPinPrompt;
     use keyringd_fido_client::OperationId;
+
+    keyringd_testkit::scenario! {
+        group "ProfileSetupSession::request_device_config" {
+            case "The wizard answers the pending execution or cancels it on close" {
+                async: tokio;
+                timeout: std::time::Duration::from_secs(10);
+                verify "publish a request before accepting the response" {
+                    for cancel in [false,true] {
+                        let session=ProfileSetupSession::new(RoamingKeyChoice::CreateNew,Default::default());
+                        let (events,mut receiver)=UiEventSender::channel();
+                        let response = session.request_device_config(&events);
+                        let respond = async {
+                            assert!(matches!(receiver.receive().await,Some(ProfileSetupWindowEvent::DeviceConfigurationRequested)));
+                            if cancel {session.cancel();} else {session.configure_device_key(Default::default());}
+                        };
+                        let (answer,())=tokio::join!(response,respond);
+                        if cancel {assert!(matches!(answer,Err(ApplicationError::OperationCanceled)));} else {assert!(answer.is_ok());}
+                    }
+                }
+            }
+        }
+    }
 
     keyringd_testkit::scenario! {
         group "ProfileSetupSession::select_credential" {
@@ -474,7 +510,7 @@ mod tests {
                     use crate::profile_setup_window::{ProfileSetupWindowCommand, ProfileSetupWindowState};
                     use crate::profile_setup_window::ProfileSetupEvent;
                     let session = session();
-                    let mut state = ProfileSetupWindowState::default();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     for sequence in 1..=2 {
@@ -528,7 +564,7 @@ mod tests {
                     use crate::profile_setup_window::{ProfileSetupWindowCommand, ProfileSetupWindowState};
                     use crate::profile_setup_window::ProfileSetupEvent;
                     let session = session();
-                    let mut state = ProfileSetupWindowState::default();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     let (response, receiver) = tokio::sync::oneshot::channel();

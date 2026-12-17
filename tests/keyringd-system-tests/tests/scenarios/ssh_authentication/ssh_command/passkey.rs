@@ -1,11 +1,9 @@
 use crate::scenario_steps;
 use keyringd_system_tests::application::ApplicationConfiguration;
 use keyringd_system_tests::application::SystemTestApplication;
+use keyringd_system_tests::application::features::profile_setup::CompletionPageDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
-use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
-};
 #[cfg(unix)]
 use keyringd_system_tests::application::features::profiles::ProfilesWindowDriver;
 #[cfg(unix)]
@@ -41,17 +39,7 @@ scenario! {
                     "ssh-passkey",
                 )
                 .unwrap();
-                environment
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+                scenario_steps::profile_setup::form::create_device_key(&mut environment, false).unwrap();
                 scenario_steps::profile_setup::completion::wait_for(&mut environment).unwrap();
                 environment
                     .application()

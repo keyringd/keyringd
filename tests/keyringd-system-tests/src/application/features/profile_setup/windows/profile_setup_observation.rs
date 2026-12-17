@@ -7,16 +7,9 @@ pub(super) fn observe_profile_setup(
     driver: &UiDriver,
     window: &IUIAutomationElement,
 ) -> Result<ProfileSetupProgress> {
-    let heading = if let Some(stage) = driver
-        .visible_element_by_id(window, "profile-setup-progress-heading")
-        .context("observe profile setup stage heading")?
-    {
-        Some(stage)
-    } else {
-        driver
-            .visible_element_by_id(window, "profile-setup-title")
-            .context("observe profile setup window heading")?
-    };
+    let heading = driver
+        .visible_element_by_id(window, "profile-setup-title")
+        .context("observe profile setup page heading")?;
     let security_key = driver
         .visible_element_by_id(window, "passkey-use-security-key")
         .context("observe profile setup security key button")?;

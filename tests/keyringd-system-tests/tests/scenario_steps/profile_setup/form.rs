@@ -19,21 +19,40 @@ pub fn assert_content(
             .application()
             .profile_setup_window()
             .wizard()?
-            .profile_form_page()?
-            .content()?;
-        if form.name == name
-            && form.existing_passkey == existing
-            && form.new_passkey != existing
-            && form.create_enabled
+            .observe()?;
+        let title = if existing {
+            "Where is your Roaming Key?"
+        } else {
+            "Where do you want to create your Roaming Key?"
+        };
+        if (form.heading == title || form.texts.iter().any(|text| text == title))
+            && !form.texts.iter().any(|text| text.contains(name.trim()))
         {
             return Ok(());
         }
         ensure!(
             Instant::now() < deadline,
-            "profile form did not preserve name={name:?}, existing={existing}: {form:?}"
+            "expected location page for existing={existing} without profile name {name:?} in progress: {form:?}"
         );
         std::thread::sleep(Duration::from_millis(25));
     }
+}
+
+pub fn capture_page(
+    environment: &mut impl SystemTestEnvironment,
+    heading: &str,
+    name: &str,
+) -> Result<()> {
+    super::progress::assert_when_ready(environment, |page| {
+        ensure!(
+            page.heading == heading || page.texts.iter().any(|text| text == heading),
+            "expected {heading:?}: {page:?}"
+        );
+        Ok(())
+    })?;
+    // Allow the native page transition animations to settle before capture.
+    std::thread::sleep(Duration::from_millis(500));
+    environment.application().capture_screenshot(name)
 }
 
 pub fn assert_create_enabled(
@@ -95,40 +114,58 @@ pub fn assert_error(environment: &mut impl SystemTestEnvironment, message: &str)
     Ok(())
 }
 
-pub fn submit_creation(
+pub fn submit_creation(environment: &mut impl SystemTestEnvironment, name: &str) -> Result<()> {
+    start(environment, name, false, false)
+}
+pub fn submit_recovery(environment: &mut impl SystemTestEnvironment, name: &str) -> Result<()> {
+    start(environment, name, true, false)
+}
+pub fn start(
     environment: &mut impl SystemTestEnvironment,
-    profile_name: &str,
+    name: &str,
+    existing: bool,
+    phone: bool,
 ) -> Result<()> {
     let mut window = environment.application().profile_setup_window();
     let mut setup = window.wizard()?;
     let mut page = setup.profile_form_page()?;
-    page.enter_profile_name(profile_name)?;
-    page.select_new_passkey()?;
+    page.enter_profile_name(name)?;
+    page.submit()?;
+    if existing {
+        page.select_existing_passkey()?;
+    } else {
+        page.select_new_passkey()?;
+    }
+    page.submit()?;
+    page.select_location(phone)?;
     page.submit()
 }
 
-pub fn submit_p384_creation(
-    environment: &mut impl SystemTestEnvironment,
-    profile_name: &str,
-) -> Result<()> {
+pub fn create_device_key(environment: &mut impl SystemTestEnvironment, p384: bool) -> Result<()> {
+    super::progress::assert_when_ready(environment, |p| {
+        ensure!(
+            p.heading == "Set up your Device Key"
+                || p.texts.iter().any(|s| s == "Set up your Device Key"),
+            "expected Device Key settings: {p:?}"
+        );
+        Ok(())
+    })?;
     let mut window = environment.application().profile_setup_window();
-    let mut setup = window.wizard()?;
-    let mut page = setup.profile_form_page()?;
-    page.enter_profile_name(profile_name)?;
-    page.select_new_passkey()?;
-    page.show_advanced_settings()?;
-    page.select_p384_signature_format()?;
+    let mut wizard = window.wizard()?;
+    let mut page = wizard.profile_form_page()?;
+    if p384 {
+        page.show_advanced_settings()?;
+        page.select_p384_signature_format()?;
+        page.close_settings(true)?;
+    }
     page.submit()
 }
 
-pub fn submit_recovery(
-    environment: &mut impl SystemTestEnvironment,
-    profile_name: &str,
-) -> Result<()> {
-    let mut window = environment.application().profile_setup_window();
-    let mut setup = window.wizard()?;
-    let mut page = setup.profile_form_page()?;
-    page.enter_profile_name(profile_name)?;
-    page.select_existing_passkey()?;
-    page.submit()
+pub fn submit(environment: &mut impl SystemTestEnvironment) -> Result<()> {
+    environment
+        .application()
+        .profile_setup_window()
+        .wizard()?
+        .profile_form_page()?
+        .submit()
 }

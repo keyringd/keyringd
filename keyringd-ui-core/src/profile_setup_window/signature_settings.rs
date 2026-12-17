@@ -1,0 +1,101 @@
+use super::{ProfileSetupScreen, ProfileSetupWindowState, WizardSettings};
+use crate::text;
+use keyringd_ssh_agent_protocol::SshSignatureAlgorithm as Algorithm;
+
+/// Uncommitted choice while the signature settings window is open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignatureSettings {
+    Ca { p384: bool },
+    Device { selected: usize },
+}
+
+impl SignatureSettings {
+    pub(super) fn for_page(state: &ProfileSetupWindowState) -> Option<Self> {
+        if state.screen() != ProfileSetupScreen::Form {
+            return None;
+        }
+        if state.show_ca() {
+            Some(Self::Ca {
+                p384: state.ca_p384(),
+            })
+        } else if state.configuring_device() {
+            Some(Self::Device {
+                selected: match state.signature_algorithm() {
+                    Algorithm::EcdsaSha2NistP384 => 1,
+                    Algorithm::SkEcdsaSha2NistP256 => 2,
+                    _ => 0,
+                },
+            })
+        } else {
+            None
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Ca { .. } => text::SETUP_CA,
+            Self::Device { .. } => text::PROFILE_SETUP_SIGNATURE_FORMAT,
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Ca { .. } => "",
+            Self::Device { .. } => text::PROFILE_SETUP_SIGNATURE_DESCRIPTION,
+        }
+    }
+
+    pub fn choices(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::Ca { .. } => &[
+                (text::SETUP_CA_DEFAULT, text::SETUP_CA_DEFAULT_HELP),
+                (text::SETUP_CA_P384, text::SETUP_CA_P384_HELP),
+            ],
+            Self::Device { .. } => &[
+                (
+                    text::PROFILE_SETUP_ECDSA_FORMAT,
+                    text::PROFILE_SETUP_ECDSA_DESCRIPTION,
+                ),
+                (
+                    text::PROFILE_SETUP_ECDSA_P384_FORMAT,
+                    text::PROFILE_SETUP_ECDSA_P384_DESCRIPTION,
+                ),
+                (
+                    text::PROFILE_SETUP_SECURITY_KEY_FORMAT,
+                    text::PROFILE_SETUP_SECURITY_KEY_DESCRIPTION,
+                ),
+            ],
+        }
+    }
+
+    pub fn selected(self) -> usize {
+        match self {
+            Self::Ca { p384 } => usize::from(p384),
+            Self::Device { selected } => selected,
+        }
+    }
+
+    pub(super) fn select(&mut self, index: usize) {
+        if index >= self.choices().len() {
+            return;
+        }
+        match self {
+            Self::Ca { p384 } => *p384 = index == 1,
+            Self::Device { selected } => *selected = index,
+        }
+    }
+
+    pub(super) fn apply(self, wizard: &mut WizardSettings, algorithm: &mut Algorithm) {
+        match self {
+            Self::Ca { p384 } => wizard.ca_p384 = p384,
+            Self::Device { selected } => {
+                *algorithm = match selected {
+                    0 => Algorithm::EcdsaSha2NistP256,
+                    1 => Algorithm::EcdsaSha2NistP384,
+                    2 => Algorithm::SkEcdsaSha2NistP256,
+                    _ => unreachable!("invalid device signature choice"),
+                }
+            }
+        }
+    }
+}

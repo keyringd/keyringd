@@ -14,7 +14,7 @@ impl super::super::PasskeySelectionPageDriver for PasskeySelectionPage<'_> {
         self.driver.visible_radio_labels(&group)
     }
     fn select_passkey(&self, label: &str) -> Result<()> {
-        self.driver.select_named(&self.window, label)
+        self.driver.select_named_radio(&self.window, label)
     }
     fn continue_recovery(&self) -> Result<()> {
         self.driver

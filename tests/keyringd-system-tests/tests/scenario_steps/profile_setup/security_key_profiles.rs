@@ -1,8 +1,6 @@
 use keyringd_system_tests::application::SystemTestApplication;
+use keyringd_system_tests::application::features::profile_setup::ProfileSetupInteractionPageDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
-use keyringd_system_tests::application::features::profile_setup::{
-    ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
-};
 use keyringd_system_tests::application::features::profile_setup::{
     ProfileSetupStep, ProfileSetupWizardDriver,
 };
@@ -16,18 +14,7 @@ pub fn create_with_built_in_uv(
     name: &str,
 ) {
     super::form::submit_creation(environment, name).unwrap();
-    super::transport_choices::assert_creation(environment).unwrap();
-    environment
-        .application()
-        .profile_setup_window()
-        .wizard()
-        .unwrap()
-        .interaction_page()
-        .unwrap()
-        .qr_view()
-        .unwrap()
-        .press_use_security_key()
-        .unwrap();
+
     for (permission, next) in [
         ("mc", ProfileSetupStep::AuthorizeNewDevice),
         ("ga", ProfileSetupStep::Completed),
@@ -62,18 +49,7 @@ pub fn recover_with_built_in_uv(
     name: &str,
 ) {
     super::form::submit_recovery(environment, name).unwrap();
-    super::transport_choices::assert_recovery(environment).unwrap();
-    environment
-        .application()
-        .profile_setup_window()
-        .wizard()
-        .unwrap()
-        .interaction_page()
-        .unwrap()
-        .qr_view()
-        .unwrap()
-        .press_use_security_key()
-        .unwrap();
+
     for next in [
         ProfileSetupStep::AuthorizeRecoveredDevice,
         ProfileSetupStep::Completed,
@@ -108,18 +84,7 @@ pub fn recover_with_pin(
     name: &str,
 ) {
     super::form::submit_recovery(environment, name).unwrap();
-    super::transport_choices::assert_recovery(environment).unwrap();
-    environment
-        .application()
-        .profile_setup_window()
-        .wizard()
-        .unwrap()
-        .interaction_page()
-        .unwrap()
-        .qr_view()
-        .unwrap()
-        .press_use_security_key()
-        .unwrap();
+
     for next in [
         ProfileSetupStep::AuthorizeRecoveredDevice,
         ProfileSetupStep::Completed,
@@ -147,18 +112,7 @@ pub fn create_with_pin(
 ) {
     use keyringd_test_usbip::authenticator_server::client::ConsentKind;
     super::form::submit_creation(environment, name).unwrap();
-    super::transport_choices::assert_creation(environment).unwrap();
-    environment
-        .application()
-        .profile_setup_window()
-        .wizard()
-        .unwrap()
-        .interaction_page()
-        .unwrap()
-        .qr_view()
-        .unwrap()
-        .press_use_security_key()
-        .unwrap();
+
     for (set_pin, permission, expected, next) in [
         (
             new_pin,

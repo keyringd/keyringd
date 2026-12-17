@@ -239,22 +239,6 @@ impl<'a> UiDriver<'a> {
         self.press_target(self.id(id))
     }
 
-    pub fn select_row(&self, id: &str, row: usize) -> Result<()> {
-        match self.send(UiCommand::SelectRow {
-            target: self.id(id),
-            row,
-        })? {
-            UiResponse::Text { value } => {
-                ensure!(
-                    value == row.to_string(),
-                    "table did not select row {row}: {value}"
-                );
-                Ok(())
-            }
-            other => anyhow::bail!("expected selected row, got {other:?}"),
-        }
-    }
-
     fn press_target(&self, target: Target) -> Result<()> {
         match self.send(UiCommand::Press { target })? {
             UiResponse::Pressed { .. } => Ok(()),

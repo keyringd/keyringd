@@ -17,14 +17,6 @@ impl ProfileSetupInteractionPage {
             return Element::Empty;
         }
         let cancelling = interaction.is_cancelling();
-        let heading = text_block(if cancelling {
-            interaction.title()
-        } else {
-            interaction.stage_title()
-        })
-        .semibold()
-        .wrap();
-        let heading = heading.automation_id("profile-setup-progress-heading");
         let content = match interaction {
             Presentation::SecurityKeyPin { request_id, .. } => {
                 let request_id = *request_id;
@@ -71,12 +63,12 @@ impl ProfileSetupInteractionPage {
             }
         };
         vstack((
-            heading,
             text_block(if cancelling {
                 interaction.description()
             } else {
                 interaction.stage_description()
             })
+            .automation_id("profile-setup-interaction")
             .wrap(),
             content,
         ))

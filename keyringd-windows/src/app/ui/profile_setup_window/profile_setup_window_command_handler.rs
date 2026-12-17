@@ -107,6 +107,12 @@ impl ProfileSetupWindowCommandHandler {
                 });
                 None
             }
+            ProfileSetupWindowCommand::ConfigureDeviceKey(config) => {
+                if let Some(session) = self.session.get_cloned() {
+                    session.configure_device_key(config);
+                }
+                None
+            }
             ProfileSetupWindowCommand::SelectCredential(result) => {
                 if let Some(session) = self.session.get_cloned() {
                     session.answer_selection(result);

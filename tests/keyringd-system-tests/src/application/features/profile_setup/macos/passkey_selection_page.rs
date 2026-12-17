@@ -31,12 +31,8 @@ impl PasskeySelectionPageDriver for PasskeySelectionPage<'_> {
             "expected one Passkey named {name:?}: {candidates:?}"
         );
         let id = &matches[0].0;
-        let row = id
-            .strip_prefix("profile-setup.credential.")
-            .context("Passkey candidate has no row index")?
-            .parse()?;
-        self.driver
-            .select_row("profile-setup.credential-selection", row)?;
+        self.driver.press(id)?;
+        self.driver.wait_value(id, "1")?;
         self.driver
             .wait_until(CREDENTIAL_CONTINUE, "to allow continuing", |element| {
                 element.enabled == Some(true)
@@ -56,14 +52,10 @@ impl PasskeySelectionPage<'_> {
             if let Some(element) = self.driver.find_element(&id)?
                 && element.hidden != Some(true)
             {
-                ensure!(
-                    element.role.as_deref() == Some("AXStaticText"),
-                    "Passkey candidate is not a table label: {element:?}"
-                );
                 candidates.push((
                     id,
                     element
-                        .value
+                        .title
                         .context("Passkey candidate has no displayed name")?,
                 ));
             }
