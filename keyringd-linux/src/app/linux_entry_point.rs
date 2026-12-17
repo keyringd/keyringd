@@ -1,5 +1,5 @@
 use clap::Parser;
-use keyringd_ui_core::key_operation::InteractivePasskeyService;
+use keyringd_ui_core::key_operation::{InteractivePasskeyService, InteractivePivService};
 
 use super::{CommandLine, StartupMode};
 
@@ -125,6 +125,7 @@ impl LinuxEntryPoint {
             device_key_service,
             passkey_service,
             store,
+            InteractivePivService::new(prompt_handle),
         )?)
     }
 }

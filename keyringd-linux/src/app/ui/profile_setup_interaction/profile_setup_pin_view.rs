@@ -94,9 +94,7 @@ impl ProfileSetupPinView {
         request_id: Option<keyringd_fido_client::InteractionId>,
     ) {
         self.widget
-            .update_property(&[gtk4::accessible::Property::Label(
-                keyringd_ui_core::pin_prompt_window::pin_heading(prompt.is_new()),
-            )]);
+            .update_property(&[gtk4::accessible::Property::Label(prompt.heading())]);
         self.view.render(prompt);
         if self.request_id.replace(request_id) != request_id {
             self.view.restart();

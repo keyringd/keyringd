@@ -45,9 +45,7 @@ impl PinPromptWindow {
             events,
         };
         ReactorWindow::new()
-            .title(keyringd_ui_core::pin_prompt_window::pin_heading(
-                request.is_new(),
-            ))
+            .title(request.heading())
             .inner_size(420.0, initial_height)
             .backdrop(Backdrop::Mica)
             .render(move |cx| window.render(cx, &request))?;

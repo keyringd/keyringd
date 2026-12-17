@@ -50,17 +50,14 @@ pub fn pin(
         request.minimum_length(),
         request.attempts_left(),
     );
-    (
-        crate::pin_prompt_window::pin_heading(request.is_new()),
-        explanation,
-    )
+    (request.heading(), explanation)
 }
 
 pub fn pin_instruction(
     request: &SecurityKeyPinPrompt,
     context: Option<&AuthenticatorPromptPurpose>,
 ) -> String {
-    if request.is_new() {
+    if request.is_new() || matches!(request, SecurityKeyPinPrompt::Piv { .. }) {
         request.reason().to_owned()
     } else {
         match context {

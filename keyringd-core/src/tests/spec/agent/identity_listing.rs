@@ -15,11 +15,14 @@ use crate::test_support::SoftwareDeviceKey;
 
 async fn application_with_profiles(
     names: &[&str],
-) -> Arc<KeyringdApplication<SoftwareDeviceKey, TestPasskeyService>> {
+) -> Arc<
+    KeyringdApplication<SoftwareDeviceKey, TestPasskeyService, crate::test_support::TestPivService>,
+> {
     let application = KeyringdApplication::new(
         SoftwareDeviceKey::generating(),
         TestPasskeyService::new(),
         Arc::new(MemoryProfileRepository::default()),
+        crate::test_support::TestPivService,
     )
     .unwrap();
     for name in names {

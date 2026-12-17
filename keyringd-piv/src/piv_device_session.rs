@@ -2,9 +2,11 @@ use crate::keyringd_certificate_profile::KeyringdCertificateProfile;
 use crate::{PivError, PivKeyAlgorithm, PivPublicKey, PivSignature};
 use anyhow::ensure;
 use sha2::{Digest, Sha256, Sha384};
+use std::time::SystemTime;
 use yubikit::{
-    core::Version,
+    core::{Version, set_override_version},
     keys::PublicKey,
+    management::ManagementSession,
     piv::{
         HashAlgorithm, KeyType, ManagementKey, ObjectId, PinPolicy, PivError as YubiKitError,
         PivPin, PivSession, PivSigner, Slot, TouchPolicy,
@@ -28,7 +30,37 @@ impl PivDeviceSession {
     }
 
     fn from_connection(connection: Box<dyn SmartCardConnection + Send>) -> Result<Self, PivError> {
-        let session = PivSession::new(connection).map_err(|(err, _)| err)?;
+        // YubiKit's development firmware override is process-wide. Serialize *all*
+        // PIV initialization, including the initial unpatched version probe.
+        static INIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _init = INIT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut session = PivSession::new(connection).map_err(|(err, _)| err)?;
+        if session.version() == Version(0, 0, 1) {
+            // ManagementSession resolves the placeholder from the version qualifier.
+            // Reuse the exclusive connection so it cannot describe another reader.
+            let management = ManagementSession::new(session.into_connection())
+                .map_err(|(err, _)| PivError::backend(err))?;
+            let version = management.version();
+            if version < Version(5, 3, 0) {
+                return Err(PivError::UnsupportedFirmware);
+            }
+            // There is no clear API. Mapping the placeholder to itself restores
+            // normal behavior even when PIV initialization fails or unwinds.
+            struct ResetVersion;
+            impl Drop for ResetVersion {
+                fn drop(&mut self) {
+                    set_override_version(Version(0, 0, 1));
+                }
+            }
+            let _reset = ResetVersion;
+            set_override_version(version);
+            session = PivSession::new(management.into_connection()).map_err(|(err, _)| err)?;
+            if session.version() != version {
+                return Err(PivError::Changed);
+            }
+        }
         if session.version() < Version(5, 3, 0) {
             return Err(PivError::UnsupportedFirmware);
         }
@@ -41,7 +73,15 @@ impl PivDeviceSession {
 
     /// List Keyringd public keys without a PIN or management key.
     pub fn list_keys(&mut self) -> Result<Vec<PivPublicKey>, PivError> {
-        Ok(self.scan()?.into_iter().map(|(_, key)| key).collect())
+        Ok(self.scan()?.into_iter().map(|(_, key, _)| key).collect())
+    }
+
+    pub fn recovery_candidates(&mut self) -> Result<Vec<(PivPublicKey, SystemTime)>, PivError> {
+        Ok(self
+            .scan()?
+            .into_iter()
+            .map(|(_, key, time)| (key, time))
+            .collect())
     }
 
     /// Create a key in an empty retired key management slot with the owner's permission.
@@ -51,9 +91,20 @@ impl PivDeviceSession {
         algorithm: PivKeyAlgorithm,
         prompt_pin: impl FnOnce() -> Result<PivPin, PivError>,
     ) -> Result<PivPublicKey, PivError> {
+        self.create_checked(algorithm, prompt_pin, || Ok(()))
+    }
+
+    pub fn create_checked(
+        &mut self,
+        algorithm: PivKeyAlgorithm,
+        prompt_pin: impl FnOnce() -> Result<PivPin, PivError>,
+        check: impl Fn() -> Result<(), PivError>,
+    ) -> Result<PivPublicKey, PivError> {
         let pin = prompt_pin()?;
+        check()?;
         self.piv.verify_pin(&pin)?;
         self.authenticate_management_key()?;
+        check()?;
         let slot = self.empty_slot().ok_or(PivError::NoEmptySlot)?;
         let (kind, hash) = match algorithm {
             PivKeyAlgorithm::EccP256 => (KeyType::EccP256, HashAlgorithm::Sha256),
@@ -82,12 +133,12 @@ impl PivDeviceSession {
         message: &[u8],
         prompt_pin: impl FnOnce() -> Result<PivPin, PivError>,
     ) -> Result<PivSignature, PivError> {
-        let (slot, _) = self
+        let (slot, _, _) = self
             .scan()?
             .into_iter()
-            .find(|(_, candidate)| candidate == key)
+            .find(|(_, candidate, _)| candidate == key)
             .ok_or(PivError::KeyNotFound)?;
-        if &self.read_key_from_slot(slot).map_err(PivError::backend)? != key {
+        if &self.read_key_from_slot(slot).map_err(PivError::backend)?.0 != key {
             return Err(PivError::Changed);
         }
         let (kind, digest) = match key.algorithm() {
@@ -106,7 +157,9 @@ impl PivDeviceSession {
             .find(|(tag, _)| *tag == piv_util::TAG_PIVMAN_KEY)
             .ok_or(PivError::PinProtectionRequired)?;
         let key = ManagementKey::new(self.piv.management_key_type(), bytes)?;
-        self.piv.authenticate(&key)?;
+        self.piv
+            .authenticate(&key)
+            .map_err(|_| PivError::Management)?;
         Ok(())
     }
 
@@ -125,14 +178,14 @@ impl PivDeviceSession {
         ensure!(self.slot_spki(slot)? == spki, "unexpected PIV key");
         KeyringdCertificateProfile::verify(&spki, &cert)?;
         self.piv.put_certificate(slot, &cert, false)?;
-        self.read_key_from_slot(slot)
+        self.read_key_from_slot(slot).map(|(key, _)| key)
     }
 
-    fn scan(&mut self) -> Result<Vec<(Slot, PivPublicKey)>, PivError> {
+    fn scan(&mut self) -> Result<Vec<(Slot, PivPublicKey, SystemTime)>, PivError> {
         let mut keys = Vec::new();
         for slot in Self::retired_slots() {
             match self.read_key_from_slot(slot) {
-                Ok(key) => keys.push((slot, key)),
+                Ok((key, time)) => keys.push((slot, key, time)),
                 Err(error) if Self::is_connection_failure(&error) => {
                     return Err(PivError::backend(error));
                 }
@@ -187,7 +240,7 @@ impl PivDeviceSession {
         Ok(metadata.public_key.to_spki()?)
     }
 
-    fn read_key_from_slot(&mut self, slot: Slot) -> anyhow::Result<PivPublicKey> {
+    fn read_key_from_slot(&mut self, slot: Slot) -> anyhow::Result<(PivPublicKey, SystemTime)> {
         let cert = self.piv.get_certificate(slot)?;
         let spki = self.slot_spki(slot)?;
         KeyringdCertificateProfile::verify(&spki, &cert)
@@ -199,6 +252,64 @@ mod tests {
     use super::*;
     use p256::elliptic_curve::sec1::ToSec1Point;
     use yubikit::core::{Connection, Transport};
+
+    #[derive(Debug)]
+    struct DevelopmentCard {
+        version: [u8; 3],
+        fail_metadata: bool,
+        selected_management: bool,
+    }
+
+    impl DevelopmentCard {
+        fn new(version: [u8; 3]) -> Self {
+            Self {
+                version,
+                fail_metadata: false,
+                selected_management: false,
+            }
+        }
+    }
+
+    impl Connection for DevelopmentCard {
+        type Error = SmartCardError;
+        fn close(&mut self) {}
+    }
+
+    impl SmartCardConnection for DevelopmentCard {
+        fn transport(&self) -> Transport {
+            Transport::Usb
+        }
+        fn send_and_receive(&mut self, apdu: &[u8]) -> Result<(Vec<u8>, u16), SmartCardError> {
+            use yubikit::smartcard::Aid;
+            match apdu[1] {
+                0xa4 => {
+                    self.selected_management = apdu[5..].starts_with(Aid::MANAGEMENT);
+                    if self.selected_management {
+                        Ok((b"0.0.1".to_vec(), 0x9000))
+                    } else {
+                        assert!(apdu[5..].starts_with(Aid::PIV));
+                        Ok((vec![], 0x9000))
+                    }
+                }
+                0x1d if self.selected_management => {
+                    let [major, minor, patch] = self.version;
+                    // USB capabilities, placeholder, and beta firmware qualifier.
+                    Ok((
+                        vec![
+                            22, 1, 2, 0, 0x10, 5, 3, 0, 0, 1, 0x19, 11, 1, 3, major, minor, patch,
+                            2, 1, 1, 3, 1, 0,
+                        ],
+                        0x9000,
+                    ))
+                }
+                0xfd if !self.selected_management => Ok((vec![0, 0, 1], 0x9000)),
+                0xf7 if self.fail_metadata => Ok((vec![], 0x6982)),
+                0xf7 if !self.selected_management => Ok((vec![2, 2, 0, 0], 0x9000)),
+                0xf8 if !self.selected_management => Ok((42u32.to_be_bytes().to_vec(), 0x9000)),
+                _ => panic!("unexpected command {apdu:x?}"),
+            }
+        }
+    }
 
     #[derive(Debug)]
     struct Card {
@@ -249,6 +360,24 @@ mod tests {
             }
         }
 
+        group "PivDeviceSession::open" {
+            case "Development devices report a placeholder PIV version" {
+                verify "resolve each card independently and reset the override after success and failure" {
+                    let mut session = PivDeviceSession::from_connection(Box::new(DevelopmentCard::new([6, 0, 0]))).unwrap();
+                    assert_eq!(session.piv.version(), Version(6, 0, 0));
+                    assert_eq!(session.serial().unwrap(), 42);
+                    assert!(PivDeviceSession::from_connection(Box::new(DevelopmentCard::new([5, 2, 9]))).is_err());
+                    let mut card = DevelopmentCard::new([6, 0, 0]);
+                    card.fail_metadata = true;
+                    assert!(PivDeviceSession::from_connection(Box::new(card)).is_err());
+                    assert!(PivDeviceSession::from_connection(Box::new(DevelopmentCard::new([0, 0, 1]))).is_err());
+                    let second = PivDeviceSession::from_connection(Box::new(DevelopmentCard::new([5, 7, 2]))).unwrap();
+                    assert_eq!(second.piv.version(), Version(5, 7, 2));
+                    let production = PivDeviceSession::from_connection(Box::new(Card { allow_empty: true })).unwrap();
+                    assert_eq!(production.piv.version(), Version(5, 7, 2));
+                }
+            }
+        }
         group "sign" {
             case "The requested key is missing" {
                 verify "report a missing key without prompting for a PIN" {

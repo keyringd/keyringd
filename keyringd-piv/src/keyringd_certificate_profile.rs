@@ -74,7 +74,7 @@ impl KeyringdCertificateProfile {
         )?)
     }
 
-    pub(super) fn verify(spki: &[u8], der: &[u8]) -> Result<PivPublicKey> {
+    pub(super) fn verify(spki: &[u8], der: &[u8]) -> Result<(PivPublicKey, std::time::SystemTime)> {
         let cert = Certificate::from_der(der)?;
         let body = cert.tbs_certificate();
         ensure!(
@@ -113,7 +113,7 @@ impl KeyringdCertificateProfile {
         );
         let signature = PivSignature::from_der(key.algorithm(), signature)?;
         key.verify(&body.to_der()?, &signature)?;
-        Ok(key)
+        Ok((key, body.validity().not_before.to_system_time()))
     }
 }
 
@@ -132,7 +132,7 @@ mod tests {
                     let spki = public.to_public_key_der().unwrap();
                     let cert = KeyringdCertificateProfile::builder(spki.as_bytes()).unwrap()
                         .build::<_, p384::ecdsa::DerSignature>(&signer).unwrap().to_der().unwrap();
-                    assert_eq!(KeyringdCertificateProfile::verify(spki.as_bytes(), &cert).unwrap(), key);
+                    assert_eq!(KeyringdCertificateProfile::verify(spki.as_bytes(), &cert).unwrap().0, key);
                     let parsed = Certificate::from_der(&cert).unwrap();
                     let body = parsed.tbs_certificate();
                     assert_eq!(body.version(), Version::V3);
@@ -166,7 +166,7 @@ mod tests {
                         .unwrap()
                         .to_der()
                         .unwrap();
-                    assert_eq!(KeyringdCertificateProfile::verify(spki, &cert).unwrap(), key);
+                    assert_eq!(KeyringdCertificateProfile::verify(spki, &cert).unwrap().0, key);
                     let foreign = CertificateBuilder::new(
                         KeyringdCertificateProfile("CN=Other".parse().unwrap()),
                         SerialNumber::from(1u32),

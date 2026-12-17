@@ -18,6 +18,8 @@ pub enum PivError {
     PinBlocked,
     #[error("a PIN-protected management key is required")]
     PinProtectionRequired,
+    #[error("could not authenticate the PIV management key")]
+    Management,
     #[error("no confirmed empty retired PIV slot")]
     NoEmptySlot,
     #[error("could not confirm key generation in slot {slot:02X}")]

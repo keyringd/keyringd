@@ -15,7 +15,7 @@ keyringd_testkit::scenario! {
                 crate::test_support::successful_device_keys(),
                 TestPasskeyService::new(),
                 persistence.clone(),
-
+                crate::test_support::TestPivService,
             )
             .unwrap();
 
@@ -41,7 +41,7 @@ keyringd_testkit::scenario! {
                 device_keys,
                 TestPasskeyService::new(),
                 persistence.clone(),
-
+                crate::test_support::TestPivService,
             )
             .unwrap();
         }
@@ -84,7 +84,7 @@ keyringd_testkit::scenario! {
                 crate::test_support::successful_device_keys(),
                 TestPasskeyService::new(),
                 persistence.clone(),
-
+                crate::test_support::TestPivService,
             )
             .unwrap();
 
@@ -114,7 +114,7 @@ keyringd_testkit::scenario! {
                 crate::test_support::successful_device_keys(),
                 TestPasskeyService::new(),
                 persistence,
-
+                crate::test_support::TestPivService,
             )
             .err()
             .unwrap();

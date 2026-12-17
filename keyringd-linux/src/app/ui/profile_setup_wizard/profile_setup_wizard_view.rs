@@ -387,6 +387,7 @@ mod tests {
                             SoftwareDeviceKey::generating(),
                             TestPasskeyService::new(),
                             Arc::new(MemoryProfileRepository::default()),
+                            keyringd_core::test_support::TestPivService,
                         )
                         .unwrap();
                         app.setup_profile(

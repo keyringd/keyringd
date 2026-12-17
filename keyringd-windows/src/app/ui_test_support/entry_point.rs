@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 use keyringd_core::application::KeyringdApplication;
 use keyringd_core::test_support::SoftwareDeviceKey;
 use keyringd_ui_core::app_menu::AppMenuEvent;
-use keyringd_ui_core::key_operation::KeyOperationCoordinator;
+use keyringd_ui_core::key_operation::{InteractivePivService, KeyOperationCoordinator};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 
@@ -189,7 +189,12 @@ pub(crate) fn run() -> Result<()> {
         };
     let ssh = Arc::new(ControlledOpenSsh::new());
     let profiles_ssh = Arc::clone(&ssh);
-    let application = KeyringdApplication::new(device_key_backend, passkey_backend, store.clone())?;
+    let application = KeyringdApplication::new(
+        device_key_backend,
+        passkey_backend,
+        store.clone(),
+        InteractivePivService::new(mock_interaction.clone()),
+    )?;
     let pipe = crate::system::agent_pipe_name()?;
     let agent_application = Arc::clone(&application);
     let agent_pipe = pipe.clone();

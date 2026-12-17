@@ -17,7 +17,7 @@ keyringd_testkit::scenario! {
                     crate::test_support::successful_device_keys(),
                     TestPasskeyService::new(),
                     Arc::new(MemoryRepository::with_state(restored)),
-
+                    crate::test_support::TestPivService,
                 ).unwrap();
             }
             then "metadata is separate from the camelCase key records and startup preserves the key policies" {

@@ -18,7 +18,7 @@ keyringd_testkit::scenario! {
                     device_keys.clone(),
                     TestPasskeyService::new(),
                     store.clone(),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
             }
@@ -62,7 +62,7 @@ keyringd_testkit::scenario! {
                 device_keys.clone(),
                 failing_assertion_fido(),
                 store,
-
+                crate::test_support::TestPivService,
             )
             .unwrap();
         }
@@ -262,7 +262,7 @@ keyringd_testkit::scenario! {
                     device_keys.clone(),
                     crate::test_support::cancelled_fido(),
                     store.clone(),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
                 let original = store.snapshot().unwrap().profiles[0].device_key().handle().clone();

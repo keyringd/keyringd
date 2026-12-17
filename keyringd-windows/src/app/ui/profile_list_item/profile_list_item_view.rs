@@ -183,6 +183,7 @@ mod tests {
             keyringd_core::application::KeyringdApplication<
                 keyringd_core::test_support::SoftwareDeviceKey,
                 keyringd_core::test_support::TestPasskeyService,
+                keyringd_core::test_support::TestPivService,
             >,
         >,
         keyringd_core::model::Profile,
@@ -198,6 +199,7 @@ mod tests {
                     std::sync::Arc::new(
                         keyringd_core::test_support::MemoryProfileRepository::default(),
                     ),
+                    keyringd_core::test_support::TestPivService,
                 )
                 .unwrap();
                 let profile = app

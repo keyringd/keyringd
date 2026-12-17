@@ -23,12 +23,18 @@ fn read_string<'a>(bytes: &mut &'a [u8]) -> &'a [u8] {
     value
 }
 
-async fn application_with_profile()
--> Arc<KeyringdApplication<MockDeviceKeyService, TestPasskeyService>> {
+async fn application_with_profile() -> Arc<
+    KeyringdApplication<
+        MockDeviceKeyService,
+        TestPasskeyService,
+        crate::test_support::TestPivService,
+    >,
+> {
     let application = KeyringdApplication::new(
         crate::test_support::successful_device_keys(),
         TestPasskeyService::new(),
         Arc::new(MemoryProfileRepository::default()),
+        crate::test_support::TestPivService,
     )
     .unwrap();
     application

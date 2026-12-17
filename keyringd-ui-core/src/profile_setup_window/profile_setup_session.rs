@@ -50,15 +50,16 @@ impl Authentication {
 }
 
 impl ProfileSetupSession {
-    pub async fn setup_profile<D, F>(
+    pub async fn setup_profile<D, F, P>(
         &self,
-        application: &keyringd_core::application::KeyringdApplication<D, F>,
+        application: &keyringd_core::application::KeyringdApplication<D, F, P>,
         context: &D::OperationContext,
         request: keyringd_core::application::ProfileSetupRequest,
     ) -> Result<keyringd_core::model::Profile, keyringd_core::application::ProfileSetupFailure>
     where
         D: keyringd_core::service::DeviceKeyService + 'static,
         F: keyringd_core::service::PasskeyService + 'static,
+        P: keyringd_core::service::PivService + keyringd_core::service::PivSetupService + 'static,
     {
         application
             .setup_profile(context, &self.cancellation, request, self)

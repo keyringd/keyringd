@@ -25,6 +25,7 @@ mod test_fido_mode;
 mod test_fido_operation;
 mod test_operation;
 mod test_passkey_service;
+mod test_piv_service;
 #[cfg(test)]
 mod tracked_device_key_operation_context;
 #[cfg(test)]
@@ -53,6 +54,7 @@ pub use test_fido_mode::TestFidoMode;
 use test_fido_operation::TestFidoOperation;
 pub(crate) use test_operation::TestOperation;
 pub use test_passkey_service::TestPasskeyService;
+pub use test_piv_service::TestPivService;
 #[cfg(test)]
 pub(crate) use tracked_device_key_operation_context::TrackedDeviceKeyOperationContext;
 #[cfg(test)]

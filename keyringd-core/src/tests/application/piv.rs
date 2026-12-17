@@ -166,7 +166,7 @@ keyringd_testkit::scenario! {
                     PivKey::new(p384).unwrap(),
                 ] {
                     let (store, id) = stored_profile(key.clone()).await;
-                    let app = KeyringdApplication::new_with_piv(
+                    let app = KeyringdApplication::new(
                         TrackingDeviceKeyService::default(),
                         TestPasskeyService::new(),
                         store.clone(),
@@ -196,7 +196,7 @@ keyringd_testkit::scenario! {
             verify "roll back only the new Device Key" {
                 let device = TrackingDeviceKeyService::default();
                 let (store, id) = stored_profile(PivKey::new(public256(3)).unwrap()).await;
-                let app = KeyringdApplication::new_with_piv(
+                let app = KeyringdApplication::new(
                     device.clone(),
                     TestPasskeyService::new(),
                     store,
@@ -217,7 +217,7 @@ keyringd_testkit::scenario! {
             async: tokio;
             timeout: std::time::Duration::from_secs(10);
             verify "report a missing PIV key before prompting for device configuration" {
-                let app = KeyringdApplication::new_with_piv(
+                let app = KeyringdApplication::new(
                     TrackingDeviceKeyService::default(), TestPasskeyService::new(),
                     Arc::new(MemoryRepository::default()),
                     SoftwarePiv { empty: true, ..Default::default() },
@@ -238,7 +238,7 @@ keyringd_testkit::scenario! {
                     let create = RoamingKeySetup::CreatePiv { algorithm: key.algorithm() };
                     for method in [create, RoamingKeySetup::RecoverPiv] {
                         let store = Arc::new(MemoryRepository::default());
-                        let app = KeyringdApplication::new_with_piv(
+                        let app = KeyringdApplication::new(
                             TrackingDeviceKeyService::default(),
                             TestPasskeyService::new(),
                             store.clone(),
@@ -266,7 +266,7 @@ keyringd_testkit::scenario! {
             verify "rescan after no devices and multiple devices without prompting for selection" {
                 let scans = Arc::new(std::sync::Mutex::new([vec![], vec![456, 123], vec![123]].into()));
                 let piv = SoftwarePiv { scans: Arc::clone(&scans), ..Default::default() };
-                let app = KeyringdApplication::new_with_piv(
+                let app = KeyringdApplication::new(
                     TrackingDeviceKeyService::default(), TestPasskeyService::new(),
                     Arc::new(MemoryRepository::default()), piv,
                 ).unwrap();
@@ -287,7 +287,7 @@ keyringd_testkit::scenario! {
                     cancel_after_scan: Some(cancellation.clone()),
                     ..Default::default()
                 };
-                let app = KeyringdApplication::new_with_piv(device.clone(), TestPasskeyService::new(), Arc::new(MemoryRepository::default()), piv).unwrap();
+                let app = KeyringdApplication::new(device.clone(), TestPasskeyService::new(), Arc::new(MemoryRepository::default()), piv).unwrap();
                 let result = app.setup_profile(&Default::default(), &cancellation, request(RoamingKeySetup::CreatePiv { algorithm: PivKeyAlgorithm::EccP256 }), crate::test_support::default_setup_interaction()).await;
                 assert!(matches!(result, Err(ProfileSetupFailure::Cancelled)));
                 assert_eq!(device.generated_count(), 0);
@@ -300,7 +300,7 @@ keyringd_testkit::scenario! {
             timeout: std::time::Duration::from_secs(10);
             verify "roll back only the new Device Key" {
                 let device = TrackingDeviceKeyService::default();
-                let app = KeyringdApplication::new_with_piv(
+                let app = KeyringdApplication::new(
                     device.clone(),
                     TestPasskeyService::new(),
                     Arc::new(MemoryRepository::default()),
