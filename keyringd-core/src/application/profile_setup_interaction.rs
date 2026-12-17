@@ -13,6 +13,14 @@ pub trait ProfileSetupInteraction: Send {
         candidates: Vec<PasskeyCredentialCandidate>,
     ) -> impl Future<Output = Result<CredentialId, ApplicationError>> + Send;
 
+    /// Only an explicit selection of a creation candidate authorizes a retired slot write.
+    fn select_piv(
+        &mut self,
+        _candidates: Vec<super::PivCandidate>,
+    ) -> impl Future<Output = Result<usize, ApplicationError>> + Send {
+        std::future::ready(Err(ApplicationError::OperationCanceled))
+    }
+
     /// Called after creation or recovery, before generating any local key material.
     fn configure_device_key(
         &mut self,

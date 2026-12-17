@@ -1,12 +1,10 @@
-use super::{PasskeyTransport, RoamingKeyChoice};
+use super::{PasskeyTransport, RoamingKeyChoice, RoamingKeyMethod};
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
 pub struct ProfileSetupRequest {
     pub display_name: String,
     pub roaming_key: RoamingKeyChoice,
-    pub transport: PasskeyTransport,
-    /// Creation format. Recovery retains the SK/WebAuthn preference and detects the curve.
-    pub roaming_key_signature_algorithm: SshSignatureAlgorithm,
+    pub method: RoamingKeyMethod,
 }
 
 impl ProfileSetupRequest {
@@ -14,8 +12,10 @@ impl ProfileSetupRequest {
         Self {
             display_name,
             roaming_key,
-            transport: PasskeyTransport::Automatic,
-            roaming_key_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP256,
+            method: RoamingKeyMethod::Passkey {
+                transport: PasskeyTransport::Automatic,
+                signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP256,
+            },
         }
     }
 }

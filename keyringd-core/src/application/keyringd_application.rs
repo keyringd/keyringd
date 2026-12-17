@@ -112,20 +112,6 @@ where
             .await
     }
 
-    /// Use a newly created or recovered PIV key. Provisioning proves possession before commit.
-    pub async fn setup_piv_profile(
-        &self,
-        context: &D::OperationContext,
-        cancellation: &CancellationToken,
-        name: String,
-        key: crate::model::roaming_key::PivKey,
-        device_algorithm: keyringd_ssh_agent_protocol::SshSignatureAlgorithm,
-    ) -> Result<Profile, ApplicationError> {
-        SetupProfileExecution::new(&self.device_key_service, &self.roaming_keys, &self.profiles)
-            .execute_piv(context, cancellation, name, key, device_algorithm)
-            .await
-    }
-
     pub async fn remove_profile(
         &self,
         context: &D::OperationContext,

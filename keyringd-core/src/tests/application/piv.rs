@@ -2,12 +2,87 @@ use super::fixture::*;
 use super::signature_algorithms::userauth;
 use crate::model::roaming_key::{PivKey, RoamingKey};
 use crate::service::PivService;
-use keyringd_ssh_agent_protocol::{SshAgentSignRequest, SshSignatureAlgorithm};
+use keyringd_ssh_agent_protocol::SshAgentSignRequest;
 use p256::ecdsa::signature::Signer;
 use p256::elliptic_curve::sec1::ToSec1Point;
 
+use crate::application::{
+    DeviceKeySetupConfig, PasskeyCredentialCandidate, PivCandidate, ProfileSetupFailure,
+    ProfileSetupInteraction, ProfileSetupProgress, RoamingKeyMethod,
+};
+use crate::service::PivEnrollment;
+struct Choose(usize);
+impl ProfileSetupInteraction for Choose {
+    fn report_progress(&mut self, _: ProfileSetupProgress) {}
+    async fn select_credential(
+        &mut self,
+        _: Vec<PasskeyCredentialCandidate>,
+    ) -> Result<crate::model::roaming_key::CredentialId, ApplicationError> {
+        panic!("unexpected Passkey")
+    }
+    async fn select_piv(&mut self, options: Vec<PivCandidate>) -> Result<usize, ApplicationError> {
+        assert!(!options.is_empty());
+        Ok(self.0)
+    }
+    async fn configure_device_key(&mut self) -> Result<DeviceKeySetupConfig, ApplicationError> {
+        Ok(DeviceKeySetupConfig::default())
+    }
+}
+fn request(method: RoamingKeyMethod) -> ProfileSetupRequest {
+    let intent = if matches!(method, RoamingKeyMethod::CreatePiv { .. }) {
+        RoamingKeyChoice::CreateNew
+    } else {
+        RoamingKeyChoice::Existing
+    };
+    ProfileSetupRequest {
+        display_name: "Work".into(),
+        roaming_key: intent,
+        method,
+    }
+}
 struct SoftwarePiv;
+impl PivEnrollment for SoftwarePiv {
+    fn candidates(&self, intent: RoamingKeyChoice) -> Result<Vec<PivCandidate>, ApplicationError> {
+        if intent == RoamingKeyChoice::CreateNew {
+            return Ok(vec![PivCandidate::Create { serial: 123 }]);
+        }
+        Ok(vec![
+            self.create(123, false, &Default::default())?,
+            self.create(123, true, &Default::default())?,
+            PivKey::new(0x82, public256(3)).unwrap(),
+        ]
+        .into_iter()
+        .map(|key| PivCandidate::Recover { serial: 123, key })
+        .collect())
+    }
+    fn create(
+        &self,
+        serial: u32,
+        p384: bool,
+        _: &tokio_util::sync::CancellationToken,
+    ) -> Result<PivKey, ApplicationError> {
+        assert_eq!(serial, 123);
+        Ok(if p384 {
+            PivKey::new(
+                0x95,
+                p384::SecretKey::from_slice(&[2; 48])
+                    .unwrap()
+                    .public_key()
+                    .to_sec1_point(false)
+                    .as_bytes()
+                    .to_vec(),
+            )
+            .unwrap()
+        } else {
+            PivKey::new(0x82, public256(1)).unwrap()
+        })
+    }
+}
+
 impl PivService for SoftwarePiv {
+    fn enrollment(&self) -> Option<&dyn PivEnrollment> {
+        Some(self)
+    }
     fn sign(
         &self,
         key: &PivKey,
@@ -60,14 +135,12 @@ keyringd_testkit::scenario! {
                     PivKey::new(0x82, public256(1)).unwrap(),
                     PivKey::new(0x95, p384).unwrap(),
                 ] {
-                    for _ in 0..2 {
+                    for method in [RoamingKeyMethod::CreatePiv{p384:key.slot()==0x95},RoamingKeyMethod::DiscoverUsb] {let index=usize::from(method==RoamingKeyMethod::DiscoverUsb && key.slot()==0x95);
                         let profile = app
-                            .setup_piv_profile(
+                            .setup_profile(
                                 &context,
                                 &Default::default(),
-                                "Work".into(),
-                                key.clone(),
-                                SshSignatureAlgorithm::EcdsaSha2NistP256,
+                                request(method), Choose(index),
                             )
                             .await
                             .unwrap();
@@ -98,6 +171,19 @@ keyringd_testkit::scenario! {
             }
         }
 
+        case "Cancelling PIV selection leaves the device untouched" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+            verify "cancel before provisioning, even with one available token" {
+                let device = TrackingDeviceKeyService::default();
+                let app = KeyringdApplication::new_with_piv(device.clone(), TestPasskeyService::new(), Arc::new(MemoryRepository::default()), Some(Arc::new(SoftwarePiv))).unwrap();
+                let result = app.setup_profile(&Default::default(), &Default::default(), request(RoamingKeyMethod::CreatePiv{p384:false}), crate::test_support::default_setup_interaction()).await;
+                assert!(matches!(result,Err(ProfileSetupFailure::Cancelled)));
+                assert_eq!(device.generated_count(),0);
+                assert!(app.profiles().is_empty());
+            }
+        }
+
         case "Rejects a signature from another key" {
             async: tokio;
             timeout: std::time::Duration::from_secs(10);
@@ -110,19 +196,17 @@ keyringd_testkit::scenario! {
                     Some(Arc::new(SoftwarePiv)),
                 )
                 .unwrap();
-                let key = PivKey::new(0x82, public256(3)).unwrap();
+
                 let err = app
-                    .setup_piv_profile(
+                    .setup_profile(
                         &Default::default(),
                         &Default::default(),
-                        "Work".into(),
-                        key,
-                        SshSignatureAlgorithm::EcdsaSha2NistP256,
+                        request(RoamingKeyMethod::DiscoverUsb),Choose(2),
                     )
                     .await;
                 assert!(matches!(
                     err,
-                    Err(ApplicationError::InvalidAuthenticatorResponse(_))
+                    Err(ProfileSetupFailure::Failed(ApplicationError::InvalidAuthenticatorResponse(_)))
                 ));
                 assert!(app.profiles().is_empty());
                 assert_eq!(device.generated_count(), 1);
