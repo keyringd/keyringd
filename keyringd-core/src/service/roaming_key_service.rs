@@ -106,7 +106,7 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
                 verify "the next interaction starts only after the running interaction settles" {
-                    let service = RoamingKeyService::new(TestPasskeyService::new(), crate::service::UnavailablePivService);
+                    let service = RoamingKeyService::new(TestPasskeyService::new(), crate::test_support::TestPivService);
                     let active_cancellation = CancellationToken::new();
                     let (finish, finished) = tokio::sync::oneshot::channel();
                     let first = service.run_with_cancellable_wait(&active_cancellation, |_| async {

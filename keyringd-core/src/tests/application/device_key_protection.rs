@@ -46,8 +46,15 @@ async fn application(
     keys: MockDeviceKeyService,
     store: Arc<MemoryProfileRepository>,
     fido: Arc<TestPasskeyService>,
-) -> Arc<KeyringdApplication<MockDeviceKeyService, Arc<TestPasskeyService>>> {
-    let app = KeyringdApplication::new(keys, fido, store).unwrap();
+) -> Arc<
+    KeyringdApplication<
+        MockDeviceKeyService,
+        Arc<TestPasskeyService>,
+        crate::test_support::TestPivService,
+    >,
+> {
+    let app =
+        KeyringdApplication::new(keys, fido, store, crate::test_support::TestPivService).unwrap();
     app.setup_profile(
         &Default::default(),
         &Default::default(),

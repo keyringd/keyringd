@@ -92,7 +92,7 @@ impl PinPromptView {
                 prompt.attempts_left(),
             ));
         let pin = libadwaita::PasswordEntryRow::builder()
-            .title(ui_text::PIN_PROMPT_PIN_LABEL)
+            .title(prompt.field_label())
             .activates_default(true)
             .build();
         pin.connect_map(|pin| {

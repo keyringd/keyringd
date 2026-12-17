@@ -19,12 +19,18 @@ use keyringd_ssh_agent_protocol::{
 };
 use p256::elliptic_curve::sec1::ToSec1Point;
 
-async fn completed_application()
--> Arc<KeyringdApplication<MockDeviceKeyService, TestPasskeyService>> {
+async fn completed_application() -> Arc<
+    KeyringdApplication<
+        MockDeviceKeyService,
+        TestPasskeyService,
+        crate::test_support::TestPivService,
+    >,
+> {
     let application = KeyringdApplication::new(
         successful_device_keys(),
         TestPasskeyService::new(),
         Arc::new(MemoryProfileRepository::default()),
+        crate::test_support::TestPivService,
     )
     .unwrap();
     application
@@ -67,7 +73,7 @@ fn userauth_payload(algorithm: &[u8], public_key: &SshPublicKeyBlob) -> Vec<u8> 
 }
 
 fn profile_identity<D: DeviceKeyService + 'static, F: PasskeyService + 'static>(
-    application: &KeyringdApplication<D, F>,
+    application: &KeyringdApplication<D, F, crate::test_support::TestPivService>,
     kind: ProfileSshIdentityKind,
 ) -> SshPublicKeyBlob
 where

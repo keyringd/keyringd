@@ -12,13 +12,14 @@ pub enum ProfileMutation {
 
 impl ProfileMutation {
     /// Runs synchronous persistence on the blocking pool. The save outlives its window.
-    pub async fn execute<D, F>(
+    pub async fn execute<D, F, P>(
         self,
-        application: Arc<KeyringdApplication<D, F>>,
+        application: Arc<KeyringdApplication<D, F, P>>,
     ) -> Result<(), String>
     where
         D: DeviceKeyService + 'static,
         F: PasskeyService + 'static,
+        P: keyringd_core::service::PivService + 'static,
     {
         let action_id = ActionId::current().unwrap_or_else(ActionId::generate);
         tokio::task::spawn_blocking(move || {

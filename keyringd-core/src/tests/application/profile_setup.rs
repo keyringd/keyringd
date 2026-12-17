@@ -39,6 +39,7 @@ keyringd_testkit::scenario! {
                     crate::test_support::successful_device_keys(),
                     fido,
                     Arc::new(MemoryRepository::default()),
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
             }
@@ -82,7 +83,7 @@ keyringd_testkit::scenario! {
                 let mut keys = MockDeviceKeyService::new();
                 keys.expect_generate_key().never();
                 let store = Arc::new(MemoryRepository::default());
-                let application = KeyringdApplication::new(keys, fido, store.clone()).unwrap();
+                let application = KeyringdApplication::new(keys, fido, store.clone(), crate::test_support::TestPivService).unwrap();
             }
             when "a new profile is requested" {
                 let result = application.setup_profile(
@@ -143,7 +144,7 @@ keyringd_testkit::scenario! {
                     store.set_save_failure(matches!(operation_error, ApplicationError::ProfileRepository(_)));
                     let fido = Arc::new(TestPasskeyService::new());
                     let application =
-                        KeyringdApplication::new(device_keys, fido.clone(), store.clone()).unwrap();
+                        KeyringdApplication::new(device_keys, fido.clone(), store.clone(), crate::test_support::TestPivService).unwrap();
 
                     let log = tempfile::NamedTempFile::new().unwrap();
                     let subscriber = tracing_subscriber::fmt()
@@ -214,7 +215,7 @@ keyringd_testkit::scenario! {
                     crate::test_support::successful_device_keys(),
                     Arc::clone(&fido),
                     persistence.clone(),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
                 let mut progress = Vec::new();
@@ -266,7 +267,7 @@ keyringd_testkit::scenario! {
                     crate::test_support::successful_device_keys(),
                     TestPasskeyService::new(),
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
                 let mut progress = Vec::new();
@@ -315,7 +316,7 @@ keyringd_testkit::scenario! {
                     device_keys.clone(),
                     TestPasskeyService::new(),
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
             }
@@ -359,7 +360,7 @@ keyringd_testkit::scenario! {
                     device_keys.clone(),
                     TestPasskeyService::new(),
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
             }
@@ -427,7 +428,7 @@ keyringd_testkit::scenario! {
                     crate::test_support::successful_device_keys(),
                     service,
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
                 let mut progress = Vec::new();
@@ -485,7 +486,7 @@ parameters).await.unwrap();
                     crate::test_support::successful_device_keys(),
                     Arc::clone(&fido),
                     persistence.clone(),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
                 let mut offered = Vec::new();
@@ -539,7 +540,7 @@ parameters).await.unwrap();
                     crate::test_support::successful_device_keys(),
                     fido,
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 ).unwrap();
             }
             when "the user cancels the credential picker" {
@@ -569,7 +570,7 @@ parameters).await.unwrap();
                     crate::test_support::successful_device_keys(),
                     TestPasskeyService::new(),
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
             }
@@ -609,7 +610,7 @@ parameters).await.unwrap();
                     crate::test_support::successful_device_keys(),
                     cancelled_fido(),
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
             }
@@ -650,6 +651,7 @@ keyringd_testkit::scenario! {
                     successful_device_keys(),
                     crate::test_support::TestPasskeyService::default(),
                     Arc::new(crate::test_support::MemoryProfileRepository::default()),
+                    crate::test_support::TestPivService,
                 ).unwrap();
                 let profile = app.setup_profile(
                     &Default::default(),
@@ -689,6 +691,7 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
             successful_device_keys(),
             fido.clone(),
             Arc::new(MemoryRepository::default()),
+            crate::test_support::TestPivService,
         )
         .unwrap();
         let original = application
@@ -735,6 +738,7 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
             successful_device_keys(),
             recovery_fido,
             Arc::new(MemoryRepository::default()),
+            crate::test_support::TestPivService,
         )
         .unwrap();
         let recovered = recovery_application
@@ -796,6 +800,7 @@ keyringd_testkit::scenario! {
                     });
                     let app = KeyringdApplication::new(
                         keys, fido.clone(), Arc::new(MemoryRepository::default()),
+                        crate::test_support::TestPivService,
                     ).unwrap();
                     let profile = app.setup_profile(
                         &Default::default(),
@@ -828,6 +833,7 @@ keyringd_testkit::scenario! {
                 let keys = TrackingDeviceKeyService::default();
                 let app = KeyringdApplication::new(
                     keys.clone(), TestPasskeyService::new(), Arc::new(MemoryRepository::default()),
+                    crate::test_support::TestPivService,
                 ).unwrap();
                 let cancellation = tokio_util::sync::CancellationToken::new();
                 let result = app.setup_profile(
@@ -857,6 +863,7 @@ keyringd_testkit::scenario! {
                 let fido = Arc::new(TestPasskeyService::new());
                 let app = KeyringdApplication::new(
                     keys.clone(), fido.clone(), Arc::new(MemoryRepository::default()),
+                    crate::test_support::TestPivService,
                 ).unwrap();
                 let result = app.setup_profile(
                     &Default::default(),
@@ -891,6 +898,7 @@ keyringd_testkit::scenario! {
                     for choice in [RoamingKeyChoice::CreateNew, RoamingKeyChoice::Existing] {
                         let app = KeyringdApplication::new(
                             TrackingDeviceKeyService::default(), fido.clone(), Arc::new(MemoryRepository::default()),
+                            crate::test_support::TestPivService,
                         ).unwrap();
                         let mut request = ProfileSetupRequest::new("Work".into(), choice);
                         request.roaming_key = crate::application::RoamingKeySetup::passkey(choice, location, keyringd_ssh_agent_protocol::SshSignatureAlgorithm::SkEcdsaSha2NistP256);

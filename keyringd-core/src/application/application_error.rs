@@ -174,7 +174,7 @@ impl ApplicationError {
             Self::InvalidAuthenticatorResponse(_) | Self::InvariantViolation(_) | Self::Certificate(_) => "Could not complete the operation. Try again. If the problem continues, contact support.".into(),
             Self::DeviceKey(_) => "Could not use this PC's Device Key. Check the device unlock or key protection settings, then try again.".into(),
             Self::DeviceKeyUnavailable(_) => "Hardware-backed Device Key storage is unavailable on this computer. Check that TPM or Secure Enclave is supported, enabled, and accessible, then try again.".into(),
-            Self::Piv(_) => "Could not use the PIV key.".into(),
+            Self::Piv(error) => piv_user_message(error),
             Self::Passkey(_) => "Could not use the Passkey. Reconnect your security key or phone, then try again.".into(),
             Self::PasskeyHybridTunnelConnectionTimedOut(_)
             | Self::PasskeyAuthenticatorNotFound(_) | Self::PasskeySecurityKeyTimedOut(_)
@@ -184,6 +184,22 @@ impl ApplicationError {
             | Self::OperationCanceled => self.to_string(),
         }
     }
+}
+
+fn piv_user_message(error: &PivError) -> String {
+    match error {
+PivError::Unavailable => "Connect a compatible USB YubiKey with PIV enabled and try again.".into(),
+PivError::Changed => "The YubiKey was removed or replaced. Reconnect the original key.".into(),
+PivError::PinBlocked => "The PIV PIN is blocked. Contact your administrator.".into(),
+PivError::InvalidPin(n) => format!("Incorrect PIV PIN. {n} attempts remaining."),
+PivError::Management => "Could not authenticate the PIV management key. Check the key with your administrator.".into(),
+PivError::PinProtectionRequired => "Creating a PIV key requires a PIN-protected management key. Use another YubiKey or ask your administrator.".into(),
+PivError::KeyNotFound => "PIV key not found.".into(),
+PivError::NoEmptySlot => "Could not find available space for a new PIV key on this YubiKey. No key was created.".into(),
+PivError::GenerationUnconfirmed{slot,..} => format!("Could not confirm creation in PIV slot {slot:02X}. Check the YubiKey before creating another key."),
+PivError::CertificateSetup{slot,..} => format!("A key was created in PIV slot {slot:02X}, but its recovery certificate could not be confirmed. Check the slot before trying again."),
+_ => "Could not use the PIV key.".into(),
+}
 }
 
 #[cfg(test)]

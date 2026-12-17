@@ -10,7 +10,7 @@ use crate::system::logging;
 use crate::system::webauthn::WindowsWebAuthnBackend;
 use keyringd_core::persistence::FileProfileRepository;
 use keyringd_fido_client::FidoClient;
-use keyringd_ui_core::key_operation::KeyOperationCoordinator;
+use keyringd_ui_core::key_operation::{InteractivePivService, KeyOperationCoordinator};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::core::PCWSTR;
@@ -88,6 +88,7 @@ impl WindowsEntryPoint {
                         profile_repository,
                         device_key_service,
                         passkey_service,
+                        InteractivePivService::new(fido_handler.clone()),
                     )
                     .await?;
                     WindowsDesktop::run(
@@ -110,6 +111,7 @@ impl WindowsEntryPoint {
         profile_repository: Arc<FileProfileRepository>,
         device_key_service: CngDeviceKeyService,
         passkey_service: super::NativeWindowsPasskeyBackend,
+        piv: keyringd_ui_core::key_operation::InteractivePivService,
     ) -> anyhow::Result<Arc<WindowsApplication>> {
         use keyringd_core::application::KeyringdApplication;
 
@@ -122,6 +124,7 @@ impl WindowsEntryPoint {
             device_key_service,
             passkey_service,
             profile_repository,
+            piv,
         )?)
     }
 

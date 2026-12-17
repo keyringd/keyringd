@@ -21,6 +21,25 @@ impl PivDevice {
         Ok(devices)
     }
 
+    /// Require exactly one usable USB device for key creation.
+    pub fn creation_device() -> Result<u32, crate::PivWaitReason> {
+        crate::piv_discovery::creation_device()
+    }
+
+    pub fn use_for_creation<T>(
+        expected: u32,
+        operation: impl FnOnce(&mut PivDeviceSession) -> Result<T, PivError>,
+    ) -> Result<T, PivError> {
+        let devices = Self::list_devices()?;
+        let [device] = devices.as_slice() else {
+            return Err(PivError::Changed);
+        };
+        if device.serial != expected {
+            return Err(PivError::Changed);
+        }
+        device.use_session(operation)
+    }
+
     /// Open an exclusive connection and check the device before running the callback.
     /// The connection is released when the callback returns, including on error.
     ///

@@ -12,15 +12,16 @@ use super::git_bash_socket_listener::GitBashSocketListener;
 pub(crate) struct GitBashHandler;
 
 impl GitBashHandler {
-    pub(crate) async fn run<D, F>(
+    pub(crate) async fn run<D, F, P>(
         path: &Path,
-        application: Arc<KeyringdApplication<D, F>>,
+        application: Arc<KeyringdApplication<D, F, P>>,
         device_key_context: D::OperationContext,
         coordinator: Arc<KeyOperationCoordinator>,
     ) -> std::io::Result<()>
     where
         D: DeviceKeyService + 'static,
         F: PasskeyService + 'static,
+        P: keyringd_core::service::PivService + 'static,
     {
         let listener = GitBashSocketListener::bind(path).await?;
         tracing::info!(path = %path.display(), "listening for Git for Windows SSH clients");

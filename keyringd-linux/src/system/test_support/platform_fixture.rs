@@ -68,6 +68,7 @@ impl PlatformFixture {
             EsapiDeviceKeyService::new(tss_esapi::TctiNameConf::Swtpm(Default::default()), None),
             TestPasskeyService::new(),
             store,
+            keyringd_core::test_support::TestPivService,
         )
         .unwrap()
     }

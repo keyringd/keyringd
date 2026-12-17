@@ -1,4 +1,4 @@
-use keyringd_ui_core::key_operation::InteractivePasskeyService;
+use keyringd_ui_core::key_operation::{InteractivePasskeyService, InteractivePivService};
 use std::sync::Arc;
 
 use keyringd_core::application::KeyringdApplication;
@@ -56,8 +56,12 @@ impl MacOsEntryPoint {
         let device_key_service: crate::app::MacOsDeviceKeyBackend = device_key_service.into();
         #[cfg(feature = "test-support")]
         let passkey_service: crate::app::MacOsPasskeyBackend = passkey_service.into();
-        let keyringd =
-            KeyringdApplication::new(device_key_service, passkey_service, profile_repository)?;
+        let keyringd = KeyringdApplication::new(
+            device_key_service,
+            passkey_service,
+            profile_repository,
+            InteractivePivService::new(interaction.clone()),
+        )?;
         MacOsDesktop::new(
             runtime,
             interaction,

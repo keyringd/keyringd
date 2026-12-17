@@ -16,7 +16,6 @@ mod roaming_key_service;
 mod ssh_connection_test;
 mod ssh_connection_test_report;
 mod ssh_connection_test_result;
-mod unavailable_piv_service;
 
 pub use device_key_generation_reason::DeviceKeyGenerationReason;
 pub use device_key_generation_request::DeviceKeyGenerationRequest;
@@ -36,4 +35,3 @@ pub(crate) use roaming_key_service::RoamingKeyService;
 pub use ssh_connection_test::SshConnectionTest;
 pub use ssh_connection_test_report::SshConnectionTestReport;
 pub use ssh_connection_test_result::SshConnectionTestResult;
-pub use unavailable_piv_service::UnavailablePivService;

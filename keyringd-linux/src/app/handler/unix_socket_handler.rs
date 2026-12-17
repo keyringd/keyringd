@@ -49,15 +49,16 @@ impl UnixSocketHandler {
         }
     }
 
-    pub(crate) async fn run<D, F>(
+    pub(crate) async fn run<D, F, P>(
         mut self,
-        agent: Arc<KeyringdApplication<D, F>>,
+        agent: Arc<KeyringdApplication<D, F, P>>,
         coordinator: Arc<KeyOperationCoordinator>,
         activity: Option<tokio::sync::mpsc::UnboundedSender<bool>>,
     ) -> std::io::Result<()>
     where
         D: DeviceKeyService<OperationContext = ()> + 'static,
         F: PasskeyService + 'static,
+        P: keyringd_core::service::PivService + 'static,
     {
         let mut handler = KeyringdAgentRequestHandler::new(agent);
         if let Some(relay) = self.remote_hybrid_advertisements.take() {

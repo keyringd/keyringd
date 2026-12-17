@@ -19,12 +19,10 @@ use crate::model::Profile;
 use crate::model::ProfileId;
 use crate::persistence::ProfileRepository;
 use crate::service::DeviceKeyProtectionChange;
-use crate::service::{
-    DeviceKeyService, PasskeyService, PivService, RoamingKeyService, UnavailablePivService,
-};
+use crate::service::{DeviceKeyService, PasskeyService, PivService, RoamingKeyService};
 use keyringd_ssh_agent_protocol::{SshAgentSignRequest, SshSignature};
 
-pub struct KeyringdApplication<D, F, P = UnavailablePivService>
+pub struct KeyringdApplication<D, F, P>
 where
     D: DeviceKeyService,
 {
@@ -33,32 +31,13 @@ where
     profiles: ProfileStore,
 }
 
-impl<D, F> KeyringdApplication<D, F>
-where
-    D: DeviceKeyService + 'static,
-    F: PasskeyService + 'static,
-{
-    pub fn new(
-        key_service: D,
-        passkey_service: F,
-        repository: Arc<dyn ProfileRepository>,
-    ) -> Result<Arc<Self>, ApplicationError> {
-        Self::new_with_piv(
-            key_service,
-            passkey_service,
-            repository,
-            UnavailablePivService,
-        )
-    }
-}
-
 impl<D, F, P> KeyringdApplication<D, F, P>
 where
     D: DeviceKeyService + 'static,
     F: PasskeyService + 'static,
     P: PivService + 'static,
 {
-    pub fn new_with_piv(
+    pub fn new(
         key_service: D,
         passkey_service: F,
         repository: Arc<dyn ProfileRepository>,

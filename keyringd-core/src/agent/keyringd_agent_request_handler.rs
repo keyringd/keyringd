@@ -9,9 +9,9 @@ use keyringd_ssh_agent_protocol::extension_names::PXP_ADVERTISEMENT_RELAY_EXTENS
 
 use crate::application::KeyringdApplication;
 use crate::model::{Profile, ProfileSshIdentity, ProfileSshIdentityKind};
-use crate::service::{DeviceKeyService, PasskeyService, PivService, UnavailablePivService};
+use crate::service::{DeviceKeyService, PasskeyService, PivService};
 
-pub struct KeyringdAgentRequestHandler<D: DeviceKeyService, F, P = UnavailablePivService> {
+pub struct KeyringdAgentRequestHandler<D: DeviceKeyService, F, P> {
     application: Arc<KeyringdApplication<D, F, P>>,
     device_key_context: D::OperationContext,
     remote_hybrid_advertisements: Option<HybridAdvertisementRelay>,
@@ -191,12 +191,18 @@ mod tests {
     };
     use keyringd_ssh_agent_protocol::{SshAgentSignFlags, SshKeyAlgorithm, SshSignatureAlgorithm};
     use keyringd_ssh_agent_protocol::{SshPublicKeyBlob, SshSigningPayload};
-    async fn completed_application()
-    -> Arc<KeyringdApplication<MockDeviceKeyService, TestPasskeyService>> {
+    async fn completed_application() -> Arc<
+        KeyringdApplication<
+            MockDeviceKeyService,
+            TestPasskeyService,
+            crate::test_support::TestPivService,
+        >,
+    > {
         let application = KeyringdApplication::new(
             successful_device_keys(),
             TestPasskeyService::new(),
             Arc::new(MemoryProfileRepository::default()),
+            crate::test_support::TestPivService,
         )
         .unwrap();
         application
@@ -239,7 +245,7 @@ mod tests {
     }
 
     fn profile_identity<D: DeviceKeyService + 'static, F: PasskeyService + 'static>(
-        application: &KeyringdApplication<D, F>,
+        application: &KeyringdApplication<D, F, crate::test_support::TestPivService>,
         kind: ProfileSshIdentityKind,
     ) -> SshPublicKeyBlob
 where {
@@ -254,7 +260,11 @@ where {
     }
 
     async fn sign(
-        handler: &KeyringdAgentRequestHandler<MockDeviceKeyService, TestPasskeyService>,
+        handler: &KeyringdAgentRequestHandler<
+            MockDeviceKeyService,
+            TestPasskeyService,
+            crate::test_support::TestPivService,
+        >,
         key: SshPublicKeyBlob,
         data: Vec<u8>,
     ) -> SshAgentResponse {
