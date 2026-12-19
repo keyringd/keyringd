@@ -182,29 +182,89 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                 Ok(None)
             };
         };
+        if let RoamingKeyMethod::CreatePiv { p384 } = *method {
+            let mut previous = None;
+            let serial = loop {
+                check_cancellation(cancellation)?;
+                let scan = service.clone();
+                let devices = self
+                    .roaming_keys
+                    .run_with_cancellable_wait(cancellation, |_| async move {
+                        tokio::task::spawn_blocking(move || {
+                            scan.enrollment().ok_or_else(invalid)?.creation_devices()
+                        })
+                        .await
+                        .map_err(|err| ApplicationError::Piv(err.into()))?
+                    })
+                    .await?;
+                check_cancellation(cancellation)?;
+
+                if let [serial] = devices.as_slice() {
+                    break *serial;
+                }
+                let progress = ProfileSetupProgress::WaitingForPiv {
+                    multiple: !devices.is_empty(),
+                };
+                if previous != Some(progress) {
+                    interaction.report_progress(progress);
+                    previous = Some(progress);
+                }
+                tokio::select! {
+                    _ = cancellation.cancelled() => return Err(ApplicationError::OperationCanceled),
+                    _ = tokio::time::sleep(std::time::Duration::from_millis(750)) => {}
+                }
+            };
+            interaction.report_progress(ProfileSetupProgress::CreatingPiv);
+            let token = cancellation.clone();
+            let action = crate::application::ActionId::current();
+            let key = self
+                .roaming_keys
+                .run_with_cancellable_wait(cancellation, |_| async move {
+                    tokio::task::spawn_blocking(move || {
+                        let create = || {
+                            service
+                                .enrollment()
+                                .ok_or_else(invalid)?
+                                .create(serial, p384, &token)
+                        };
+                        match action {
+                            Some(id) => id.sync_scope(create),
+                            None => create(),
+                        }
+                    })
+                    .await
+                    .map_err(|err| ApplicationError::Piv(err.into()))?
+                })
+                .await?;
+            if key.signature_algorithm()
+                != if p384 {
+                    SshSignatureAlgorithm::EcdsaSha2NistP384
+                } else {
+                    SshSignatureAlgorithm::EcdsaSha2NistP256
+                }
+            {
+                return Err(invalid());
+            }
+
+            return Ok(Some(key));
+        }
         let scan = service.clone();
         let mut candidates = self
             .roaming_keys
             .run_with_cancellable_wait(cancellation, |_| async move {
                 tokio::task::spawn_blocking(move || {
-                    scan.enrollment().ok_or_else(invalid)?.candidates(intent)
+                    scan.enrollment().ok_or_else(invalid)?.recovery_candidates()
                 })
                 .await
                 .map_err(|err| ApplicationError::Piv(err.into()))?
             })
             .await?;
         check_cancellation(cancellation)?;
-        if !creating {
-            if candidates.is_empty() {
-                return Ok(None);
-            }
-            candidates.push(PivCandidate::FindPasskey);
-        }
+
         if candidates.is_empty() {
-            return Err(ApplicationError::Piv(
-                crate::application::PivFailure::Unavailable.into(),
-            ));
+            return Ok(None);
         }
+        candidates.push(PivCandidate::FindPasskey);
         let selected = tokio::select! {
             biased;
             _ = cancellation.cancelled() => return Err(ApplicationError::OperationCanceled),
@@ -217,39 +277,6 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         ) {
             (RoamingKeyMethod::DiscoverUsb, PivCandidate::FindPasskey) => Ok(None),
             (RoamingKeyMethod::DiscoverUsb, PivCandidate::Recover { key, .. }) => Ok(Some(key)),
-            (&RoamingKeyMethod::CreatePiv { p384 }, PivCandidate::Create { serial }) => {
-                let token = cancellation.clone();
-                let action = crate::application::ActionId::current();
-                let key = self
-                    .roaming_keys
-                    .run_with_cancellable_wait(cancellation, |_| async move {
-                        tokio::task::spawn_blocking(move || {
-                            let create = || {
-                                service
-                                    .enrollment()
-                                    .ok_or_else(invalid)?
-                                    .create(serial, p384, &token)
-                            };
-                            match action {
-                                Some(id) => id.sync_scope(create),
-                                None => create(),
-                            }
-                        })
-                        .await
-                        .map_err(|err| ApplicationError::Piv(err.into()))?
-                    })
-                    .await?;
-                if key.signature_algorithm()
-                    != if p384 {
-                        SshSignatureAlgorithm::EcdsaSha2NistP384
-                    } else {
-                        SshSignatureAlgorithm::EcdsaSha2NistP256
-                    }
-                {
-                    return Err(invalid());
-                }
-                Ok(Some(key))
-            }
             _ => Err(invalid()),
         }
     }

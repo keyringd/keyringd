@@ -13,6 +13,7 @@ pub struct TrustEntriesState {
     ca: String,
     device_key: String,
     roaming_key: String,
+    piv: bool,
     registration_notice: Option<String>,
     closed: bool,
 }
@@ -24,6 +25,10 @@ impl TrustEntriesState {
             profile_name: profile.display_name().to_owned(),
             ca: SshCertificateAuthorityTrustEntry::from_profile(profile).to_string(),
             device_key: SshDeviceKeyTrustEntry::from_profile(profile).to_string(),
+            piv: matches!(
+                profile.roaming_key(),
+                keyringd_core::model::roaming_key::RoamingKey::Piv(_)
+            ),
             roaming_key: SshRoamingKeyTrustEntry::from_profile(profile).to_string(),
             registration_notice: None,
             closed: false,
@@ -42,12 +47,28 @@ impl TrustEntriesState {
     pub fn registration_notice(&self) -> Option<&str> {
         self.registration_notice.as_deref()
     }
+    pub fn roaming_kind(&self) -> TrustEntryKind {
+        if self.piv {
+            TrustEntryKind::PivKey
+        } else {
+            TrustEntryKind::RoamingKey
+        }
+    }
+    pub fn direct_kind(&self) -> TrustEntryKind {
+        if self.piv {
+            TrustEntryKind::DeviceAndPiv
+        } else {
+            TrustEntryKind::DirectKeys
+        }
+    }
     pub fn value(&self, kind: TrustEntryKind) -> String {
         match kind {
             TrustEntryKind::CertificateAuthority => self.ca.clone(),
             TrustEntryKind::DeviceKey => self.device_key.clone(),
-            TrustEntryKind::RoamingKey => self.roaming_key.clone(),
-            TrustEntryKind::DirectKeys => format!("{}\n{}", self.device_key, self.roaming_key),
+            TrustEntryKind::PivKey | TrustEntryKind::RoamingKey => self.roaming_key.clone(),
+            TrustEntryKind::DeviceAndPiv | TrustEntryKind::DirectKeys => {
+                format!("{}\n{}", self.device_key, self.roaming_key)
+            }
         }
     }
 }
@@ -92,6 +113,7 @@ mod tests {
             ca: "ca".into(),
             device_key: key.into(),
             roaming_key: "passkey".into(),
+            piv: false,
             registration_notice: None,
             closed: false,
         }

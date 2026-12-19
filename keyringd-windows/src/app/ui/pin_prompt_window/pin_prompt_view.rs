@@ -4,10 +4,10 @@ use keyringd_ui_core::pin_prompt_window::{
 use keyringd_ui_core::runtime::UiEventTarget;
 use keyringd_ui_core::text as ui_text;
 use windows_reactor::{
-    BackgroundExt, Element, GridChildExt, GridLength, HorizontalAlignment, InputExt, KeyExt,
-    KeyboardAccelerator, LayoutExt, PaddingExt, PasswordBox, RenderCx, TextStyleExt, ThemeRef,
-    Thickness, Updater, VirtualKey, VirtualKeyModifiers, border, button, component, grid, hstack,
-    scroll_viewer, text_block, vstack,
+    AccessibilityExt, BackgroundExt, Element, GridChildExt, GridLength, HorizontalAlignment,
+    InputExt, KeyExt, KeyboardAccelerator, LayoutExt, PaddingExt, PasswordBox, RenderCx,
+    TextStyleExt, ThemeRef, Thickness, Updater, VirtualKey, VirtualKeyModifiers, border, button,
+    component, grid, hstack, scroll_viewer, text_block, vstack,
 };
 
 /// Owns PIN input and validation independently of its containing native window.
@@ -17,24 +17,25 @@ impl PinPromptView {
     pub(in crate::app::ui) fn render(
         kind: &SecurityKeyPinPrompt,
         request_id: keyringd_fido_client::InteractionId,
-        dismissed: bool,
+        window_dismissed: Option<bool>,
         completion: UiEventTarget<PinPromptCommand>,
     ) -> Element {
         component(
-            move |props: &(SecurityKeyPinPrompt, bool), cx: &mut RenderCx| {
+            move |props: &(SecurityKeyPinPrompt, Option<bool>), cx: &mut RenderCx| {
                 Self::render_content(cx, &props.0, props.1, completion.clone())
             },
-            (kind.clone(), dismissed),
+            (kind.clone(), window_dismissed),
         )
         .with_key(format!("pin-input-{request_id:?}"))
     }
     fn render_content(
         cx: &mut RenderCx,
         kind: &SecurityKeyPinPrompt,
-        dismissed: bool,
+        window_dismissed: Option<bool>,
         completion: UiEventTarget<PinPromptCommand>,
     ) -> Element {
         let (state, set_state) = cx.use_reducer(PinPromptState::for_prompt(kind));
+        let dismissed = window_dismissed.unwrap_or_default();
         cx.use_effect(dismissed, {
             let state = set_state.clone();
             let completion = completion.clone();
@@ -56,15 +57,14 @@ impl PinPromptView {
         let enter_completion = completion.clone();
         let escape_set_state = set_state;
         let escape_completion = completion;
-        let heading = kind.heading();
         let explanation = keyringd_ui_core::pin_prompt_window::pin_explanation(
             kind.reason(),
             kind.minimum_length(),
             kind.attempts_left(),
         );
         let mut content: Vec<Element> = vec![
-            text_block(heading).font_size(24.0).semibold().into(),
             text_block(explanation)
+                .automation_id("profile-setup-interaction")
                 .wrap()
                 .foreground(ThemeRef::SecondaryText)
                 .into(),
@@ -81,6 +81,12 @@ impl PinPromptView {
                 })
                 .into(),
         ];
+        if window_dismissed.is_some() {
+            content.insert(
+                0,
+                text_block(kind.heading()).font_size(24.0).semibold().into(),
+            );
+        }
         if state.requires_confirmation() {
             content.push(
                 PasswordBox::new()

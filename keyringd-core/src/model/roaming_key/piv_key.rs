@@ -56,6 +56,12 @@ impl PivKey {
         })
     }
 
+    pub fn fingerprint(&self) -> String {
+        use base64::Engine;
+        use sha2::{Digest, Sha256};
+        base64::engine::general_purpose::STANDARD_NO_PAD
+            .encode(Sha256::digest(self.to_ssh_public_key().to_bytes()))
+    }
     pub fn slot(&self) -> u8 {
         self.slot
     }

@@ -1,5 +1,6 @@
+use gtk4::prelude::ButtonExt;
 use gtk4::prelude::{BoxExt, WidgetExt};
-use keyringd_core::model::roaming_key::CredentialId;
+
 use keyringd_ui_core::profile_setup_window::ProfileSetupEvent;
 
 use keyringd_ui_core::runtime::UiEventTarget;
@@ -13,12 +14,12 @@ use libadwaita::prelude::{ActionRowExt, PreferencesGroupExt};
 
 use crate::app::ui::page_header::PageHeaderView;
 use crate::app::ui::radio_button::RadioButtonView;
-use keyringd_ui_core::profile_setup_window::PasskeyCredentialSelection;
+use keyringd_ui_core::profile_setup_window::RoamingKeySelection;
 
 pub(in crate::app::ui) struct PasskeySelectionPage {
     root: gtk4::Widget,
     group: libadwaita::PreferencesGroup,
-    rows: RefCell<Vec<(RadioButtonView, libadwaita::ActionRow, CredentialId)>>,
+    rows: RefCell<Vec<(RadioButtonView, libadwaita::ActionRow, String)>>,
     events: UiEventTarget<ProfileSetupEvent>,
     rendering: Rc<Cell<bool>>,
     pub(in crate::app::ui) cancel: gtk4::Button,
@@ -71,22 +72,23 @@ impl PasskeySelectionPage {
         &self.root
     }
 
-    pub(in crate::app::ui) fn render(&self, selection: &PasskeyCredentialSelection) {
+    pub(in crate::app::ui) fn render(&self, selection: &RoamingKeySelection) {
         // GTK emits toggled synchronously for programmatic selection changes.
         // Rendering must not dispatch another event while the model is borrowed.
         self.rendering.set(true);
+        self.continue_button.set_label(selection.confirm_label());
         self.render_selection(selection);
         self.rendering.set(false);
     }
 
-    fn render_selection(&self, selection: &PasskeyCredentialSelection) {
+    fn render_selection(&self, selection: &RoamingKeySelection) {
         let matches_existing = {
             let rows = self.rows.borrow();
-            rows.len() == selection.candidates().len()
+            rows.len() == selection.labels().len()
                 && rows
                     .iter()
-                    .zip(selection.candidates())
-                    .all(|((_, _, id), candidate)| id == candidate.credential_id())
+                    .zip(selection.labels())
+                    .all(|((_, _, id), candidate)| id == candidate)
         };
         if matches_existing {
             if let Some((choice, _, _)) = self.rows.borrow().get(selection.selected_index())
@@ -100,8 +102,8 @@ impl PasskeySelectionPage {
             self.group.remove(&row);
         }
         let mut rows = self.rows.borrow_mut();
-        for (index, candidate) in selection.candidates().iter().enumerate() {
-            let choice = RadioButtonView::new(candidate.label());
+        for (index, candidate) in selection.labels().iter().enumerate() {
+            let choice = RadioButtonView::new(candidate.as_str());
             if let Some((first, _, _)) = rows.first() {
                 choice.widget().set_group(Some(first.widget()));
             }
@@ -116,12 +118,12 @@ impl PasskeySelectionPage {
                 }
             });
             let row = libadwaita::ActionRow::builder()
-                .title(candidate.label())
+                .title(candidate.as_str())
                 .activatable_widget(choice.widget())
                 .build();
             row.add_prefix(choice.widget());
             self.group.add(&row);
-            rows.push((choice, row, candidate.credential_id().clone()));
+            rows.push((choice, row, candidate.clone()));
         }
     }
 }
@@ -144,7 +146,7 @@ mod tests {
     use crate::app::ui::ComponentRuntime;
     use crate::app::ui::profile_setup_wizard::PasskeySelectionPage;
     use crate::app::ui::profile_setup_wizard::test_support::SelectionState;
-    use keyringd_ui_core::profile_setup_window::{PasskeyCredentialSelection, ProfileSetupEvent};
+    use keyringd_ui_core::profile_setup_window::{ProfileSetupEvent, RoamingKeySelection};
     use keyringd_ui_core::runtime::UiEventTarget;
 
     fn credential_candidates() -> Vec<PasskeyCredentialCandidate> {
@@ -205,7 +207,7 @@ mod tests {
                             events_for_choice.set(events_for_choice.get() + 1);
                             runtime_for_choice.dispatch(index);
                         }));
-                        let selection = PasskeyCredentialSelection::new(candidates);
+                        let selection = RoamingKeySelection::new(candidates);
                         runtime.dispatch_and_render(0, |_| page.render(&selection));
                         assert_eq!(selection_events.get(), 0);
 

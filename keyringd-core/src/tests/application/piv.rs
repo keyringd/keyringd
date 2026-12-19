@@ -21,7 +21,7 @@ impl ProfileSetupInteraction for Choose {
         panic!("unexpected Passkey")
     }
     async fn select_piv(&mut self, options: Vec<PivCandidate>) -> Result<usize, ApplicationError> {
-        assert!(!options.is_empty());
+        assert!(options.contains(&PivCandidate::FindPasskey));
         Ok(self.0)
     }
     async fn configure_device_key(&mut self) -> Result<DeviceKeySetupConfig, ApplicationError> {
@@ -40,12 +40,25 @@ fn request(method: RoamingKeyMethod) -> ProfileSetupRequest {
         method,
     }
 }
-struct SoftwarePiv;
+#[derive(Default)]
+struct SoftwarePiv {
+    scans: std::sync::Mutex<std::collections::VecDeque<Vec<u32>>>,
+    cancel_after_scan: Option<tokio_util::sync::CancellationToken>,
+}
 impl PivEnrollment for SoftwarePiv {
-    fn candidates(&self, intent: RoamingKeyChoice) -> Result<Vec<PivCandidate>, ApplicationError> {
-        if intent == RoamingKeyChoice::CreateNew {
-            return Ok(vec![PivCandidate::Create { serial: 123 }]);
+    fn creation_devices(&self) -> Result<Vec<u32>, ApplicationError> {
+        let devices = self
+            .scans
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| vec![123]);
+        if let Some(cancel) = &self.cancel_after_scan {
+            cancel.cancel();
         }
+        Ok(devices)
+    }
+    fn recovery_candidates(&self) -> Result<Vec<PivCandidate>, ApplicationError> {
         Ok(vec![
             self.create(123, false, &Default::default())?,
             self.create(123, true, &Default::default())?,
@@ -121,7 +134,7 @@ keyringd_testkit::scenario! {
                     device.clone(),
                     TestPasskeyService::new(),
                     store.clone(),
-                    Some(Arc::new(SoftwarePiv)),
+                    Some(Arc::new(SoftwarePiv::default())),
                 )
                 .unwrap();
                 let context = Default::default();
@@ -171,13 +184,37 @@ keyringd_testkit::scenario! {
             }
         }
 
-        case "Cancelling PIV selection leaves the device untouched" {
+        case "PIV creation waits for exactly one device" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+            verify "rescan after no devices and multiple devices without prompting for selection" {
+                let piv = Arc::new(SoftwarePiv {
+                    scans: std::sync::Mutex::new([vec![], vec![456, 123], vec![123]].into()),
+                    ..Default::default()
+                });
+                let app = KeyringdApplication::new_with_piv(
+                    TrackingDeviceKeyService::default(), TestPasskeyService::new(),
+                    Arc::new(MemoryRepository::default()), Some(piv.clone()),
+                ).unwrap();
+                app.setup_profile(&Default::default(), &Default::default(),
+                    request(RoamingKeyMethod::CreatePiv { p384: false }),
+                    crate::test_support::default_setup_interaction()).await.unwrap();
+                assert!(piv.scans.lock().unwrap().is_empty());
+            }
+        }
+
+        case "Cancelling PIV discovery leaves the device untouched" {
             async: tokio;
             timeout: std::time::Duration::from_secs(10);
             verify "cancel before provisioning, even with one available token" {
                 let device = TrackingDeviceKeyService::default();
-                let app = KeyringdApplication::new_with_piv(device.clone(), TestPasskeyService::new(), Arc::new(MemoryRepository::default()), Some(Arc::new(SoftwarePiv))).unwrap();
-                let result = app.setup_profile(&Default::default(), &Default::default(), request(RoamingKeyMethod::CreatePiv{p384:false}), crate::test_support::default_setup_interaction()).await;
+                let cancellation = tokio_util::sync::CancellationToken::new();
+                let piv = SoftwarePiv {
+                    cancel_after_scan: Some(cancellation.clone()),
+                    ..Default::default()
+                };
+                let app = KeyringdApplication::new_with_piv(device.clone(), TestPasskeyService::new(), Arc::new(MemoryRepository::default()), Some(Arc::new(piv))).unwrap();
+                let result = app.setup_profile(&Default::default(), &cancellation, request(RoamingKeyMethod::CreatePiv{p384:false}), crate::test_support::default_setup_interaction()).await;
                 assert!(matches!(result,Err(ProfileSetupFailure::Cancelled)));
                 assert_eq!(device.generated_count(),0);
                 assert!(app.profiles().is_empty());
@@ -193,7 +230,7 @@ keyringd_testkit::scenario! {
                     device.clone(),
                     TestPasskeyService::new(),
                     Arc::new(MemoryRepository::default()),
-                    Some(Arc::new(SoftwarePiv)),
+                    Some(Arc::new(SoftwarePiv::default())),
                 )
                 .unwrap();
 

@@ -10,6 +10,7 @@ pub enum ProfileSetupEvent {
     SignatureSettingsApplied,
     SignatureSettingsCancelled,
     RoamingKeyChanged(RoamingKeyChoice),
+    PivSelected(bool),
     TransportChanged(keyringd_core::application::PasskeyTransport),
     LocalAuthenticationToggled,
     SetupRequested,

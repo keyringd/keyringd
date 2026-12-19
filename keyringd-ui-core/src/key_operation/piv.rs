@@ -12,7 +12,7 @@ impl KeyOperationCoordinator {
     pub fn piv(self: &Arc<Self>) -> Arc<dyn keyringd_core::service::PivService> {
         let coordinator = Arc::downgrade(self);
         Arc::new(keyringd_piv::DesktopPiv::new(
-            move |serial, management_digits| {
+            move |_serial, management_digits| {
                 let coordinator = coordinator
                     .upgrade()
                     .ok_or(ApplicationError::OperationCanceled)?;
@@ -28,11 +28,11 @@ impl KeyOperationCoordinator {
                 );
                 let reason = match management_digits {
                     Some(n) => format!(
-                        "YubiKey {serial} has no PIN-protected management key. Enter its {n}-digit hexadecimal management key to create the PIV key."
+                        "Enter your YubiKey’s {n}-digit hexadecimal management key to create the PIV key."
                     ),
-                    None => format!(
-                        "Enter the PIV PIN for YubiKey {serial}, then touch the key when it flashes."
-                    ),
+                    None => {
+                        "Enter the PIV PIN for your YubiKey, then touch it when it flashes.".into()
+                    }
                 };
                 let prompt = SecurityKeyPinPrompt::Piv {
                     reason,

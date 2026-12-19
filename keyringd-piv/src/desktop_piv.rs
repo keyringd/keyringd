@@ -1,7 +1,7 @@
 use crate::{ManagementKey, PivCurve, PivPin, YubiKeyPiv};
 use anyhow::Result;
 use keyringd_core::{
-    application::{ApplicationError, PivCandidate, PivFailure, RoamingKeyChoice},
+    application::{ApplicationError, PivCandidate, PivFailure},
     model::roaming_key::PivKey,
     service::{PivEnrollment, PivService},
 };
@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use yubikit::{
     piv::PivError,
-    platform::pcsc::{is_reader_usb, list_readers},
+    platform::pcsc::{PcscError, is_reader_usb, list_readers},
 };
 use zeroize::Zeroizing;
 
@@ -29,7 +29,14 @@ impl DesktopPiv {
     }
     fn tokens(&self) -> Result<Vec<(u32, YubiKeyPiv)>> {
         let mut tokens = Vec::new();
-        for reader in list_readers()?.into_iter().filter(|r| is_reader_usb(r)) {
+        // A host without PC/SC can still recover FIDO credentials over USB.
+        let readers = match list_readers() {
+            Err(PcscError::Pcsc(pcsc::Error::NoService | pcsc::Error::ServiceStopped)) => {
+                return Ok(tokens);
+            }
+            other => other?,
+        };
+        for reader in readers.into_iter().filter(|r| is_reader_usb(r)) {
             let Ok(serial) = YubiKeyPiv::reader_serial(&reader) else {
                 continue;
             };
@@ -74,19 +81,24 @@ fn failure(error: anyhow::Error) -> ApplicationError {
     ApplicationError::Piv(error.into())
 }
 impl PivEnrollment for DesktopPiv {
-    fn candidates(&self, intent: RoamingKeyChoice) -> Result<Vec<PivCandidate>, ApplicationError> {
+    fn creation_devices(&self) -> Result<Vec<u32>, ApplicationError> {
+        Ok(self
+            .tokens()
+            .map_err(failure)?
+            .into_iter()
+            .map(|(serial, _)| serial)
+            .collect())
+    }
+    fn recovery_candidates(&self) -> Result<Vec<PivCandidate>, ApplicationError> {
         let mut candidates = Vec::new();
         for (serial, token) in self.tokens().map_err(failure)? {
-            match intent {
-                RoamingKeyChoice::CreateNew => candidates.push(PivCandidate::Create { serial }),
-                RoamingKeyChoice::Existing => candidates.extend(
-                    token
-                        .discover()
-                        .map_err(failure)?
-                        .into_iter()
-                        .map(|key| PivCandidate::Recover { serial, key }),
-                ),
-            }
+            candidates.extend(
+                token
+                    .discover()
+                    .map_err(failure)?
+                    .into_iter()
+                    .map(|key| PivCandidate::Recover { serial, key }),
+            );
         }
         Ok(candidates)
     }
@@ -96,12 +108,13 @@ impl PivEnrollment for DesktopPiv {
         p384: bool,
         cancellation: &CancellationToken,
     ) -> Result<PivKey, ApplicationError> {
-        let (_, token) = self
-            .tokens()
-            .map_err(failure)?
-            .into_iter()
-            .find(|(id, _)| *id == serial)
-            .ok_or_else(|| ApplicationError::Piv(PivFailure::Changed.into()))?;
+        let tokens = self.tokens().map_err(failure)?;
+        let [(id, token)] = tokens.as_slice() else {
+            return Err(ApplicationError::Piv(PivFailure::Changed.into()));
+        };
+        if *id != serial {
+            return Err(ApplicationError::Piv(PivFailure::Changed.into()));
+        }
         let check = || -> Result<()> {
             anyhow::ensure!(
                 !cancellation.is_cancelled(),

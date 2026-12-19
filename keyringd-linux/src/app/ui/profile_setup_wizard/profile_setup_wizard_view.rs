@@ -13,7 +13,7 @@ use keyringd_ui_core::profile_setup_window::ProfileSetupWindowState;
 use keyringd_ui_core::profile_setup_window::{EditingPage, ProfileSetupEvent, ProfileSetupNotice};
 use keyringd_ui_core::runtime::UiEventTarget;
 use keyringd_ui_core::text as ui_text;
-use libadwaita::prelude::EntryRowExt;
+use libadwaita::prelude::{EntryRowExt, PreferencesGroupExt};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -96,6 +96,8 @@ impl ProfileSetupWizardView {
             });
         }
         for (button, event) in [
+            (form.fido.widget(), ProfileSetupEvent::PivSelected(false)),
+            (form.piv.widget(), ProfileSetupEvent::PivSelected(true)),
             (
                 form.phone.widget(),
                 ProfileSetupEvent::TransportChanged(PasskeyTransport::Hybrid),
@@ -194,6 +196,12 @@ impl ProfileSetupWizardView {
         self.form
             .location
             .set_visible(state.page() == WizardPage::Source);
+        self.form
+            .method
+            .set_visible(state.page() == WizardPage::UsbMethod);
+        self.form
+            .preparation
+            .set_visible(state.page() == WizardPage::PhonePreparation);
         self.form.auth_group.set_visible(state.configuring_device());
         self.form.advanced.set_visible(state.can_edit_signature());
         if let Some(draft) = state.signature_draft() {
@@ -219,6 +227,8 @@ impl ProfileSetupWizardView {
         if self.form.name.text().as_str() != state.name() {
             self.form.name.set_text(state.name());
         }
+        self.form.fido.widget().set_active(!state.using_piv());
+        self.form.piv.widget().set_active(state.using_piv());
         self.form.auth.set_active(state.local_auth());
         self.form
             .phone
@@ -243,14 +253,11 @@ impl ProfileSetupWizardView {
         ) && let Some(selection) = state.credential_selection()
         {
             self.selection.render(selection);
-            self.selection
-                .header
-                .heading
-                .set_label(ui_text::PROFILE_SETUP_CHOOSE_PASSKEY);
+            self.selection.header.heading.set_label(selection.heading());
             self.selection
                 .header
                 .body
-                .set_label(ui_text::PROFILE_SETUP_CHOOSE_PASSKEY_DESCRIPTION);
+                .set_label(selection.description());
             self.show_page(self.selection.widget());
         } else if !presentation.is_hidden() {
             self.show_page(self.interaction.widget().upcast_ref());
@@ -266,6 +273,14 @@ impl ProfileSetupWizardView {
                 .set_label(ui_text::PROFILE_SETUP_NOT_FOUND);
             self.show_page(&self.not_found.root);
         } else if !matches!(state, ProfileSetupWindowState::Completed { .. }) {
+            if let Some(question) = state.question() {
+                match state.page() {
+                    WizardPage::Intent => self.form.passkey_group.set_title(question),
+                    WizardPage::Source => self.form.location.set_title(question),
+                    WizardPage::UsbMethod => self.form.method.set_title(question),
+                    _ => {}
+                }
+            }
             self.form.header.heading.set_label(state.heading());
             self.form.header.body.set_label(state.guidance());
             self.show_page(&self.form.root);
@@ -354,6 +369,10 @@ mod tests {
                         state.update(ProfileSetupEvent::SetupRequested.into());
                         state.update(ProfileSetupEvent::TransportChanged(PasskeyTransport::Usb).into());
                         view.render(&state);
+                        assert!(!view.form.advanced.is_visible());
+                        state.update(ProfileSetupEvent::SetupRequested.into());
+                        view.render(&state);
+                        assert!(view.form.method.is_visible());
                         assert!(view.form.advanced.is_visible());
                         state.update(ProfileSetupEvent::SetupRequested.into());
                         state.update(ProfileSetupWindowEvent::DeviceConfigurationRequested);

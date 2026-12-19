@@ -13,7 +13,7 @@ pub trait ProfileSetupInteraction: Send {
         candidates: Vec<PasskeyCredentialCandidate>,
     ) -> impl Future<Output = Result<CredentialId, ApplicationError>> + Send;
 
-    /// Only an explicit selection of a creation candidate authorizes a retired slot write.
+    /// Choose an existing PIV key or continue with Passkey discovery.
     fn select_piv(
         &mut self,
         _candidates: Vec<super::PivCandidate>,

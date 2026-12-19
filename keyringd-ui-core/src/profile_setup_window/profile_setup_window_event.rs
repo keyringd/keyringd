@@ -12,6 +12,7 @@ pub enum ProfileSetupWindowEvent {
     KeyOperation(KeyOperationCommand),
     Progressed(ProfileSetupProgress),
     CredentialSelectionRequested(Vec<PasskeyCredentialCandidate>),
+    PivSelectionRequested(Vec<keyringd_core::application::PivCandidate>),
     DeviceConfigurationRequested,
     SecurityKeyActivationRejected,
     Finished(Arc<Result<Profile, ProfileSetupFailure>>),

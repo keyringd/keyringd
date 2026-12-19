@@ -143,6 +143,26 @@ fn start_registration(
     form.select_new_passkey()?;
     form.submit()?;
     form.select_location(phone)?;
+    form.submit()?;
+    if phone {
+        drop(form);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            let page = wizard.observe()?;
+            if page.heading == "Create a Passkey"
+                || page.texts.iter().any(|text| text == "Create a Passkey")
+            {
+                break;
+            }
+            ensure!(
+                std::time::Instant::now() < deadline,
+                "expected phone preparation before registration"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        return wizard.profile_form_page()?.submit();
+    }
+    form.select_usb_method(false)?;
     form.submit()
 }
 

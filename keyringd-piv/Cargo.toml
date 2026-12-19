@@ -11,6 +11,7 @@ keyringd-core = { path = "../keyringd-core" }
 sha2.workspace = true
 x509-cert.workspace = true
 yubikit.workspace = true
+pcsc.workspace = true
 zeroize.workspace = true
 getrandom.workspace = true
 

@@ -2,6 +2,8 @@
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AuthenticatorPromptPurpose {
     CreatePasskey,
+    CreatePiv,
+    ApproveWithPiv,
     AuthorizeWithNewPasskey,
     FindExistingPasskey,
     RecoverPasskeyPublicKey,

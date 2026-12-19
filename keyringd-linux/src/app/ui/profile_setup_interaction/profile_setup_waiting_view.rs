@@ -53,6 +53,12 @@ impl ProfileSetupWaitingView {
     }
 
     pub(super) fn render(&self, presentation: &ProfileSetupInteractionPresentation) {
+        let show_details = !matches!(
+            presentation,
+            ProfileSetupInteractionPresentation::WaitingForPiv { .. }
+        );
+        self.heading.set_visible(show_details);
+        self.instruction.set_visible(show_details);
         self.heading.set_label(&presentation.title());
         self.instruction.set_label(&presentation.description());
         self.spinner.start();

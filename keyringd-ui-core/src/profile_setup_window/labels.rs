@@ -4,6 +4,13 @@ use keyringd_core::application::ProfileSetupProgress;
 
 pub fn progress_message(progress: ProfileSetupProgress) -> &'static str {
     match progress {
+        ProfileSetupProgress::WaitingForPiv { multiple: false } => {
+            "Connect a USB YubiKey with PIV enabled to continue."
+        }
+        ProfileSetupProgress::WaitingForPiv { multiple: true } => {
+            "Unplug all YubiKeys except the one you want to use."
+        }
+        ProfileSetupProgress::CreatingPiv => "Creating your PIV key…",
         ProfileSetupProgress::Starting => text::PROFILE_SETUP_STARTING,
         ProfileSetupProgress::CreatingPasskey => text::PROFILE_SETUP_CREATING_PASSKEY,
         ProfileSetupProgress::DiscoveringPasskey => text::PROFILE_SETUP_DISCOVERING_PASSKEY,

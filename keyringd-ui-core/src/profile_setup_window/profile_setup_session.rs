@@ -21,6 +21,7 @@ pub struct ProfileSetupSession {
     operation: ProfileSetupOperation,
     cancellation: CancellationToken,
     authentication: Mutex<Authentication>,
+    piv: Mutex<Option<tokio::sync::oneshot::Sender<usize>>>,
     device_config: Mutex<Option<tokio::sync::oneshot::Sender<DeviceKeySetupConfig>>>,
 }
 
@@ -68,6 +69,23 @@ impl ProfileSetupSession {
             .await
     }
 
+    pub(super) async fn select_piv(
+        &self,
+        events: &UiEventSender<ProfileSetupWindowEvent>,
+        candidates: Vec<keyringd_core::application::PivCandidate>,
+    ) -> Result<usize, ApplicationError> {
+        let (send, receive) = tokio::sync::oneshot::channel();
+        *self.piv.lock().unwrap() = Some(send);
+        events.send(ProfileSetupWindowEvent::PivSelectionRequested(candidates));
+        receive
+            .await
+            .map_err(|_| ApplicationError::OperationCanceled)
+    }
+    pub fn answer_piv(&self, index: usize) {
+        if let Some(send) = self.piv.lock().unwrap().take() {
+            let _ = send.send(index);
+        }
+    }
     pub(super) async fn request_device_config(
         &self,
         events: &UiEventSender<ProfileSetupWindowEvent>,
@@ -103,6 +121,7 @@ impl ProfileSetupSession {
         Self {
             cancellation: cancellation.clone(),
             device_config: Mutex::new(None),
+            piv: Mutex::new(None),
             authentication: Mutex::new(Authentication::default()),
             operation: match choice {
                 RoamingKeyChoice::CreateNew => ProfileSetupOperation::Create,
@@ -116,6 +135,7 @@ impl ProfileSetupSession {
     pub fn cancel(&self) {
         self.cancellation.cancel();
         self.device_config.lock().unwrap().take();
+        self.piv.lock().unwrap().take();
         self.authentication.lock().unwrap().cancel_pin();
     }
 
