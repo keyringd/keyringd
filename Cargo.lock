@@ -2557,6 +2557,7 @@ dependencies = [
 name = "keyringd-piv"
 version = "0.7.4"
 dependencies = [
+ "aes",
  "anyhow",
  "getrandom 0.4.3",
  "keyringd-core",

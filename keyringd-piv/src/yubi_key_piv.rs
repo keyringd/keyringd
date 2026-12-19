@@ -16,7 +16,6 @@ use yubikit::{
         KeyType, ManagementKey, PinPolicy, PivError, PivPin, PivSession, PivSignature, PivSigner,
         Slot, TouchPolicy,
     },
-    piv_util,
     platform::pcsc::PcscSmartCardConnection,
     smartcard::{SmartCardError, Sw},
 };
@@ -111,40 +110,36 @@ impl YubiKeyPiv {
         curve: PivCurve,
         management: Option<&ManagementKey>,
     ) -> Result<PivKey> {
-        self.create(
-            curve,
-            management,
-            |_| anyhow::bail!(PivFailure::Management),
-            || Ok(()),
-        )
-    }
-    pub(crate) fn create(
-        &self,
-        curve: PivCurve,
-        management: Option<&ManagementKey>,
-        manual: impl FnOnce(yubikit::piv::ManagementKeyType) -> Result<ManagementKey>,
-        before_write: impl FnOnce() -> Result<()>,
-    ) -> Result<PivKey> {
         let mut session = self.session()?;
         let pin = (self.pin)()?;
         session.verify_pin(&pin)?;
         match management {
             Some(key) => session.authenticate(key)?,
             None => {
-                let entries = Zeroizing::new(piv_util::get_pivman_protected_data(&mut session)?);
-                let key = if let Some((_, bytes)) = entries
-                    .iter()
-                    .find(|(tag, _)| *tag == piv_util::TAG_PIVMAN_KEY)
-                {
-                    ManagementKey::new(session.management_key_type(), bytes)?
-                } else {
-                    manual(session.management_key_type())?
-                };
+                let kind = session.management_key_type();
+                let key = crate::piv_setup::stored_key(&mut session, kind)?
+                    .context(PivFailure::Management)?;
                 session.authenticate(&key).context(PivFailure::Management)?;
             }
         }
         let slot = empty_slot(&mut session).context(PivFailure::NoSlot)?;
-        before_write()?;
+        Self::generate(session, curve, slot, pin)
+    }
+
+    pub(crate) fn create_for_profile(
+        &self,
+        curve: PivCurve,
+        prompt: impl Fn(keyringd_core::application::PivPrompt) -> Result<Zeroizing<String>>,
+        check: impl Fn() -> Result<()>,
+    ) -> Result<PivKey> {
+        let mut session = self.session()?;
+        let slot = empty_slot(&mut session).context(PivFailure::NoSlot)?;
+        let pin = crate::piv_setup::authorize(&mut session, self.serial, prompt, &check)?;
+        check()?;
+        Self::generate(session, curve, slot, pin)
+    }
+
+    fn generate(mut session: Session, curve: PivCurve, slot: Slot, pin: PivPin) -> Result<PivKey> {
         let (kind, hash) = curve.parameters();
         let generated = session
             .generate_key(slot, kind, PinPolicy::Always, TouchPolicy::Always)

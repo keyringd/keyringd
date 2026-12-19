@@ -119,7 +119,7 @@ impl PinPromptView {
         .grid_row(0);
         let footer = border(
             hstack((
-                button(ui_text::CONTINUE)
+                button(kind.submit_label())
                     .accent()
                     .min_width(88.0)
                     .enabled(state.can_submit())

@@ -47,6 +47,7 @@ impl PinPromptState {
     pub fn for_prompt(prompt: &SecurityKeyPinPrompt) -> Self {
         let mut state = Self::new(prompt.minimum_length().unwrap_or(4));
         state.new_pin = prompt.is_new();
+        state.piv = matches!(prompt, SecurityKeyPinPrompt::NewPiv);
         if let SecurityKeyPinPrompt::Piv {
             management_digits, ..
         } = prompt
@@ -84,6 +85,17 @@ impl PinPromptState {
                 ok,
                 (!ok && !self.pin.is_empty())
                     .then_some("Enter the complete hexadecimal management key."),
+            );
+        }
+        if self.piv && self.new_pin {
+            if let Err(message) = keyringd_core::application::PivPrompt::validate_new_pin(&self.pin)
+            {
+                return (false, (!self.pin.is_empty()).then_some(message));
+            }
+            let matches = self.pin == self.confirmation;
+            return (
+                matches,
+                (!matches && !self.confirmation.is_empty()).then_some("PINs do not match."),
             );
         }
         if self.piv {
@@ -176,6 +188,23 @@ mod tests {
 
     keyringd_testkit::scenario! {
         group "PinPromptState::update" {
+            case "PIV setup requires a confirmed new PIN" {
+                verify "validate both shared credentials and never submit a default" {
+                    let prompt = SecurityKeyPinPrompt::NewPiv;
+                    assert_eq!(prompt.submit_label(), "Set Up PIV");
+                    let mut state = PinPromptState::for_prompt(&prompt);
+                    assert!(state.requires_confirmation());
+                    for invalid in ["", "12345", "123456", "12345678", "123456789", "abcdeé", "a\nbcdef"] {
+                        state.update(PinPromptEvent::PinChanged(invalid.into()));
+                        state.update(PinPromptEvent::ConfirmationChanged(invalid.into()));
+                        assert!(state.update(PinPromptEvent::SubmitRequested).is_none());
+                    }
+                    state.update(PinPromptEvent::PinChanged("234567".into()));
+                    assert!(!state.can_submit());
+                    state.update(PinPromptEvent::ConfirmationChanged("234567".into()));
+                    assert!(matches!(state.update(PinPromptEvent::SubmitRequested), Some(PinPromptCommand::Submit(_))));
+                }
+            }
             case "PIV PIN and management key use different validation" {
                 verify "count PIN bytes and require the complete hexadecimal key" {
                     let mut state=PinPromptState::for_prompt(&SecurityKeyPinPrompt::Piv{reason:String::new(),management_digits:None});

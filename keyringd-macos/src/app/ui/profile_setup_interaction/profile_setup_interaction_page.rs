@@ -214,7 +214,9 @@ impl ProfileSetupInteractionPage {
         self.pin.render(presentation.pin_prompt().as_ref());
         self.spinner.setHidden(on_pin);
         self.pin_submit.setHidden(!on_pin);
-        if on_pin {
+        if let Presentation::SecurityKeyPin { request, .. } = presentation {
+            self.pin_submit
+                .setTitle(&NSString::from_str(request.submit_label()));
             self.pin_submit.setKeyEquivalent(&NSString::from_str("\r"));
         }
         self.use_security_key_target.set_event(match presentation {

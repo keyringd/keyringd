@@ -2,6 +2,7 @@
 mod desktop_piv;
 pub use desktop_piv::DesktopPiv;
 mod piv_curve;
+mod piv_setup;
 pub use piv_curve::PivCurve;
 mod recovery_certificate;
 mod yubi_key_piv;
