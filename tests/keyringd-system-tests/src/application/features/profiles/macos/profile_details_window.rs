@@ -8,6 +8,7 @@ use crate::application::platform::macos::UiDriver;
 const HEADING: &str = "profile-details.heading";
 const STATUS: &str = "profile-details.status";
 const SSH_FORMAT: &str = "profile-details.device-ssh-format";
+const ROAMING_KEY: &str = "profile-details.roaming-key";
 const CA_SSH_FORMAT: &str = "profile-details.ca-ssh-format";
 const DEVICE_KEY_PROTECTION: &str = "profile-details.local-authentication";
 const CLOSE: &str = "profile-details.close";
@@ -48,6 +49,11 @@ impl<'a> ProfileDetailsWindow<'a> {
                 .wait_for(SSH_FORMAT)?
                 .value
                 .ok_or_else(|| anyhow::anyhow!("Signature format has no value"))?,
+            roaming_key: self
+                .driver
+                .wait_for(ROAMING_KEY)?
+                .value
+                .ok_or_else(|| anyhow::anyhow!("Roaming Key has no value"))?,
             ca_signature_algorithm: self
                 .driver
                 .wait_for(CA_SSH_FORMAT)?

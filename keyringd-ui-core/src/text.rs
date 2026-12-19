@@ -98,10 +98,13 @@ pub const SETUP_PHONE_INSTRUCTIONS: [(&str, &str); 3] = [
     ),
 ];
 pub const SETUP_PHONE: (&str, &str) = ("Phone or tablet", "Scan a QR code to use a passkey.");
+pub const ROAMING_KEY: &str = "Roaming Key";
+pub const PASSKEY: &str = "Passkey";
+pub const YUBIKEY_PIV: &str = "YubiKey PIV";
 pub const SETUP_USB_PASSKEY: (&str, &str) =
-    ("Passkey", "Use the FIDO2 feature of your USB security key.");
+    (PASSKEY, "Use the FIDO2 feature of your USB security key.");
 pub const SETUP_USB_PIV: (&str, &str) = (
-    "YubiKey PIV",
+    YUBIKEY_PIV,
     "Use a PIV PIN and touch on a USB YubiKey with firmware 5.3 or later.",
 );
 pub const SETUP_USB: (&str, &str) = (

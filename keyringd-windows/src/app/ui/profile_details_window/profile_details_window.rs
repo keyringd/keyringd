@@ -71,13 +71,13 @@ impl ProfileDetailsWindow {
         match parent {
             Some(parent) => AuxiliaryWindow::open_modal(
                 ui_text::PROFILE_DETAILS_WINDOW_TITLE,
-                (640.0, 580.0),
+                (640.0, 638.0),
                 parent,
                 render,
             ),
             None => AuxiliaryWindow::open_root(
                 ui_text::PROFILE_DETAILS_WINDOW_TITLE,
-                (640.0, 580.0),
+                (640.0, 638.0),
                 render,
             ),
         }
@@ -129,6 +129,7 @@ impl ProfileDetailsWindow {
                     ui_text::PROFILE_DETAILS_SIGNATURE_FORMAT,
                     state.device_key_signature_algorithm(),
                 ),
+                Self::detail(ui_text::ROAMING_KEY, state.roaming_key()),
                 Self::detail(
                     ui_text::PROFILE_DETAILS_CA_SIGNATURE_FORMAT,
                     state.ca_signature_algorithm(),

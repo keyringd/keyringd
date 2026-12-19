@@ -75,6 +75,7 @@ scenario! {
                         ProfileDetails {
                             status: "Enabled".into(),
                             device_key_signature_algorithm: "ecdsa-sha2-nistp256".into(),
+                            roaming_key: "Passkey".into(),
                             ca_signature_algorithm: "sk-ecdsa-sha2-nistp256@openssh.com".into(),
                             protection: "Local authentication required".into()
                         }
@@ -154,6 +155,7 @@ scenario! {
                         ProfileDetails {
                             status: "Enabled".into(),
                             device_key_signature_algorithm: "ecdsa-sha2-nistp256".into(),
+                            roaming_key: "Passkey".into(),
                             ca_signature_algorithm: "sk-ecdsa-sha2-nistp256@openssh.com".into(),
                             protection: "No local authentication".into()
                         }
