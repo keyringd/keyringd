@@ -58,6 +58,7 @@ impl ProfileDetailsWindowDriver for LinuxProfileDetailsWindow<'_> {
                 device_key_signature_algorithm: self
                     .detail_value("SSH authentication signature format (Device Key)")
                     .await?,
+                roaming_key: self.detail_value("Roaming Key").await?,
                 ca_signature_algorithm: self.detail_value("SSH CA signature format").await?,
                 protection: self.detail_value("Local authentication").await?,
             })

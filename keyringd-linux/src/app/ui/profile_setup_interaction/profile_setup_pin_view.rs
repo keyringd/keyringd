@@ -12,6 +12,7 @@ use std::rc::Rc;
 
 pub(super) struct ProfileSetupPinView {
     widget: gtk4::Widget,
+    continue_pin: gtk4::Button,
     pub(super) cancel: gtk4::Button,
     pub(super) header: PageHeaderView,
     view: Rc<PinPromptView>,
@@ -70,6 +71,7 @@ impl ProfileSetupPinView {
         page.add_bottom_bar(&actions);
         Self {
             widget: page.upcast(),
+            continue_pin,
             cancel,
             header,
             view,
@@ -95,6 +97,7 @@ impl ProfileSetupPinView {
     ) {
         self.widget
             .update_property(&[gtk4::accessible::Property::Label(prompt.heading())]);
+        self.continue_pin.set_label(prompt.submit_label());
         self.view.render(prompt);
         if self.request_id.replace(request_id) != request_id {
             self.view.restart();

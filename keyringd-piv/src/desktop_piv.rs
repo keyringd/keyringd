@@ -1,7 +1,7 @@
-use crate::{ManagementKey, PivCurve, PivPin, YubiKeyPiv};
+use crate::{PivCurve, PivPin, YubiKeyPiv};
 use anyhow::Result;
 use keyringd_core::{
-    application::{ApplicationError, PivCandidate, PivFailure},
+    application::{ApplicationError, PivCandidate, PivFailure, PivPrompt},
     model::roaming_key::PivKey,
     service::{PivEnrollment, PivService},
 };
@@ -13,7 +13,7 @@ use yubikit::{
 };
 use zeroize::Zeroizing;
 
-type Prompt = dyn Fn(u32, Option<usize>) -> Result<Zeroizing<String>> + Send + Sync;
+type Prompt = dyn Fn(u32, PivPrompt) -> Result<Zeroizing<String>> + Send + Sync;
 
 /// Resolve readers on every operation. A persisted slot alone never identifies a token.
 pub struct DesktopPiv {
@@ -21,7 +21,7 @@ pub struct DesktopPiv {
 }
 impl DesktopPiv {
     pub fn new(
-        prompt: impl Fn(u32, Option<usize>) -> Result<Zeroizing<String>> + Send + Sync + 'static,
+        prompt: impl Fn(u32, PivPrompt) -> Result<Zeroizing<String>> + Send + Sync + 'static,
     ) -> Self {
         Self {
             prompt: Arc::new(prompt),
@@ -44,7 +44,14 @@ impl DesktopPiv {
             tokens.push((
                 serial,
                 YubiKeyPiv::new(reader, serial, move || {
-                    Ok(PivPin::new(&prompt(serial, None)?)?)
+                    Ok(PivPin::new(&prompt(
+                        serial,
+                        PivPrompt::Pin {
+                            default_pin: false,
+                            default_puk: false,
+                            default_management: false,
+                        },
+                    )?)?)
                 }),
             ));
         }
@@ -124,22 +131,11 @@ impl PivEnrollment for DesktopPiv {
         };
         check().map_err(failure)?;
         token
-            .create(
+            .create_for_profile(
                 if p384 { PivCurve::P384 } else { PivCurve::P256 },
-                None,
-                |kind| {
+                |request| {
                     check()?;
-                    let value = (self.prompt)(serial, Some(kind.key_len() * 2))?;
-                    anyhow::ensure!(
-                        value.len() == kind.key_len() * 2
-                            && value.bytes().all(|b| b.is_ascii_hexdigit()),
-                        PivFailure::Management
-                    );
-                    let mut bytes = Zeroizing::new(Vec::with_capacity(kind.key_len()));
-                    for i in (0..value.len()).step_by(2) {
-                        bytes.push(u8::from_str_radix(&value[i..i + 2], 16)?);
-                    }
-                    Ok(ManagementKey::new(kind, &bytes)?)
+                    (self.prompt)(serial, request)
                 },
                 check,
             )

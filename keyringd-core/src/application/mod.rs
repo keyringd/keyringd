@@ -1,3 +1,5 @@
+mod piv_prompt;
+pub use piv_prompt::PivPrompt;
 mod piv_failure;
 pub use piv_failure::PivFailure;
 mod piv_candidate;

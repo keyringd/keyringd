@@ -97,7 +97,7 @@ impl PinPromptWindow {
         PinPromptView::render(
             prompt,
             request_id,
-            Some(!session_state.is_active(request_id)),
+            !session_state.is_active(request_id),
             completion,
         )
     }

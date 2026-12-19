@@ -16,6 +16,7 @@ zeroize.workspace = true
 getrandom.workspace = true
 
 [dev-dependencies]
+aes.workspace = true
 p256.workspace = true
 p384.workspace = true
 keyringd-testkit = { path = "../tests/keyringd-testkit" }
