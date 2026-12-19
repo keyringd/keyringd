@@ -13,7 +13,9 @@ pub enum PivFailure {
         "Could not authenticate the PIV management key. Check the key with your administrator."
     )]
     Management,
-    #[error("No empty retired key management slot could be verified. No key was created.")]
+    #[error(
+        "Could not find available space for a new PIV key on this YubiKey. No key was created."
+    )]
     NoSlot,
     #[error(
         "Could not confirm creation in PIV slot {0:02X}. Check the YubiKey before creating another key."

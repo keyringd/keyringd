@@ -16,6 +16,10 @@ pub enum ProfileSetupInteractionPresentation {
     Preparing {
         status: &'static str,
     },
+    WaitingForPiv {
+        multiple: bool,
+        status: &'static str,
+    },
     WaitingForAuthenticator {
         purpose: Option<AuthenticatorPromptPurpose>,
         status: &'static str,
@@ -62,11 +66,20 @@ impl ProfileSetupInteractionPresentation {
             | Self::SecurityKeyPin { purpose, .. }
             | Self::AuthenticatorPrompt { purpose, .. } => purpose.as_ref(),
             Self::HybridQr(prompt) => Some(&prompt.context),
-            Self::Hidden | Self::Preparing { .. } | Self::Cancelling => None,
+            Self::Hidden
+            | Self::WaitingForPiv { .. }
+            | Self::Preparing { .. }
+            | Self::Cancelling => None,
         }
     }
 
     pub fn stage_title(&self) -> String {
+        if matches!(
+            self,
+            Self::SecurityKeyPin { .. } | Self::WaitingForPiv { .. }
+        ) {
+            return self.title();
+        }
         self.purpose()
             .map(crate::qr_prompt_window::heading)
             .unwrap_or(text::PROFILE_SETUP_PREPARING_NEXT)
@@ -74,6 +87,9 @@ impl ProfileSetupInteractionPresentation {
     }
 
     pub fn stage_description(&self) -> String {
+        if self.is_security_key_pin() {
+            return String::new();
+        }
         self.purpose()
             .map(crate::qr_prompt_window::description)
             .unwrap_or_else(|| self.status().into())
@@ -84,6 +100,10 @@ impl ProfileSetupInteractionPresentation {
             Self::HybridQr(prompt) => crate::qr_prompt_window::heading(&prompt.context).into(),
             Self::Cancelling => text::PROFILE_SETUP_CANCELLING.into(),
             Self::Preparing { .. } => text::PROFILE_SETUP_PREPARING_NEXT.into(),
+            Self::WaitingForPiv { multiple: true, .. } => "Multiple YubiKeys detected".into(),
+            Self::WaitingForPiv {
+                multiple: false, ..
+            } => "Connect your YubiKey".into(),
             Self::WaitingForAuthenticator { .. } => text::PROFILE_SETUP_PREPARING.into(),
             _ => self.security_key_text().0.into(),
         }
@@ -92,7 +112,9 @@ impl ProfileSetupInteractionPresentation {
     pub fn description(&self) -> String {
         match self {
             Self::HybridQr(prompt) => crate::qr_prompt_window::description(&prompt.context),
-            Self::Preparing { .. } | Self::Cancelling => self.status().into(),
+            Self::WaitingForPiv { .. } | Self::Preparing { .. } | Self::Cancelling => {
+                self.status().into()
+            }
             Self::WaitingForAuthenticator { .. } => text::PROFILE_SETUP_PREPARING_NEXT.into(),
             _ => self.security_key_text().1,
         }
@@ -118,6 +140,7 @@ impl ProfileSetupInteractionPresentation {
     fn status(&self) -> &'static str {
         match self {
             Self::Preparing { status, .. }
+            | Self::WaitingForPiv { status, .. }
             | Self::WaitingForAuthenticator { status, .. }
             | Self::SecurityKeyPin { status, .. }
             | Self::AuthenticatorPrompt { status, .. } => status,
@@ -165,6 +188,15 @@ mod tests {
     keyringd_testkit::scenario! {
         group "ProfileSetupInteractionPresentation::pin_prompt" {
             case "Pin prompt uses the setup step and preserves input constraints" {
+                verify "use the PIN action as the only wizard heading" {
+                    for (digits, heading) in [(None, "Enter your PIV PIN"), (Some(48), "Enter your management key")] {
+                        let request = SecurityKeyPinPrompt::Piv { reason: "Instructions".into(), management_digits: digits };
+                        let view = pin_presentation(&request, AuthenticatorPromptPurpose::CreatePiv);
+                        assert_eq!(view.stage_title(), heading);
+                        assert!(view.stage_description().is_empty());
+                        assert_eq!(view.pin_prompt().unwrap().reason(), "Instructions");
+                    }
+                }
                 verify "render the setup-specific PIN reason with the authenticator's input constraints" {
                     let request = SecurityKeyPinPrompt::Existing {
                         reason: "Backend instruction".into(),

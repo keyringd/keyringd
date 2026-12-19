@@ -212,6 +212,9 @@ impl ProfileSetupWindowState {
             WizardPage::PhonePreparation => {
                 "Get your phone or tablet ready to create your Roaming Key."
             }
+            WizardPage::UsbMethod if self.using_piv() => {
+                "Your new key stays on the YubiKey even if you delete this Profile."
+            }
             WizardPage::UsbMethod => "Choose a key type that your SSH servers support.",
             WizardPage::Source if self.show_ca() => {
                 "You’ll need this device again to approve this computer. The new key stays on it even if you close setup."
@@ -355,6 +358,8 @@ impl ProfileSetupWindowState {
             )
         {
             crate::text::PROFILE_SETUP_RETRY
+        } else if self.page() == WizardPage::UsbMethod && self.using_piv() {
+            "Create PIV Key"
         } else if self.page() == WizardPage::PhonePreparation {
             "Show QR Code"
         } else {
@@ -453,9 +458,12 @@ impl ProfileSetupWindowState {
                 purpose: purpose.clone(),
                 status,
             },
-            ProfileSetupPrompt::Preparing => {
-                Presentation::WaitingForAuthenticator { purpose, status }
-            }
+            ProfileSetupPrompt::Preparing => match *progress {
+                ProfileSetupProgress::WaitingForPiv { multiple } => {
+                    Presentation::WaitingForPiv { multiple, status }
+                }
+                _ => Presentation::WaitingForAuthenticator { purpose, status },
+            },
             ProfileSetupPrompt::Hybrid(prompt) => Presentation::HybridQr(prompt.clone()),
             ProfileSetupPrompt::SecurityKeyActivationPending { .. } => authenticator_prompt(
                 AuthenticatorTransport::usb(),
@@ -1206,9 +1214,8 @@ mod tests {
                 }
             }
             case "USB creation chooses a method before starting one execution" {
-                verify "separate PIV and Passkey curves and wait for explicit slot consent" {
+                verify "confirm PIV creation on the method page and show device instructions" {
                     use ProfileSetupEvent as Input;
-                    use keyringd_core::application::PivCandidate;
                     let mut state=ProfileSetupWindowState::source_form();
                     state.update(Input::NameChanged("Work".into()).into());
                     state.update(Input::BackRequested.into());
@@ -1223,12 +1230,14 @@ mod tests {
                     state.update(Input::PivSelected(false).into());
                     assert!(!state.ca_p384());
                     state.update(Input::PivSelected(true).into());
+                    assert_eq!(state.submit_label(), "Create PIV Key");
+                    assert!(state.guidance().contains("stays on the YubiKey"));
                     assert!(matches!(state.update(Input::SetupRequested.into()),Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest{method:RoamingKeyMethod::CreatePiv{p384:true},..}))));
-                    state.update(ProfileSetupWindowEvent::PivSelectionRequested(vec![PivCandidate::Create{serial:123},PivCandidate::Create{serial:456}]));
-                    assert_eq!(state.credential_selection().unwrap().confirm_label(),"Create PIV Key");
-                    state.update(Input::CredentialChoiceChanged(1).into());
-                    assert!(matches!(state.update(Input::CredentialSelectionConfirmed.into()),Some(ProfileSetupWindowCommand::SelectPiv(1))));
-                    assert!(state.update(Input::CredentialSelectionConfirmed.into()).is_none());
+                    for (multiple, instruction) in [(false, "Connect"), (true, "Unplug")] {
+                        state.update(ProfileSetupWindowEvent::Progressed(ProfileSetupProgress::WaitingForPiv { multiple }));
+                        assert!(state.credential_selection().is_none());
+                        assert!(state.interaction_presentation().stage_description().starts_with(instruction));
+                    }
                     state.update(ProfileSetupWindowEvent::DeviceConfigurationRequested);
                     assert!(state.configuring_device());
                 }

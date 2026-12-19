@@ -10,7 +10,8 @@ use x509_cert::{
     der::{Decode, Encode},
 };
 use yubikit::{
-    core::Version,
+    core::{Version, set_override_version},
+    management::ManagementSession,
     piv::{
         KeyType, ManagementKey, PinPolicy, PivError, PivPin, PivSession, PivSignature, PivSigner,
         Slot, TouchPolicy,
@@ -60,7 +61,42 @@ fn open(reader: &str) -> Result<Session> {
     ensure!(is_reader_usb(reader), "expected a Yubico USB reader");
     // Hold exclusive access across inspection and generation. Do not fall back to shared access.
     let connection = PcscSmartCardConnection::new(reader, true)?;
-    let session = PivSession::new(connection).map_err(|(err, _)| err)?;
+    open_session(connection)
+}
+
+const DEV_VERSION: Version = Version(0, 0, 1);
+
+fn open_session<C: SmartCardConnection + 'static>(connection: C) -> Result<PivSession<C>> {
+    // YubiKit's development firmware override is process-wide. Serialize *all*
+    // PIV initialization, including the initial unpatched version probe.
+    static INIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _init = INIT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut session = PivSession::new(connection).map_err(|(err, _)| err)?;
+    if session.version() == DEV_VERSION {
+        // ManagementSession resolves the placeholder from the version qualifier.
+        // Reuse the exclusive connection so it cannot describe another reader.
+        let management =
+            ManagementSession::new(session.into_connection()).map_err(|(err, _)| err)?;
+        let version = management.version();
+        ensure!(
+            version >= Version(5, 3, 0),
+            "PIV slot metadata requires firmware 5.3 or later"
+        );
+        // There is no clear API. Mapping the placeholder to itself restores
+        // normal behavior even when PIV initialization fails or unwinds.
+        struct ResetVersion;
+        impl Drop for ResetVersion {
+            fn drop(&mut self) {
+                set_override_version(DEV_VERSION);
+            }
+        }
+        let _reset = ResetVersion;
+        set_override_version(version);
+        session = PivSession::new(management.into_connection()).map_err(|(err, _)| err)?;
+        ensure!(session.version() == version, PivFailure::Changed);
+    }
     ensure!(
         session.version() >= Version(5, 3, 0),
         "PIV slot metadata requires firmware 5.3 or later"
@@ -226,6 +262,64 @@ mod tests {
     use yubikit::core::{Connection, Transport};
 
     #[derive(Debug)]
+    struct DevelopmentCard {
+        version: [u8; 3],
+        fail_metadata: bool,
+        selected_management: bool,
+    }
+
+    impl DevelopmentCard {
+        fn new(version: [u8; 3]) -> Self {
+            Self {
+                version,
+                fail_metadata: false,
+                selected_management: false,
+            }
+        }
+    }
+
+    impl Connection for DevelopmentCard {
+        type Error = SmartCardError;
+        fn close(&mut self) {}
+    }
+
+    impl SmartCardConnection for DevelopmentCard {
+        fn transport(&self) -> Transport {
+            Transport::Usb
+        }
+        fn send_and_receive(&mut self, apdu: &[u8]) -> Result<(Vec<u8>, u16), SmartCardError> {
+            use yubikit::smartcard::Aid;
+            match apdu[1] {
+                0xa4 => {
+                    self.selected_management = apdu[5..].starts_with(Aid::MANAGEMENT);
+                    if self.selected_management {
+                        Ok((b"0.0.1".to_vec(), 0x9000))
+                    } else {
+                        assert!(apdu[5..].starts_with(Aid::PIV));
+                        Ok((vec![], 0x9000))
+                    }
+                }
+                0x1d if self.selected_management => {
+                    let [major, minor, patch] = self.version;
+                    // USB capabilities, placeholder, and beta firmware qualifier.
+                    Ok((
+                        vec![
+                            22, 1, 2, 0, 0x10, 5, 3, 0, 0, 1, 0x19, 11, 1, 3, major, minor, patch,
+                            2, 1, 1, 3, 1, 0,
+                        ],
+                        0x9000,
+                    ))
+                }
+                0xfd if !self.selected_management => Ok((vec![0, 0, 1], 0x9000)),
+                0xf7 if self.fail_metadata => Ok((vec![], 0x6982)),
+                0xf7 if !self.selected_management => Ok((vec![2, 2, 0, 0], 0x9000)),
+                0xf8 if !self.selected_management => Ok((42u32.to_be_bytes().to_vec(), 0x9000)),
+                _ => panic!("unexpected command {apdu:x?}"),
+            }
+        }
+    }
+
+    #[derive(Debug)]
     struct Card {
         allow_empty: bool,
     }
@@ -258,6 +352,24 @@ mod tests {
     }
 
     keyringd_testkit::scenario! {
+        group "YubiKeyPiv::reader_serial" {
+            case "Development devices report a placeholder PIV version" {
+                verify "resolve each card independently and reset the override after success and failure" {
+                    let mut session = open_session(DevelopmentCard::new([6, 0, 0])).unwrap();
+                    assert_eq!(session.version(), Version(6, 0, 0));
+                    assert_eq!(session.get_serial().unwrap(), 42);
+                    assert!(open_session(DevelopmentCard::new([5, 2, 9])).is_err());
+                    let mut card = DevelopmentCard::new([6, 0, 0]);
+                    card.fail_metadata = true;
+                    assert!(open_session(card).is_err());
+                    assert!(open_session(DevelopmentCard::new([0, 0, 1])).is_err());
+                    let second = open_session(DevelopmentCard::new([5, 7, 2])).unwrap();
+                    assert_eq!(second.version(), Version(5, 7, 2));
+                    let production = open_session(Card { allow_empty: true }).unwrap();
+                    assert_eq!(production.version(), Version(5, 7, 2));
+                }
+            }
+        }
         group "empty_slot" {
             case "Skips unreadable slots and orphaned certificates" {
                 verify "require both absence responses before selecting a retired slot" {

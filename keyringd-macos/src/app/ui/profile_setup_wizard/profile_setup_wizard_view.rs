@@ -373,6 +373,7 @@ impl ProfileSetupWizardView {
 
     fn header(&self, title: &str, purpose: &str) {
         self.heading.setStringValue(&NSString::from_str(title));
+        self.intro.setHidden(purpose.is_empty());
         self.intro.setStringValue(&NSString::from_str(purpose));
     }
 }

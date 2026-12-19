@@ -20,8 +20,8 @@ impl SecurityKeyPinPrompt {
             Self::Piv {
                 management_digits: Some(_),
                 ..
-            } => "Enter PIV management key",
-            Self::Piv { .. } => "Enter PIV PIN",
+            } => "Enter your management key",
+            Self::Piv { .. } => "Enter your PIV PIN",
             _ => super::pin_heading(self.is_new()),
         }
     }

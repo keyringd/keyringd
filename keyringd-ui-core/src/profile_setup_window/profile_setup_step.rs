@@ -15,6 +15,9 @@ impl ProfileSetupStep {
     ) -> Self {
         use keyringd_core::application::{ProfileSetupProgress, RoamingKeyChoice};
         match progress {
+            ProfileSetupProgress::WaitingForPiv { .. } | ProfileSetupProgress::CreatingPiv => {
+                Self::Create
+            }
             ProfileSetupProgress::Starting | ProfileSetupProgress::CreatingPasskey => {
                 match choice {
                     RoamingKeyChoice::CreateNew => Self::Create,

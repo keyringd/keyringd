@@ -207,7 +207,10 @@ impl ProfileSetupInteractionPage {
         let on_pin = presentation.is_security_key_pin();
         self.qr_page.setHidden(!on_qr);
         self.key_page.setHidden(on_qr);
-        self.title.setHidden(on_pin);
+        let header_only = on_pin || matches!(presentation, Presentation::WaitingForPiv { .. });
+        self.title.setHidden(header_only);
+        self.explanation
+            .setHidden(matches!(presentation, Presentation::WaitingForPiv { .. }));
         self.pin.render(presentation.pin_prompt().as_ref());
         self.spinner.setHidden(on_pin);
         self.pin_submit.setHidden(!on_pin);
@@ -247,9 +250,8 @@ impl ProfileSetupInteractionPage {
                     qr.render(&presentation);
                 }
             }
-            Presentation::SecurityKeyPin { .. } => {
-                self.render_copy(presentation);
-            }
+            Presentation::SecurityKeyPin { .. } => self.render_copy(presentation),
+            Presentation::WaitingForPiv { .. } => unsafe { self.spinner.startAnimation(None) },
             Presentation::WaitingForAuthenticator { .. }
             | Presentation::AuthenticatorPrompt { .. } => {
                 self.render_copy(presentation);
@@ -273,6 +275,7 @@ impl ProfileSetupInteractionPage {
         self.qr_page.setHidden(true);
         self.key_page.setHidden(false);
         self.title.setHidden(false);
+        self.explanation.setHidden(false);
         self.pin.render(None);
         self.spinner.setHidden(false);
         self.title
