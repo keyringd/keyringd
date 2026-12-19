@@ -1,3 +1,4 @@
+use super::action_button::action_button;
 use crate::app::ui::pin_prompt_window::PinPromptView;
 use crate::app::ui::profile_setup_interaction::ProfileSetupInteractionPage;
 use crate::app::ui::profile_setup_wizard::{CompletionPage, ProfileFormPage};
@@ -10,7 +11,7 @@ use keyringd_ui_core::text as ui_text;
 use windows_reactor::{
     AccessibilityExt, BackgroundExt, DispatcherTimer, Element, ElementRef, GridChildExt,
     GridLength, HorizontalAlignment, InputExt, KeyExt, KeyboardAccelerator, LayoutExt, PaddingExt,
-    RenderCx, TextBoxHandle, ThemeRef, Thickness, VirtualKey, VirtualKeyModifiers, border, button,
+    RenderCx, TextBoxHandle, ThemeRef, Thickness, VirtualKey, VirtualKeyModifiers, border,
     component, grid, hstack, scroll_viewer, text_block, vstack,
 };
 
@@ -74,13 +75,13 @@ impl ProfileSetupWizardView {
                     state.notice_message().map(str::to_owned),
                 ),
                 hstack((
-                    button(ui_text::TRUST_ENTRIES_MENU_ACTION)
+                    action_button(ui_text::TRUST_ENTRIES_MENU_ACTION)
                         .automation_id("profile-setup-public-keys")
                         .with_key("setup-trust")
                         .on_click(move || {
                             trust_events.send(ProfileSetupEvent::ShowTrustEntries);
                         }),
-                    button(ui_text::DONE)
+                    action_button(ui_text::DONE)
                         .automation_id("profile-setup-done")
                         .with_key(format!("setup-done-{}", id.as_str()))
                         .accent()
@@ -106,17 +107,17 @@ impl ProfileSetupWizardView {
                 hstack((
                     {
                         let back_events = events.clone();
-                        button(ui_text::BACK)
+                        action_button(ui_text::BACK)
                             .on_click(move || back_events.send(ProfileSetupEvent::BackRequested))
                     },
-                    button(selection.confirm_label())
+                    action_button(selection.confirm_label())
                         .automation_id("profile-setup-select-passkey")
                         .accent()
                         .enabled(!selection.labels().is_empty())
                         .on_click(move || {
                             continue_events.send(ProfileSetupEvent::CredentialSelectionConfirmed)
                         }),
-                    button(ui_text::CANCEL)
+                    action_button(ui_text::CANCEL)
                         .automation_id("profile-setup-cancel")
                         .on_click(move || cancel_events.send(ProfileSetupEvent::Dismissed)),
                 ))
@@ -173,15 +174,15 @@ impl ProfileSetupWizardView {
                 .spacing(14.0)
                 .into(),
                 hstack((
-                    button(ui_text::BACK)
+                    action_button(ui_text::BACK)
                         .on_click(move || back_events.send(ProfileSetupEvent::BackToSetup)),
-                    button(ui_text::CONTINUE)
+                    action_button(ui_text::CONTINUE)
                         .automation_id("profile-setup-not-found-continue")
                         .accent()
                         .on_click(move || {
                             next_events.send(ProfileSetupEvent::PasskeyNotFoundChoiceConfirmed)
                         }),
-                    button(ui_text::CANCEL)
+                    action_button(ui_text::CANCEL)
                         .automation_id("profile-setup-cancel")
                         .on_click(move || cancel_events.send(ProfileSetupEvent::Dismissed)),
                 ))
@@ -209,7 +210,7 @@ impl ProfileSetupWizardView {
 
             let back_events = events.clone();
             let back: Element = if state.can_go_back() {
-                button(ui_text::BACK)
+                action_button(ui_text::BACK)
                     .automation_id("profile-setup-back")
                     .on_click(move || back_events.send(ProfileSetupEvent::BackRequested))
                     .into()
@@ -217,7 +218,7 @@ impl ProfileSetupWizardView {
                 Element::Empty
             };
             let cancel: Element = if state.is_running() {
-                button(ui_text::CANCEL)
+                action_button(ui_text::CANCEL)
                     .automation_id("profile-setup-cancel")
                     .on_click(move || cancel_events.send(ProfileSetupEvent::Dismissed))
                     .into()
@@ -226,7 +227,7 @@ impl ProfileSetupWizardView {
             };
             let body = ProfileFormPage::render(state, input, on_event);
             let format: Element = if state.can_edit_signature() {
-                button(ui_text::PROFILE_SETUP_ADVANCED)
+                action_button(ui_text::PROFILE_SETUP_ADVANCED)
                     .automation_id("profile-setup-advanced-settings")
                     .horizontal_alignment(HorizontalAlignment::Left)
                     .on_click(move || events.send(ProfileSetupEvent::SignatureSettingsRequested))
@@ -237,7 +238,7 @@ impl ProfileSetupWizardView {
             let navigation = hstack((
                 back,
                 cancel,
-                button(state.submit_label())
+                action_button(state.submit_label())
                     .automation_id("profile-setup-create")
                     .with_key(format!("submit-{:?}", state.page()))
                     .accent()
@@ -290,7 +291,7 @@ impl ProfileSetupWizardView {
         let submit =
             move || PinPromptView::dispatch(&update, &completion, PinPromptEvent::SubmitRequested);
         let click = submit.clone();
-        let primary = button(prompt.submit_label())
+        let primary = action_button(prompt.submit_label())
             .automation_id("profile-setup-pin-submit")
             .accent()
             .enabled(pin.can_submit())
@@ -311,7 +312,7 @@ impl ProfileSetupWizardView {
     ) -> Element {
         let back_events = events.clone();
         let back: Element = if state.can_go_back() {
-            button(ui_text::BACK)
+            action_button(ui_text::BACK)
                 .automation_id("profile-setup-back")
                 .on_click(move || back_events.send(ProfileSetupEvent::BackRequested))
                 .into()
@@ -320,7 +321,7 @@ impl ProfileSetupWizardView {
         };
         hstack((
             back,
-            button(ui_text::CANCEL)
+            action_button(ui_text::CANCEL)
                 .automation_id("profile-setup-cancel")
                 .with_key("setup-cancel")
                 .on_click(move || events.send(ProfileSetupEvent::Dismissed)),
@@ -416,7 +417,11 @@ mod tests {
 
     fn buttons<'a>(element: &'a Element, labels: &mut Vec<&'a str>) {
         match element {
-            Element::Button(button) => labels.push(&button.content),
+            Element::Button(button) => {
+                assert_eq!(button.modifiers.min_width, Some(96.0));
+                assert!(button.modifiers.width.is_none());
+                labels.push(&button.content);
+            }
             Element::Border(border) => buttons(&border.child, labels),
             Element::ScrollViewer(viewer) => buttons(&viewer.child, labels),
             Element::StackPanel(panel) => {
