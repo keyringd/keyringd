@@ -1,18 +1,19 @@
 use keyringd_core::application::{RoamingKeyChoice, RoamingKeyLocation};
+use keyringd_ui_core::profile_setup_window::UsbKeyMethod;
 use keyringd_ui_core::profile_setup_window::WizardPage;
 use keyringd_ui_core::text as ui_text;
 use windows_reactor::{KeyExt, ToggleSwitch};
 
 use keyringd_ui_core::runtime::UiEventTarget;
 
-use windows_reactor::{Element, HorizontalAlignment, LayoutExt, ThemeRef, border, text_block};
+use windows_reactor::{Element, LayoutExt, ThemeRef, border, text_block};
 
 use keyringd_ui_core::profile_setup_window::ProfileSetupEvent as FormEvent;
 use keyringd_ui_core::profile_setup_window::ProfileSetupWindowState;
 
 use windows_reactor::{
     AccessibilityExt, ElementRef, ElementRefExt, InfoBar, InfoBarSeverity, TextBoxHandle,
-    TextStyleExt, button, text_box, vstack,
+    TextStyleExt, text_box, vstack,
 };
 
 pub(crate) struct ProfileFormPage;
@@ -24,16 +25,6 @@ impl ProfileFormPage {
         on_event: UiEventTarget<FormEvent>,
     ) -> Element {
         let name_event = on_event.clone();
-        let target = on_event.clone();
-        let settings: Element = if state.can_edit_signature() {
-            button(ui_text::PROFILE_SETUP_ADVANCED)
-                .automation_id("profile-setup-advanced-settings")
-                .horizontal_alignment(HorizontalAlignment::Left)
-                .on_click(move || target.send(FormEvent::SignatureSettingsRequested))
-                .into()
-        } else {
-            Element::Empty
-        };
         let choice_event = on_event.clone();
         let cancelled: Element = if state.cancelled() {
             text_block(ui_text::PROFILE_SETUP_CANCELLED)
@@ -75,26 +66,60 @@ impl ProfileFormPage {
                     }))
                 },
             ),
-            WizardPage::Source => vstack((
-                super::choice_group::choice_group(
-                    "profile-setup-location",
-                    [ui_text::SETUP_PHONE, ui_text::SETUP_USB],
-                    match state.location() {
-                        RoamingKeyLocation::PhoneOrTablet => Some(0),
-                        RoamingKeyLocation::SecurityKey => Some(1),
-                    },
-                    move |i| {
-                        on_event.send(FormEvent::LocationChanged(if i == 0 {
-                            RoamingKeyLocation::PhoneOrTablet
-                        } else {
-                            RoamingKeyLocation::SecurityKey
-                        }))
-                    },
-                ),
-                settings,
-            ))
-            .spacing(16.0)
-            .into(),
+            WizardPage::UsbMethod => super::choice_group::choice_group(
+                "profile-setup-usb-method",
+                [ui_text::SETUP_USB_PASSKEY, ui_text::SETUP_USB_PIV],
+                Some(usize::from(state.using_piv())),
+                move |index| {
+                    on_event.send(FormEvent::UsbMethodSelected(if index == 1 {
+                        UsbKeyMethod::Piv
+                    } else {
+                        UsbKeyMethod::Passkey
+                    }))
+                },
+            ),
+            WizardPage::Source => super::choice_group::choice_group(
+                "profile-setup-location",
+                [ui_text::SETUP_PHONE, ui_text::SETUP_USB],
+                match state.location() {
+                    RoamingKeyLocation::PhoneOrTablet => Some(0),
+                    RoamingKeyLocation::SecurityKey => Some(1),
+                },
+                move |i| {
+                    on_event.send(FormEvent::LocationChanged(if i == 0 {
+                        RoamingKeyLocation::PhoneOrTablet
+                    } else {
+                        RoamingKeyLocation::SecurityKey
+                    }))
+                },
+            ),
+            WizardPage::PhonePreparation => {
+                use windows_reactor::{GridChildExt, GridLength, grid};
+                let rows = ui_text::SETUP_PHONE_INSTRUCTIONS
+                    .into_iter()
+                    .zip(["\u{E702}", "\u{ED14}", "\u{E8EA}"])
+                    .map(|((title, description), glyph)| {
+                        let labels = vstack((
+                            text_block(title).semibold().wrap(),
+                            text_block(description)
+                                .wrap()
+                                .foreground(ThemeRef::SecondaryText),
+                        ))
+                        .spacing(4.0);
+                        Element::from(
+                            grid((
+                                text_block(glyph)
+                                    .font_family("Segoe MDL2 Assets")
+                                    .font_size(22.0)
+                                    .foreground(ThemeRef::AccentText),
+                                border(labels).grid_column(1),
+                            ))
+                            .columns([GridLength::Pixel(40.0), GridLength::STAR]),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                vstack(rows).spacing(24.0).into()
+            }
             WizardPage::Device => {
                 let enabled = state.local_auth();
                 let toggle = ToggleSwitch::new(enabled)
@@ -110,9 +135,7 @@ impl ProfileFormPage {
                 let help = text_block(ui_text::SETUP_AUTH_WINDOWS)
                     .foreground(ThemeRef::SecondaryText)
                     .wrap();
-                vstack((vstack((toggle, help)).spacing(4.0), settings))
-                    .spacing(14.0)
-                    .into()
+                vstack((toggle, help)).spacing(4.0).into()
             }
             _ => Element::Empty,
         };
@@ -120,6 +143,10 @@ impl ProfileFormPage {
             text_block(state.guidance())
                 .wrap()
                 .foreground(ThemeRef::SecondaryText),
+            state
+                .question()
+                .map(|question| Element::from(text_block(question).semibold().wrap()))
+                .unwrap_or(Element::Empty),
             border(page).with_key(format!("{:?}", state.page())),
             cancelled,
             error,

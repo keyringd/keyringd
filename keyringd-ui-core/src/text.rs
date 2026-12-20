@@ -18,8 +18,8 @@ pub const TRUST_ENTRIES_CERTIFICATE_DESCRIPTION: &str =
     "Recommended. Your server registration stays the same when you add or replace a computer.";
 pub const TRUST_ENTRIES_DIRECT_SERVERS: &str = "For servers that do not support SSH certificates";
 pub const TRUST_ENTRIES_DIRECT_DESCRIPTION: &str = "For example, GitHub. Registering both public keys keeps access available after replacing your computer.";
-pub const TRUST_ENTRIES_CA_DESCRIPTION: &str = "Register this public key as a certificate authority to trust certificates issued with your passkey.";
-pub const TRUST_ENTRIES_PASSKEY_DESCRIPTION: &str =
+pub const TRUST_ENTRIES_CA_DESCRIPTION: &str = "Register this public key as a certificate authority to trust certificates issued with your Roaming Key.";
+pub const TRUST_ENTRIES_ROAMING_KEY_DESCRIPTION: &str =
     "Portable fallback that can be used from another computer.";
 pub const TRUST_ENTRIES_TPM_KEY_DESCRIPTION: &str =
     "TPM-backed key for this PC. Its entry changes when the Device Key is replaced.";
@@ -83,8 +83,34 @@ pub const SETUP_RECOVER: (&str, &str) = (
     "Use an existing key",
     "Recover your SSH identity on this computer.",
 );
+pub const SETUP_PHONE_INSTRUCTIONS: [(&str, &str); 3] = [
+    (
+        "Turn on Bluetooth",
+        "Enable Bluetooth on this computer and your mobile device. Keep them close together.",
+    ),
+    (
+        "Scan the QR code on the next screen",
+        "Use your device’s camera, then follow the prompts to save your passkey.",
+    ),
+    (
+        "Keep your device nearby",
+        "You’ll use it again to approve this computer after you create your Device Key.",
+    ),
+];
 pub const SETUP_PHONE: (&str, &str) = ("Phone or tablet", "Scan a QR code to use a passkey.");
-pub const SETUP_USB: (&str, &str) = ("USB security key", "Use a connected security key.");
+pub const ROAMING_KEY: &str = "Roaming Key";
+pub const PASSKEY: &str = "Passkey";
+pub const YUBIKEY_PIV: &str = "YubiKey PIV";
+pub const SETUP_USB_PASSKEY: (&str, &str) =
+    (PASSKEY, "Use the FIDO2 feature of your USB security key.");
+pub const SETUP_USB_PIV: (&str, &str) = (
+    YUBIKEY_PIV,
+    "Use a PIV PIN and touch on a USB YubiKey with firmware 5.3 or later.",
+);
+pub const SETUP_USB: (&str, &str) = (
+    "USB security key",
+    "Use a Passkey or a PIV key on a connected security key.",
+);
 pub const SETUP_AUTH_WINDOWS: &str = "Use Windows Security each time your TPM key signs.";
 pub const SETUP_AUTH_MACOS: &str =
     "Authenticate with macOS each time your Secure Enclave key signs.";
@@ -96,8 +122,8 @@ pub const SETUP_CA_DEFAULT_HELP: &str =
     "sk-ecdsa-sha2-nistp256@openssh.com · Default for broad compatibility.";
 pub const SETUP_CA_P384_HELP: &str = "sk-ecdsa-sha2-nistp384@openssh.com · Check SK P-384 support on your authenticator and every SSH server.";
 pub const SETUP_LOCAL_AUTH: &str = "Local authentication";
-pub const PROFILE_SETUP_ADVANCED_TITLE: &str = "Advanced settings";
-pub const PROFILE_SETUP_ADVANCED: &str = "Advanced…";
+pub const PROFILE_SETUP_ADVANCED_TITLE: &str = "Signature format";
+pub const PROFILE_SETUP_ADVANCED: &str = "Signature format…";
 pub const PROFILE_SETUP_SIGNATURE_FORMAT: &str = "SSH authentication signature format";
 pub const PROFILE_SETUP_SIGNATURE_DESCRIPTION: &str =
     "Used when authenticating with a Device Certificate or the Device Key’s public key.";
@@ -227,10 +253,10 @@ pub const REPLACE_DEVICE_KEY_WINDOW_TITLE: &str = "Replace Device Key";
 pub const REPLACE_DEVICE_KEY_CONFIRM_TITLE: &str = "Replace Device Key?";
 pub const REPLACE_DEVICE_KEY_COMPLETED_TITLE: &str = "Device Key Replaced";
 pub const REPLACE_DEVICE_KEY_ERROR_TITLE: &str = "Device Key Replacement Failed";
-pub const REPLACE_DEVICE_KEY_DESCRIPTION: &str = "Existing Passkey registrations remain valid. Update the Device Key public key on servers that do not support SSH certificates.";
+pub const REPLACE_DEVICE_KEY_DESCRIPTION: &str = "Existing Roaming Key registrations remain valid. Update the Device Key public key on servers that do not support SSH certificates.";
 pub const REPLACE_DEVICE_KEY_AUTHORIZING: &str =
     "Creating and authorizing the replacement Device Key…";
-pub const REPLACE_DEVICE_KEY_COMPLETED: &str = "Replace the old Device Key public key wherever you registered it. Open Public Keys… to copy the new key.\n\nExisting Passkey and CA registrations remain valid.";
+pub const REPLACE_DEVICE_KEY_COMPLETED: &str = "Replace the old Device Key public key wherever you registered it. Open Public Keys… to copy the new key.\n\nExisting Roaming Key and CA registrations remain valid.";
 pub const REPLACE_DEVICE_KEY_CANCELLED: &str =
     "Replacement canceled. The current Device Key is unchanged.";
 pub const REPLACE_DEVICE_KEY_REPLACE: &str = "Replace";
@@ -242,7 +268,7 @@ pub const PROFILE_DETAILS_WINDOW_TITLE: &str = "Profile Details";
 pub const PROFILE_DETAILS_STATUS: &str = "Status";
 pub const PROFILE_DETAILS_SIGNATURE_FORMAT: &str =
     "SSH authentication signature format (Device Key)";
-pub const PROFILE_DETAILS_CA_SIGNATURE_FORMAT: &str = "SSH CA signature format (Passkey)";
+pub const PROFILE_DETAILS_CA_SIGNATURE_FORMAT: &str = "SSH CA signature format (Roaming Key)";
 pub const PROFILE_DETAILS_LOCAL_AUTHENTICATION: &str = "Local authentication";
 pub const PROFILE_DETAILS_ACCESS: &str = "SSH Access";
 pub const PROFILE_DETAILS_ADVANCED: &str = "Advanced";
@@ -377,11 +403,13 @@ pub const SSH_CONNECTION_TEST_CERTIFICATE_CHOICE: &str = "Device Certificate (Re
 
 pub const SSH_CONNECTION_TEST_DEVICE_KEY_CHOICE: &str = "Device Key (Legacy-compatible)";
 
+pub const SSH_CONNECTION_TEST_PIV_CHOICE: &str = "YubiKey PIV (Legacy-compatible)";
+
 pub const SSH_CONNECTION_TEST_PASSKEY_CHOICE: &str = "Passkey (Legacy-compatible)";
 
 pub const SSH_CONNECTION_TEST_CERTIFICATE_DESCRIPTION: &str = "For SSH servers with CA support";
 
-pub const SSH_CONNECTION_TEST_PASSKEY_DESCRIPTION: &str = "Portable fallback key";
+pub const SSH_CONNECTION_TEST_ROAMING_KEY_DESCRIPTION: &str = "Portable fallback key";
 
 pub const PROFILE_SETUP_CREATE_HEADING: &str = "Create Passkey";
 

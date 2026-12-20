@@ -2,7 +2,7 @@ use crate::application::platform::linux::{ELEMENT_TIMEOUT, UiDriver};
 use anyhow::Result;
 use tokio::runtime::Runtime;
 
-const SUBMIT_LABELS: [&str; 3] = ["Next", "Try again", "Create Device Key"];
+const SUBMIT_LABELS: [&str; 4] = ["Next", "Show QR Code", "Try again", "Create Device Key"];
 
 pub struct LinuxProfileFormPage<'a> {
     pub(crate) runtime: &'a Runtime,
@@ -62,6 +62,13 @@ impl super::super::ProfileFormPageDriver for LinuxProfileFormPage<'_> {
                 .await
         })
     }
+    fn select_p384_ca_format(&self) -> Result<()> {
+        self.runtime.block_on(
+            self.session
+                .application()
+                .select_radio_button("Passkey · P-384", ELEMENT_TIMEOUT),
+        )
+    }
     fn select_p384_signature_format(&self) -> Result<()> {
         self.runtime.block_on(
             self.session
@@ -84,6 +91,12 @@ impl super::super::ProfileFormPageDriver for LinuxProfileFormPage<'_> {
         )
     }
 
+    fn select_usb_method(&self, piv: bool) -> Result<()> {
+        self.runtime.block_on(
+            self.session
+                .select_radio_button(if piv { "YubiKey PIV" } else { "Passkey" }, ELEMENT_TIMEOUT),
+        )
+    }
     fn select_location(&self, phone: bool) -> Result<()> {
         self.runtime.block_on(self.session.select_radio_button(
             if phone {
@@ -115,7 +128,7 @@ impl LinuxProfileFormPage<'_> {
         self.runtime.block_on(async {
             let action = self
                 .session
-                .wait_for_enabled_action("Advanced…", ELEMENT_TIMEOUT)
+                .wait_for_enabled_action("Signature format…", ELEMENT_TIMEOUT)
                 .await?;
             self.session.click(&action).await?;
             self.settings()

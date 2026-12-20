@@ -16,7 +16,7 @@ pub enum SecurityKeyPinPrompt {
 impl SecurityKeyPinPrompt {
     pub fn heading(&self) -> &'static str {
         match self {
-            Self::Piv { .. } => "Enter PIV PIN",
+            Self::Piv { .. } => "Enter your PIV PIN",
             _ => super::pin_heading(self.is_new()),
         }
     }

@@ -69,6 +69,11 @@ impl ProfileSetupWindowCommandHandler {
                     on_event.send(ProfileSetupWindowEvent::SecurityKeyActivationRejected);
                 }
             }
+            ProfileSetupWindowCommand::SelectPivKey(index) => {
+                if let Some(session) = self.session.borrow().upgrade() {
+                    session.answer_piv_key(index);
+                }
+            }
             ProfileSetupWindowCommand::ConfigureDeviceKey(config) => {
                 if let Some(session) = self.session.borrow().upgrade() {
                     session.answer_device_config(config);

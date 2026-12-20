@@ -10,6 +10,7 @@ pub enum ProfileSetupEvent {
     SignatureSettingsApplied,
     SignatureSettingsCancelled,
     RoamingKeyChanged(RoamingKeyChoice),
+    UsbMethodSelected(super::UsbKeyMethod),
     LocationChanged(keyringd_core::application::RoamingKeyLocation),
     LocalAuthenticationToggled,
     SetupRequested,

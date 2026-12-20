@@ -1,3 +1,4 @@
+mod passkey_setup_prompt;
 mod prompt;
 pub use prompt::{description, heading};
 mod hybrid_qr_presentation;

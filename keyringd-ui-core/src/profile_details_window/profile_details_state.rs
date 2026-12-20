@@ -1,4 +1,6 @@
-use keyringd_core::model::{Profile, ProfileId};
+use keyringd_core::model::{Profile, ProfileId, roaming_key::RoamingKey};
+
+use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
 use super::{ProfileDetailsCommand, ProfileDetailsEvent};
 use crate::ComponentModel;
@@ -9,7 +11,8 @@ pub struct ProfileDetailsState {
     heading: String,
     status: &'static str,
     device_key_signature_algorithm: String,
-    ca_signature_algorithm: String,
+    roaming_key: &'static str,
+    ca_signature_algorithm: SshSignatureAlgorithm,
     device_key_local_authentication: &'static str,
     error: Option<String>,
     closed: bool,
@@ -22,12 +25,11 @@ impl ProfileDetailsState {
             heading: crate::profile_details_window::heading(profile.display_name()),
             status: crate::profile_details_window::status(profile.is_enabled()),
             device_key_signature_algorithm: profile.device_key().signature_algorithm().to_string(),
-            ca_signature_algorithm: profile
-                .device_key()
-                .certificate()
-                .signature()
-                .algorithm()
-                .to_string(),
+            roaming_key: match profile.roaming_key() {
+                RoamingKey::Passkey(_) => crate::text::PASSKEY,
+                RoamingKey::Piv(_) => crate::text::YUBIKEY_PIV,
+            },
+            ca_signature_algorithm: profile.device_key().certificate().signature().algorithm(),
             device_key_local_authentication:
                 crate::device_key_protection_window::authentication_label(
                     profile.device_key().local_authentication(),
@@ -57,8 +59,12 @@ impl ProfileDetailsState {
         &self.device_key_signature_algorithm
     }
 
+    pub fn roaming_key(&self) -> &'static str {
+        self.roaming_key
+    }
+
     pub fn ca_signature_algorithm(&self) -> &str {
-        &self.ca_signature_algorithm
+        self.ca_signature_algorithm.as_str()
     }
 
     pub fn device_key_local_authentication(&self) -> &'static str {
@@ -114,7 +120,8 @@ mod tests {
             heading: "Details".into(),
             status: "Enabled",
             device_key_signature_algorithm: "ecdsa".into(),
-            ca_signature_algorithm: "sk-ecdsa".into(),
+            roaming_key: crate::text::PASSKEY,
+            ca_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP256,
             device_key_local_authentication: "Required",
             error: None,
             closed: false,

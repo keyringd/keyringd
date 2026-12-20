@@ -1,8 +1,8 @@
 use super::{
-    PasskeyCredentialSelection, ProfileSetupActionTarget, ProfileSetupControls, ProfileSetupEvent,
+    ProfileSetupActionTarget, ProfileSetupControls, ProfileSetupEvent, RoamingKeySelection,
 };
 use crate::app::ui::Layout;
-use keyringd_core::application::PasskeyCredentialCandidate;
+
 use keyringd_ui_core::runtime::UiEventTarget;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
@@ -13,7 +13,7 @@ use objc2_app_kit::{
 use std::cell::RefCell;
 
 struct CandidateRow {
-    candidate: PasskeyCredentialCandidate,
+    candidate: String,
     button: Retained<NSButton>,
     _target: Retained<ProfileSetupActionTarget>,
 }
@@ -61,18 +61,18 @@ impl PasskeySelectionPage {
         &self.container
     }
 
-    pub(crate) fn render(&self, selection: &PasskeyCredentialSelection) {
+    pub(crate) fn render(&self, selection: &RoamingKeySelection) {
         let mut rows = self.rows.borrow_mut();
-        let changed = !rows.iter().map(|r| &r.candidate).eq(selection.candidates());
+        let changed = !rows.iter().map(|r| &r.candidate).eq(selection.labels());
         if changed {
             let mtm = self.container.mtm();
             *rows = selection
-                .candidates()
+                .labels()
                 .iter()
                 .enumerate()
                 .map(|(index, candidate)| {
                     let (button, target) = ProfileSetupControls::radio(
-                        candidate.label(),
+                        candidate.as_str(),
                         &format!("profile-setup.credential.{index}"),
                         ProfileSetupEvent::CredentialChoiceChanged(index),
                         self.events.clone(),

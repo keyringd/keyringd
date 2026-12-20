@@ -23,6 +23,7 @@ pub struct ProfileSetupSession {
     operation: ProfileSetupOperation,
     cancellation: CancellationToken,
     authentication: Mutex<Authentication>,
+    piv_key_selection: Mutex<Option<tokio::sync::oneshot::Sender<usize>>>,
     device_config: Mutex<Option<tokio::sync::oneshot::Sender<DeviceKeySetupConfig>>>,
 }
 
@@ -66,6 +67,11 @@ impl ProfileSetupSession {
             .await
     }
 
+    pub fn answer_piv_key(&self, index: usize) {
+        if let Some(send) = self.piv_key_selection.lock().unwrap().take() {
+            let _ = send.send(index);
+        }
+    }
     pub fn answer_device_config(&self, config: DeviceKeySetupConfig) {
         if let Some(response) = self.device_config.lock().unwrap().take() {
             let _ = response.send(config);
@@ -94,6 +100,7 @@ impl ProfileSetupSession {
             events,
             cancellation: cancellation.clone(),
             device_config: Mutex::new(None),
+            piv_key_selection: Mutex::new(None),
             authentication: Mutex::new(Authentication::default()),
             operation: match choice {
                 RoamingKeyChoice::CreateNew => ProfileSetupOperation::Create,
@@ -107,6 +114,7 @@ impl ProfileSetupSession {
     pub fn cancel(&self) {
         self.cancellation.cancel();
         self.device_config.lock().unwrap().take();
+        self.piv_key_selection.lock().unwrap().take();
         self.authentication.lock().unwrap().cancel_pin();
     }
 
@@ -247,6 +255,16 @@ impl ProfileSetupInteractionHandler for &ProfileSetupSession {
                 "credential selection requires profile recovery".into(),
             )),
         }
+    }
+
+    async fn select_piv_key(&mut self, labels: Vec<String>) -> Result<usize, ApplicationError> {
+        let (send, receive) = tokio::sync::oneshot::channel();
+        *self.piv_key_selection.lock().unwrap() = Some(send);
+        self.events
+            .send(ProfileSetupWindowEvent::PivKeySelectionRequested(labels));
+        receive
+            .await
+            .map_err(|_| ApplicationError::OperationCanceled)
     }
 
     async fn configure_device_key(&mut self) -> Result<DeviceKeySetupConfig, ApplicationError> {

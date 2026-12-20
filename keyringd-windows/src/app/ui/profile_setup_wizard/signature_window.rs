@@ -1,3 +1,4 @@
+use super::action_button::action_button;
 use crate::app::ui::AuxiliaryWindow;
 use keyringd_ui_core::profile_setup_window::{ProfileSetupEvent, SignatureSettings};
 use keyringd_ui_core::runtime::UiEventTarget;
@@ -5,7 +6,7 @@ use keyringd_ui_core::text;
 use windows_reactor::{
     BackgroundExt, Element, GridChildExt, GridLength, HorizontalAlignment, InputExt,
     KeyboardAccelerator, LayoutExt, PaddingExt, TextStyleExt, ThemeRef, Thickness, VirtualKey,
-    VirtualKeyModifiers, border, button, grid, hstack, scroll_viewer, text_block, vstack,
+    VirtualKeyModifiers, border, grid, hstack, scroll_viewer, text_block, vstack,
 };
 
 use std::{cell::Cell, rc::Rc};
@@ -98,11 +99,8 @@ fn open(
             let cancel = target.clone();
             let actions = border(
                 hstack((
-                    button("OK")
-                        .accent()
-                        .min_width(90.0)
-                        .on_click(apply.clone()),
-                    button(text::CANCEL).min_width(90.0).on_click(move || {
+                    action_button("OK").accent().on_click(apply.clone()),
+                    action_button(text::CANCEL).on_click(move || {
                         cancel.send(ProfileSetupEvent::SignatureSettingsCancelled)
                     }),
                 ))

@@ -1,4 +1,4 @@
-use super::{HybridPrompt, PasskeyCredentialSelection};
+use super::{HybridPrompt, RoamingKeySelection};
 use crate::pin_prompt_window::SecurityKeyPinPrompt;
 use crate::security_key_window::AuthenticatorPromptStage;
 use keyringd_fido::AuthenticatorTransport;
@@ -22,7 +22,7 @@ pub enum ProfileSetupPrompt {
         request: SecurityKeyPinPrompt,
     },
     Preparing,
-    CredentialSelection(PasskeyCredentialSelection),
+    CredentialSelection(RoamingKeySelection),
     Cancelling {
         close_window: bool,
     },

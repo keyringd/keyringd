@@ -2,6 +2,8 @@
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AuthenticatorPromptPurpose {
     CreatePasskey,
+    CreatePiv,
+    ApproveWithPiv,
     AuthorizeWithNewPasskey,
     FindExistingPasskey,
     RecoverPasskeyPublicKey,
@@ -15,8 +17,21 @@ impl AuthenticatorPromptPurpose {
     pub fn for_profile_setup(
         progress: keyringd_core::application::ProfileSetupProgress,
         roaming_key: keyringd_core::application::RoamingKeyChoice,
+        method: crate::profile_setup_window::UsbKeyMethod,
     ) -> Option<Self> {
         use keyringd_core::application::{ProfileSetupProgress, RoamingKeyChoice};
+        if method == crate::profile_setup_window::UsbKeyMethod::Piv {
+            return match progress {
+                ProfileSetupProgress::Starting if roaming_key == RoamingKeyChoice::CreateNew => {
+                    Some(Self::CreatePiv)
+                }
+                ProfileSetupProgress::WaitingForPiv { .. } | ProfileSetupProgress::CreatingPiv => {
+                    Some(Self::CreatePiv)
+                }
+                ProfileSetupProgress::ProvisioningDeviceKey => Some(Self::ApproveWithPiv),
+                _ => None,
+            };
+        }
         match (roaming_key, progress) {
             (RoamingKeyChoice::CreateNew, ProfileSetupProgress::CreatingPasskey) => {
                 Some(Self::CreatePasskey)

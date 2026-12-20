@@ -7,7 +7,7 @@ pub(crate) use profile_setup_action_target::ProfileSetupActionTarget;
 pub(crate) use profile_setup_wizard_view::ProfileSetupWizardView;
 
 pub(crate) use keyringd_ui_core::profile_setup_window::{
-    EditingPage, PasskeyCredentialSelection, PasskeyNotFoundChoice,
+    EditingPage, PasskeyNotFoundChoice, RoamingKeySelection,
 };
 
 pub(crate) use keyringd_ui_core::profile_setup_window::{ProfileSetupEvent, ProfileSetupScreen};

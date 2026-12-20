@@ -196,7 +196,7 @@ impl SshConnectionTestWindow {
             self.sheet.clone(),
         ));
         for (index, identity) in state.identities().iter().enumerate() {
-            let (title, subtitle) = Self::identity_copy(identity);
+            let (title, subtitle) = Self::identity_copy(identity, props.profile.roaming_key());
             let target = SshConnectionTestActionTarget::new(
                 _mtm,
                 self.events.clone(),
@@ -279,9 +279,12 @@ impl SshConnectionTestWindow {
             Layout::fit_window(&content);
         }
     }
-    fn identity_copy(identity: &ProfileSshIdentityKind) -> (&'static str, &'static str) {
+    fn identity_copy(
+        identity: &ProfileSshIdentityKind,
+        key: &keyringd_core::model::roaming_key::RoamingKey,
+    ) -> (&'static str, &'static str) {
         (
-            keyringd_ui_core::ssh_connection_test_window::identity_title(*identity),
+            keyringd_ui_core::ssh_connection_test_window::identity_title(*identity, key),
             keyringd_ui_core::ssh_connection_test_window::identity_description(
                 *identity,
                 ui_text::SSH_CONNECTION_TEST_SECURE_ENCLAVE_KEY_DESCRIPTION,

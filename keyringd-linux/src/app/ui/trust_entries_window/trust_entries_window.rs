@@ -188,13 +188,13 @@ impl TrustEntriesWindow {
         ));
         direct_group.add(&TrustEntryView::render(
             TrustEntryViewProps {
-                kind: TrustEntryKind::RoamingKey,
-                description: ui_text::TRUST_ENTRIES_PASSKEY_DESCRIPTION,
-                value: state.value(TrustEntryKind::RoamingKey),
+                kind: state.roaming_kind(),
+                description: ui_text::TRUST_ENTRIES_ROAMING_KEY_DESCRIPTION,
+                value: state.value(state.roaming_kind()),
             },
             on_event.clone(),
         ));
-        let copy_both = copy_button(TrustEntryKind::DirectKeys, on_event);
+        let copy_both = copy_button(state.direct_kind(), on_event);
         let combined_action = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         combined_action.set_halign(gtk4::Align::End);
         combined_action.set_margin_top(6);

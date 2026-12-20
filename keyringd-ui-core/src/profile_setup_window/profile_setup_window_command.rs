@@ -7,6 +7,7 @@ use keyringd_core::application::ProfileSetupRequest;
 pub enum ProfileSetupWindowCommand {
     Start(ProfileSetupRequest),
     SelectCredential(Result<CredentialId, keyringd_core::application::ApplicationError>),
+    SelectPivKey(usize),
     ConfigureDeviceKey(keyringd_core::application::DeviceKeySetupConfig),
     CancelOperation,
     CloseWindow,
