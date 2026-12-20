@@ -1,3 +1,4 @@
+mod action_button;
 mod choice_group;
 mod completion_page;
 mod passkey_selection_page;

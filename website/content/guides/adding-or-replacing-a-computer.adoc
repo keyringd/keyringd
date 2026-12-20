@@ -28,9 +28,9 @@ See link:{site-path}guides/public-key-registration/[Public key registration] if 
 == Set up the new computer
 
 . Follow link:{site-path}installation/[Installation] to install Keyringd and configure OpenSSH.
-. Add a Profile and choose *Use an existing passkey*.
-. Use the Android device, iPhone, or security key where your existing passkey is available. If several passkeys are shown, select the one used for the original Profile.
-. Follow the prompts to recover the passkey and certify the new computer's Device Key.
+. Add a Profile and choose *Use an existing key*.
+. Choose *Phone or tablet* or *USB security key*. For a USB security key, select the method you used when creating the original Profile, either *Passkey* or *YubiKey PIV*.
+. If a list appears, choose the key used for the original Profile. Follow the prompts to certify the new computer's Device Key.
 
 You do not need to copy the old Profile. Recovery may ask you to verify several times. With Android or iPhone, scan the new QR code shown for each step.
 

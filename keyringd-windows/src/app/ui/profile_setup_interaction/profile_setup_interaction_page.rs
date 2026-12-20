@@ -18,20 +18,7 @@ impl ProfileSetupInteractionPage {
         }
         let cancelling = interaction.is_cancelling();
         let content = match interaction {
-            Presentation::SecurityKeyPin { request_id, .. } => {
-                let request_id = *request_id;
-                crate::app::ui::pin_prompt_window::PinPromptView::render(
-                    &interaction
-                        .pin_prompt()
-                        .expect("PIN screen carries a PIN prompt"),
-                    request_id,
-                    false,
-                    on_event.map(move |command| ProfileSetupEvent::PinCompleted {
-                        request_id,
-                        command,
-                    }),
-                )
-            }
+            Presentation::SecurityKeyPin { .. } => unreachable!("the wizard owns PIN actions"),
             Presentation::HybridQr(prompt) => {
                 let presentation = HybridQrPresentation::new(
                     &prompt.value,
@@ -58,9 +45,10 @@ impl ProfileSetupInteractionPage {
             ))
             .spacing(12.0)
             .into(),
-            Presentation::Preparing { .. } | Presentation::Cancelling | Presentation::Hidden => {
-                Element::Empty
-            }
+            Presentation::WaitingForPiv { .. }
+            | Presentation::Preparing { .. }
+            | Presentation::Cancelling
+            | Presentation::Hidden => Element::Empty,
         };
         vstack((
             text_block(if cancelling {

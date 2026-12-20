@@ -9,7 +9,7 @@ pub struct ProfileFormPage<'a> {
 }
 impl ProfileFormPage<'_> {
     fn settings(&self) -> Result<IUIAutomationElement> {
-        self.driver.window_named(self.pid, "Advanced settings")
+        self.driver.window_named(self.pid, "Signature format")
     }
     fn wait_create_enabled(&self, enabled: bool) -> Result<()> {
         self.driver
@@ -45,8 +45,10 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
         self.driver
             .invoke_named(&self.settings()?, if apply { "OK" } else { "Cancel" })
             .context("dismiss signature settings")?;
-        self.driver
-            .wait_window_absent(self.pid, "Advanced settings")
+        self.driver.wait_window_absent(self.pid, "Signature format")
+    }
+    fn select_p384_ca_format(&self) -> Result<()> {
+        self.select_p384_signature_format()
     }
     fn select_p384_signature_format(&self) -> Result<()> {
         self.driver
@@ -64,6 +66,12 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
             .wait_visible(&self.window, "profile-setup-passkey-choice")?;
         self.driver
             .select_option(&self.window, "profile-setup-passkey-choice", 1)
+    }
+    fn select_usb_method(&self, piv: bool) -> Result<()> {
+        self.driver
+            .wait_visible(&self.window, "profile-setup-usb-method")?;
+        self.driver
+            .select_option(&self.window, "profile-setup-usb-method", i32::from(piv))
     }
     fn select_location(&self, phone: bool) -> Result<()> {
         self.driver

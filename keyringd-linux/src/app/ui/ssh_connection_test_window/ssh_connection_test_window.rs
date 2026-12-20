@@ -55,7 +55,7 @@ impl SshConnectionTestWindow {
         let mut choices = Vec::with_capacity(identities.len());
         let mut group = None;
         for identity in identities {
-            let (title, subtitle) = Self::identity_copy(&identity);
+            let (title, subtitle) = Self::identity_copy(&identity, profile.roaming_key());
             let (choice, row) = Self::method_row(title, subtitle, group.as_ref());
             if group.is_none() {
                 choice.widget().set_active(true);
@@ -191,9 +191,12 @@ impl SshConnectionTestWindow {
         (choice, row)
     }
 
-    fn identity_copy(identity: &ProfileSshIdentityKind) -> (&'static str, &'static str) {
+    fn identity_copy(
+        identity: &ProfileSshIdentityKind,
+        key: &keyringd_core::model::roaming_key::RoamingKey,
+    ) -> (&'static str, &'static str) {
         (
-            keyringd_ui_core::ssh_connection_test_window::identity_title(*identity),
+            keyringd_ui_core::ssh_connection_test_window::identity_title(*identity, key),
             keyringd_ui_core::ssh_connection_test_window::identity_description(
                 *identity,
                 ui_text::SSH_CONNECTION_TEST_TPM_KEY_DESCRIPTION,

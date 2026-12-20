@@ -78,7 +78,7 @@ impl SshConnectionTestWindow {
                         }),
                     )
                 });
-                Self::render(&state, set_state, handler, &profile_name, window)
+                Self::render(&state, set_state, handler, &profile, window)
             },
         )
     }
@@ -87,7 +87,7 @@ impl SshConnectionTestWindow {
         state: &SshConnectionTestState,
         set_state: Updater<SshConnectionTestState>,
         handler: SshConnectionTestCommandHandler,
-        profile_name: &str,
+        profile: &keyringd_core::model::Profile,
         window: AuxiliaryWindow,
     ) -> Element {
         let choices: Vec<Element> = state
@@ -96,7 +96,10 @@ impl SshConnectionTestWindow {
             .enumerate()
             .map(|(index, identity)| {
                 let identity = *identity;
-                let title = keyringd_ui_core::ssh_connection_test_window::identity_title(identity);
+                let title = keyringd_ui_core::ssh_connection_test_window::identity_title(
+                    identity,
+                    profile.roaming_key(),
+                );
                 let description =
                     keyringd_ui_core::ssh_connection_test_window::identity_description(
                         identity,
@@ -166,10 +169,14 @@ impl SshConnectionTestWindow {
         let close_runner = handler;
         let busy = state.is_testing();
         let heading = vstack((
-            text_block(keyringd_ui_core::ssh_connection_test_window::profile_heading(profile_name))
-                .font_size(24.0)
-                .semibold()
-                .wrap(),
+            text_block(
+                keyringd_ui_core::ssh_connection_test_window::profile_heading(
+                    profile.display_name(),
+                ),
+            )
+            .font_size(24.0)
+            .semibold()
+            .wrap(),
             text_block(ui_text::SSH_CONNECTION_TEST_DESCRIPTION)
                 .foreground(ThemeRef::SecondaryText)
                 .wrap(),

@@ -58,8 +58,20 @@ scenario! {
             {
                 let mut window = environment.application().profile_setup_window();
                 let mut wizard = window.wizard().unwrap();
-                let form = wizard.profile_form_page().unwrap();
+                let mut form = wizard.profile_form_page().unwrap();
                 form.select_location(false).unwrap();
+                form.submit().unwrap();
+                form.select_usb_method(true).unwrap();
+                form.show_ca_settings().unwrap();
+                form.capture_settings("PIV CA advanced settings").unwrap();
+                form.close_settings(false).unwrap();
+            }
+            capture_page(&mut environment, "How do you want to use your security key?", "USB key method").unwrap();
+            {
+                let mut window = environment.application().profile_setup_window();
+                let mut wizard = window.wizard().unwrap();
+                let form = wizard.profile_form_page().unwrap();
+                form.select_usb_method(false).unwrap();
                 form.show_ca_settings().unwrap();
                 form.capture_settings("CA advanced settings").unwrap();
                 form.close_settings(true).unwrap();

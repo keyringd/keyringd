@@ -126,18 +126,18 @@ impl TrustEntriesWindow {
             },
             on_event.clone(),
         );
-        let passkey = TrustEntryView::render(
+        let roaming_key = TrustEntryView::render(
             TrustEntryViewProps {
-                kind: TrustEntryKind::RoamingKey,
-                description: ui_text::TRUST_ENTRIES_PASSKEY_DESCRIPTION,
-                value: state.value(TrustEntryKind::RoamingKey),
+                kind: state.roaming_kind(),
+                description: ui_text::TRUST_ENTRIES_ROAMING_KEY_DESCRIPTION,
+                value: state.value(state.roaming_kind()),
             },
             on_event.clone(),
         );
         let copy_event = on_event.clone();
-        let copy_both = button(TrustEntryKind::DirectKeys.copy_label()).on_click(move || {
-            copy_event.send(TrustEntriesEvent::CopyRequested(TrustEntryKind::DirectKeys))
-        });
+        let direct = state.direct_kind();
+        let copy_both = button(direct.copy_label())
+            .on_click(move || copy_event.send(TrustEntriesEvent::CopyRequested(direct)));
         let close_event = on_event.clone();
         let escape_event = on_event.clone();
         let body = vstack((
@@ -173,7 +173,7 @@ impl TrustEntriesWindow {
                     .wrap()
                     .foreground(ThemeRef::SecondaryText),
                 device,
-                passkey,
+                roaming_key,
                 hstack((copy_both,)).horizontal_alignment(HorizontalAlignment::Right),
             ))
             .spacing(8.0),

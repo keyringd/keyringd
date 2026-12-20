@@ -108,6 +108,11 @@ impl ProfileSetupWindowCommandHandler {
                     });
                 });
             }
+            ProfileSetupWindowCommand::SelectPivKey(index) => {
+                if let Some(session) = self.session.lock().unwrap().upgrade() {
+                    session.answer_piv_key(index);
+                }
+            }
             ProfileSetupWindowCommand::ConfigureDeviceKey(config) => {
                 if let Some(session) = self.session.lock().unwrap().upgrade() {
                     session.answer_device_config(config);

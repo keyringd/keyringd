@@ -3,6 +3,7 @@ use crate::app::ui::Layout;
 use crate::app::ui::profile_setup_wizard::ProfileSetupActionTarget;
 use crate::app::ui::profile_setup_wizard::ProfileSetupControls;
 use keyringd_core::application::RoamingKeyLocation;
+use keyringd_ui_core::profile_setup_window::UsbKeyMethod;
 use keyringd_ui_core::profile_setup_window::WizardPage;
 use std::cell::RefCell;
 
@@ -31,6 +32,10 @@ pub(crate) struct ProfileFormView {
     name_label: Retained<NSTextField>,
     intent: Retained<NSView>,
     location: Retained<NSView>,
+    preparation: Retained<NSStackView>,
+    method: Retained<NSView>,
+    fido: Retained<NSButton>,
+    piv: Retained<NSButton>,
     phone: Retained<NSButton>,
     usb: Retained<NSButton>,
     auth: Retained<NSSwitch>,
@@ -40,7 +45,8 @@ pub(crate) struct ProfileFormView {
     create_new: Retained<NSButton>,
     recover: Retained<NSButton>,
 
-    advanced: Retained<NSButton>,
+    pub(super) advanced: Retained<NSButton>,
+    question: Retained<NSTextField>,
     settings: RefCell<Option<SignatureWindow>>,
     events: UiEventTarget<ProfileSetupEvent>,
 
@@ -151,10 +157,34 @@ impl ProfileFormView {
             56.0,
             mtm,
         );
-        for group in [&intent, &location] {
+        let (fido, fido_target) = ProfileSetupControls::radio(
+            ui_text::SETUP_USB_PASSKEY.0,
+            "profile-setup.usb-passkey",
+            ProfileSetupEvent::UsbMethodSelected(UsbKeyMethod::Passkey),
+            events.clone(),
+            mtm,
+        );
+        let (piv, piv_target) = ProfileSetupControls::radio(
+            ui_text::SETUP_USB_PIV.0,
+            "profile-setup.usb-piv",
+            ProfileSetupEvent::UsbMethodSelected(UsbKeyMethod::Piv),
+            events.clone(),
+            mtm,
+        );
+        let method = ProfileSetupControls::choice_group(
+            &[
+                (&fido, ui_text::SETUP_USB_PASSKEY.1),
+                (&piv, ui_text::SETUP_USB_PIV.1),
+            ],
+            64.0,
+            mtm,
+        );
+        for group in [&intent, &location, &method] {
             Layout::height(group, group.frame().size.height);
         }
         let targets = vec![
+            fido_target,
+            piv_target,
             advanced_target,
             phone_target,
             usb_target,
@@ -164,14 +194,66 @@ impl ProfileFormView {
         ];
         let status = ProfileSetupControls::label("", 13.0, false, mtm);
         status.setAccessibilityIdentifier(Some(&NSString::from_str("profile-setup.status")));
+        let rows = ui_text::SETUP_PHONE_INSTRUCTIONS
+            .into_iter()
+            .zip([
+                "antenna.radiowaves.left.and.right",
+                "qrcode.viewfinder",
+                "iphone",
+            ])
+            .map(|((title, description), symbol)| {
+                use objc2_app_kit::{NSImage, NSImageView};
+                let heading = ProfileSetupControls::label(title, 13.0, true, mtm);
+                let help = ProfileSetupControls::label(description, 13.0, false, mtm);
+                Layout::flexible_width(&help);
+                let labels = Layout::stack(
+                    &[&heading, &help],
+                    NSUserInterfaceLayoutOrientation::Vertical,
+                    4.0,
+                    mtm,
+                );
+                Layout::flexible_width(&labels);
+                let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+                    &NSString::from_str(symbol),
+                    None,
+                )
+                .map(|image| NSImageView::imageViewWithImage(&image, mtm));
+                let mut views: Vec<&NSView> = Vec::new();
+                if let Some(icon) = &image {
+                    icon.setContentTintColor(Some(&NSColor::controlAccentColor()));
+                    Layout::width(icon, 24.0);
+                    views.push(icon);
+                }
+                views.push(&labels);
+                Layout::stack(
+                    &views,
+                    NSUserInterfaceLayoutOrientation::Horizontal,
+                    12.0,
+                    mtm,
+                )
+            })
+            .collect::<Vec<_>>();
+        let row_views = rows.iter().map(|row| &**row as &NSView).collect::<Vec<_>>();
+        let preparation = Layout::stack(
+            &row_views,
+            NSUserInterfaceLayoutOrientation::Vertical,
+            22.0,
+            mtm,
+        );
+        for row in row_views {
+            Layout::fill_width(row, &preparation);
+        }
+        let question = ProfileSetupControls::label("", 13.0, true, mtm);
         let form_container = ProfileSetupControls::stack(
             &[
                 &name_label,
                 &name,
+                &question,
                 &intent,
                 &location,
+                &method,
+                &preparation,
                 &auth_group,
-                &advanced,
                 &status,
             ],
             NSUserInterfaceLayoutOrientation::Vertical,
@@ -183,8 +265,11 @@ impl ProfileFormView {
         for view in [
             &*name as &NSView,
             &*status,
+            &*question,
             &*intent,
             &*location,
+            &*method,
+            &*preparation,
             &*auth_group,
         ] {
             Layout::fill_width(view, &form_container);
@@ -197,6 +282,10 @@ impl ProfileFormView {
             name_label,
             intent,
             location,
+            preparation,
+            method,
+            fido,
+            piv,
             phone,
             usb,
             auth,
@@ -210,6 +299,7 @@ impl ProfileFormView {
             recover,
 
             advanced,
+            question,
             settings: RefCell::default(),
             events,
 
@@ -248,8 +338,14 @@ impl ProfileFormView {
         }
         self.name_label.setHidden(page != WizardPage::Name);
         self.name.setHidden(page != WizardPage::Name);
+        self.question.setHidden(state.question().is_none());
+        self.question
+            .setStringValue(&NSString::from_str(state.question().unwrap_or_default()));
         self.intent.setHidden(page != WizardPage::Intent);
         self.location.setHidden(page != WizardPage::Source);
+        self.preparation
+            .setHidden(page != WizardPage::PhonePreparation);
+        self.method.setHidden(page != WizardPage::UsbMethod);
         self.auth_group.setHidden(!state.configuring_device());
         self.auth.setEnabled(editable);
         self.auth.setState(if state.local_auth() {
@@ -271,6 +367,8 @@ impl ProfileFormView {
             settings.close();
         }
         for (button, selected) in [
+            (&self.piv, state.using_piv()),
+            (&self.fido, !state.using_piv()),
             (
                 &self.phone,
                 state.location() == RoamingKeyLocation::PhoneOrTablet,

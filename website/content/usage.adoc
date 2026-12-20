@@ -56,7 +56,7 @@ Use the Profile's controls to:
 
 Disabling or removing a Profile affects this computer. To stop a lost computer from authenticating, follow link:{site-path}guides/adding-or-replacing-a-computer/[Adding or replacing a computer].
 
-In *Details…*, *SSH authentication signature format (Device Key)* shows the format selected during Profile creation. It applies to connections using a Device Certificate or the Device Key's public key. *SSH CA signature format (Passkey)* shows the signature embedded in the Device Certificate. See link:{site-path}guides/public-key-registration/#_key_and_signature_formats[Key and signature formats] for compatibility details.
+In *Details…*, *Roaming Key* shows whether the Profile uses a Passkey or YubiKey PIV. *SSH CA signature format (Roaming Key)* shows the signature format used to sign the Device Certificate. *SSH authentication signature format (Device Key)* shows the format used to authenticate with the Device Certificate or the Device Key's public key. See link:{site-path}guides/public-key-registration/#_key_and_signature_formats[Key and signature formats] for compatibility details.
 
 == Local authentication
 
