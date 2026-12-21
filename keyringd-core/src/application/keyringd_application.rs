@@ -19,7 +19,7 @@ use crate::model::Profile;
 use crate::model::ProfileId;
 use crate::persistence::ProfileRepository;
 use crate::service::DeviceKeyProtectionChange;
-use crate::service::{DeviceKeyService, PasskeyService, SerializedPasskeyService};
+use crate::service::{DeviceKeyService, PasskeyService, RoamingKeyServices};
 use keyringd_ssh_agent_protocol::{SshAgentSignRequest, SshSignature};
 
 pub struct KeyringdApplication<D, F>
@@ -27,7 +27,7 @@ where
     D: DeviceKeyService,
 {
     device_key_service: D,
-    passkey_service: SerializedPasskeyService<F>,
+    roaming_key_services: RoamingKeyServices<F>,
     profiles: ProfileStore,
 }
 
@@ -41,11 +41,21 @@ where
         passkey_service: F,
         repository: Arc<dyn ProfileRepository>,
     ) -> Result<Arc<Self>, ApplicationError> {
+        Self::new_with_piv(key_service, passkey_service, repository, None)
+    }
+
+    pub fn new_with_piv(
+        key_service: D,
+        passkey_service: F,
+        repository: Arc<dyn ProfileRepository>,
+        piv: Option<Arc<dyn crate::service::PivService>>,
+    ) -> Result<Arc<Self>, ApplicationError> {
+        let roaming_key_services = RoamingKeyServices::new(passkey_service, piv);
         let loaded_profiles = repository.load()?;
         let profiles = ProfileStore::new(loaded_profiles, repository);
         let application = Arc::new(Self {
             device_key_service: key_service,
-            passkey_service: SerializedPasskeyService::new(passkey_service),
+            roaming_key_services,
             profiles,
         });
         application.log_initial_state();
@@ -100,7 +110,7 @@ where
     ) -> Result<Profile, ProfileSetupFailure> {
         SetupProfileExecution::new(
             &self.device_key_service,
-            &self.passkey_service,
+            &self.roaming_key_services,
             &self.profiles,
         )
         .execute(
@@ -110,6 +120,24 @@ where
             progress_reporter,
             credential_selector,
         )
+        .await
+    }
+
+    /// Use a newly created or recovered PIV key. Provisioning proves possession before commit.
+    pub async fn setup_piv_profile(
+        &self,
+        context: &D::OperationContext,
+        cancellation: &CancellationToken,
+        name: String,
+        key: crate::model::roaming_key::PivKey,
+        device_algorithm: keyringd_ssh_agent_protocol::SshSignatureAlgorithm,
+    ) -> Result<Profile, ApplicationError> {
+        SetupProfileExecution::new(
+            &self.device_key_service,
+            &self.roaming_key_services,
+            &self.profiles,
+        )
+        .execute_piv(context, cancellation, name, key, device_algorithm)
         .await
     }
 
@@ -151,7 +179,7 @@ where
     ) -> Result<(), ApplicationError> {
         ChangeDeviceKeyProtectionExecution::new(
             &self.device_key_service,
-            &self.passkey_service,
+            &self.roaming_key_services,
             &self.profiles,
         )
         .execute(context, profile_id, change)
@@ -165,7 +193,7 @@ where
     ) -> Result<(), ApplicationError> {
         ReplaceDeviceKeyExecution::new(
             &self.device_key_service,
-            &self.passkey_service,
+            &self.roaming_key_services,
             &self.profiles,
         )
         .execute(context, profile_id)
@@ -188,7 +216,7 @@ where
         profile_id: &ProfileId,
         request: &SshAgentSignRequest,
     ) -> Result<SshSignature, ApplicationError> {
-        SignWithRoamingKeyExecution::new(&self.passkey_service, &self.profiles)
+        SignWithRoamingKeyExecution::new(&self.roaming_key_services, &self.profiles)
             .execute(profile_id, request)
             .await
     }

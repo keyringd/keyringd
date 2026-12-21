@@ -37,6 +37,14 @@ impl ExecutionScope {
         }))
     }
 
+    /// Propagate the current execution and its action to a blocking worker.
+    pub(crate) fn spawn_blocking<T: Send + 'static>(
+        operation: impl FnOnce() -> T + Send + 'static,
+    ) -> tokio::task::JoinHandle<T> {
+        let id = ExecutionId::current().expect("blocking operation requires an active execution");
+        tokio::task::spawn_blocking(move || id.sync_scope(operation))
+    }
+
     pub(crate) fn run_sync<T, E>(self, operation: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
         self.id.sync_scope(|| {
             tracing::Span::current().record("kind", self.kind);
