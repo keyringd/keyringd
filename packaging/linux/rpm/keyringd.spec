@@ -10,6 +10,8 @@ Source1: rootfs
 Source2: LICENSE
 Conflicts: keyringd-wsl
 Requires: /usr/bin/pkexec
+Requires: pcsc-lite
+Requires: pcsc-lite-ccid
 Requires: shadow-utils
 
 %description

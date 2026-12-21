@@ -13,7 +13,7 @@ sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
   bluez bluez-test-tools build-essential default-jdk-headless dnf e2fsprogs git \
   kmod mkosi systemd-container libadwaita-1-dev libdbus-1-dev libgtk-4-dev \
-  libtss2-dev libudev-dev linux-tools-generic openssl pkg-config rpm
+  libpcsclite-dev libtss2-dev libudev-dev linux-tools-generic openssl pkg-config rpm
 ```
 
 Runner does not install host dependent. To validate to virtual Bluetooth, you need Kernel `hci_vhci` and `btvirt`:
