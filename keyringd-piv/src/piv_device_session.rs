@@ -1,0 +1,282 @@
+use crate::keyringd_certificate_profile::KeyringdCertificateProfile;
+use crate::{PivKeyAlgorithm, PivPublicKey};
+use anyhow::{Context, Result, ensure};
+use sha2::{Digest, Sha256, Sha384};
+use yubikit::{
+    core::Version,
+    keys::PublicKey,
+    piv::{
+        HashAlgorithm, KeyType, ManagementKey, ObjectId, PinPolicy, PivError, PivPin, PivSession,
+        PivSigner, Slot, TouchPolicy,
+    },
+    piv_util,
+    platform::pcsc::PcscSmartCardConnection,
+    smartcard::{SmartCardConnection, SmartCardError, Sw},
+};
+use zeroize::Zeroizing;
+
+/// Exclusive access to a USB YubiKey inside [`PivDevice::use_session`](crate::PivDevice::use_session).
+pub struct PivDeviceSession {
+    piv: PivSession<Box<dyn SmartCardConnection + Send>>,
+}
+
+impl PivDeviceSession {
+    pub(super) fn open(reader: &str) -> Result<Self> {
+        // Hold exclusive access across inspection and generation. Do not fall back to shared access.
+        let connection = PcscSmartCardConnection::new(reader, true)?;
+        Self::from_connection(Box::new(connection))
+    }
+
+    fn from_connection(connection: Box<dyn SmartCardConnection + Send>) -> Result<Self> {
+        let session = PivSession::new(connection).map_err(|(err, _)| err)?;
+        ensure!(
+            session.version() >= Version(5, 3, 0),
+            "PIV slot metadata requires firmware 5.3 or later"
+        );
+        Ok(Self { piv: session })
+    }
+
+    pub(super) fn serial(&mut self) -> Result<u32> {
+        Ok(self.piv.get_serial()?)
+    }
+
+    /// List Keyringd public keys without a PIN or management key.
+    pub fn list_keys(&mut self) -> Result<Vec<PivPublicKey>> {
+        Ok(self.scan()?.into_iter().map(|(_, key)| key).collect())
+    }
+
+    /// Create a key in an empty retired key management slot with the owner's permission.
+    /// Requires a PIN-protected management key.
+    pub fn create_key(
+        &mut self,
+        algorithm: PivKeyAlgorithm,
+        prompt_pin: impl FnOnce() -> Result<PivPin>,
+    ) -> Result<PivPublicKey> {
+        let pin = prompt_pin()?;
+        self.piv.verify_pin(&pin)?;
+        self.authenticate_management_key()?;
+        let slot = self
+            .empty_slot()
+            .context("no confirmed empty retired PIV slot")?;
+        let (kind, hash) = match algorithm {
+            PivKeyAlgorithm::EccP256 => (KeyType::EccP256, HashAlgorithm::Sha256),
+            PivKeyAlgorithm::EccP384 => (KeyType::EccP384, HashAlgorithm::Sha384),
+        };
+        let generated = self
+            .piv
+            .generate_key(slot, kind, PinPolicy::Always, TouchPolicy::Always)
+            .with_context(|| {
+                format!(
+                    "could not confirm key generation in slot {:02X}",
+                    slot as u8
+                )
+            })?;
+        // Never delete or retry generation after an ambiguous failure.
+        self.install_certificate(slot, kind, hash, &generated, &pin)
+            .with_context(|| {
+                format!(
+                    "key generated in slot {:02X} but PIV certificate setup failed",
+                    slot as u8
+                )
+            })
+    }
+
+    /// Sign the original message and return the DER-encoded signature.
+    /// A missing key returns an error before the PIN callback runs.
+    pub fn sign(
+        &mut self,
+        key: &PivPublicKey,
+        message: &[u8],
+        prompt_pin: impl FnOnce() -> Result<PivPin>,
+    ) -> Result<Vec<u8>> {
+        let (slot, _) = self
+            .scan()?
+            .into_iter()
+            .find(|(_, candidate)| candidate == key)
+            .context("PIV key not found")?;
+        ensure!(
+            &self.read_key_from_slot(slot)? == key,
+            "unexpected key in PIV slot"
+        );
+        let (kind, digest) = match key.algorithm() {
+            PivKeyAlgorithm::EccP256 => (KeyType::EccP256, Sha256::digest(message).to_vec()),
+            PivKeyAlgorithm::EccP384 => (KeyType::EccP384, Sha384::digest(message).to_vec()),
+        };
+        self.piv.verify_pin(&prompt_pin()?)?;
+        Ok(self.piv.sign(slot, kind, &digest)?)
+    }
+
+    fn authenticate_management_key(&mut self) -> Result<()> {
+        let entries = Zeroizing::new(piv_util::get_pivman_protected_data(&mut self.piv)?);
+        let (_, bytes) = entries
+            .iter()
+            .find(|(tag, _)| *tag == piv_util::TAG_PIVMAN_KEY)
+            .context("no PIN-protected management key")?;
+        let key = ManagementKey::new(self.piv.management_key_type(), bytes)?;
+        self.piv.authenticate(&key)?;
+        Ok(())
+    }
+
+    fn install_certificate(
+        &mut self,
+        slot: Slot,
+        kind: KeyType,
+        hash: HashAlgorithm,
+        generated: &PublicKey,
+        pin: &PivPin,
+    ) -> Result<PivPublicKey> {
+        let spki = generated.to_spki()?;
+        self.piv.verify_pin(pin)?;
+        let signer = PivSigner::new(&mut self.piv, slot, kind, hash, &spki);
+        let cert = KeyringdCertificateProfile::issue(&spki, &signer)?;
+        ensure!(self.slot_spki(slot)? == spki, "unexpected PIV key");
+        KeyringdCertificateProfile::verify(&spki, &cert)?;
+        self.piv.put_certificate(slot, &cert, false)?;
+        self.read_key_from_slot(slot)
+    }
+
+    fn scan(&mut self) -> Result<Vec<(Slot, PivPublicKey)>> {
+        let mut keys = Vec::new();
+        for slot in Self::retired_slots() {
+            match self.read_key_from_slot(slot) {
+                Ok(key) => keys.push((slot, key)),
+                Err(error) if Self::is_connection_failure(&error) => return Err(error),
+                Err(_) => continue,
+            }
+        }
+        Ok(keys)
+    }
+
+    // Ignore missing or foreign records, but propagate communication failures.
+    fn is_connection_failure(error: &anyhow::Error) -> bool {
+        match error.downcast_ref::<PivError>() {
+            Some(PivError::Connection(SmartCardError::Apdu { sw, .. })) => !matches!(
+                Sw::from_u16(*sw),
+                Some(Sw::FileNotFound | Sw::ReferenceDataNotFound)
+            ),
+            Some(PivError::Connection(_)) => true,
+            _ => false,
+        }
+    }
+
+    fn retired_slots() -> impl Iterator<Item = Slot> {
+        (0x82..=0x95).filter_map(Slot::from_u8)
+    }
+
+    fn empty_slot(&mut self) -> Option<Slot> {
+        Self::retired_slots().find(|&slot| {
+            Self::absent(self.piv.get_slot_metadata(slot), Sw::ReferenceDataNotFound)
+                && Self::absent(
+                    self.piv.get_object(ObjectId::from_slot(slot)),
+                    Sw::FileNotFound,
+                )
+        })
+    }
+
+    fn absent<T>(result: Result<T, PivError>, expected: Sw) -> bool {
+        matches!(result, Err(PivError::Connection(SmartCardError::Apdu { sw, data })) if sw == expected as u16 && data.is_empty())
+    }
+
+    fn slot_spki(&mut self, slot: Slot) -> Result<Vec<u8>> {
+        let metadata = self.piv.get_slot_metadata(slot)?;
+        ensure!(
+            metadata.generated
+                && metadata.pin_policy == PinPolicy::Always
+                && metadata.touch_policy == TouchPolicy::Always,
+            "unexpected PIV key policy"
+        );
+        ensure!(
+            matches!(metadata.key_type, KeyType::EccP256 | KeyType::EccP384),
+            "unexpected PIV key"
+        );
+        Ok(metadata.public_key.to_spki()?)
+    }
+
+    fn read_key_from_slot(&mut self, slot: Slot) -> Result<PivPublicKey> {
+        let cert = self.piv.get_certificate(slot)?;
+        let spki = self.slot_spki(slot)?;
+        KeyringdCertificateProfile::verify(&spki, &cert)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use p256::elliptic_curve::sec1::ToSec1Point;
+    use yubikit::core::{Connection, Transport};
+
+    #[derive(Debug)]
+    struct Card {
+        allow_empty: bool,
+    }
+
+    impl Card {
+        fn session(allow_empty: bool) -> PivDeviceSession {
+            PivDeviceSession::from_connection(Box::new(Self { allow_empty })).unwrap()
+        }
+    }
+
+    impl Connection for Card {
+        type Error = SmartCardError;
+        fn close(&mut self) {}
+    }
+    impl SmartCardConnection for Card {
+        fn transport(&self) -> Transport {
+            Transport::Usb
+        }
+        fn send_and_receive(&mut self, apdu: &[u8]) -> Result<(Vec<u8>, u16), SmartCardError> {
+            // Exercise the real YubiKit decoders. Only metadata and data reads are allowed.
+            match (apdu[1], apdu[3]) {
+                (0xa4, _) => Ok((vec![], 0x9000)),
+                (0xfd, _) => Ok((vec![5, 7, 2], 0x9000)),
+                (0xf7, 0x9b) => Ok((vec![2, 2, 0, 0], 0x9000)),
+                (0xf7, 0x82) => Ok((vec![], 0x6982)),
+                (0xf7, 0x83) => Ok((vec![0xff], 0x9000)),
+                (0xf7, 0x84..=0x95) => Ok((vec![], 0x6a88)),
+                (0xcb, _) if apdu.windows(3).any(|v| v == [0x5f, 0xc1, 0x0f]) => {
+                    Ok((vec![0x53, 1, 0], 0x9000))
+                }
+                (0xcb, _) if self.allow_empty => Ok((vec![], 0x6a82)),
+                (0xcb, _) => Ok((vec![], 0x6982)),
+                _ => panic!("unexpected command {apdu:x?}"),
+            }
+        }
+    }
+
+    keyringd_testkit::scenario! {
+        group "list_keys" {
+            case "A slot cannot be read" {
+                verify "skip missing or malformed records but report card access errors" {
+                    assert!(Card::session(true).list_keys().unwrap().is_empty());
+                    let error = Card::session(false).list_keys().unwrap_err();
+                    assert!(matches!(error.downcast_ref::<PivError>(), Some(PivError::Connection(_))));
+                }
+            }
+        }
+
+        group "sign" {
+            case "The requested key is missing" {
+                verify "report a missing key without prompting for a PIN" {
+                    let point = p256::AffinePoint::GENERATOR.to_sec1_point(false);
+                    let key = PivPublicKey::new(point.as_bytes().to_vec()).unwrap();
+                    let error = Card::session(true).sign(&key, b"message", || {
+                        panic!("unexpected PIN prompt")
+                    }).unwrap_err();
+                    assert_eq!(error.to_string(), "PIV key not found");
+                }
+            }
+        }
+
+        group "empty_slot" {
+            case "Skips unreadable slots and orphaned certificates" {
+                verify "require both absence responses before selecting a retired slot" {
+                    let mut session = Card::session(true);
+                    assert_eq!(session.empty_slot(), Some(Slot::Retired4));
+                    let mut session = Card::session(false);
+                    assert_eq!(session.empty_slot(), None);
+                    assert_eq!(PivDeviceSession::retired_slots().count(), 20);
+                }
+            }
+        }
+    }
+}
