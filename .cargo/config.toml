@@ -1,6 +1,9 @@
 [net]
 git-fetch-with-cli = true
 
+[target.'cfg(all(target_os = "windows", target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
+
 [alias]
 xtask = "run --quiet --package xtask --"
 dist = "xtask dist"
