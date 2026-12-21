@@ -19,3 +19,7 @@ pub use yubikit::piv::PivPin;
 mod piv_discovery;
 mod piv_wait_reason;
 pub use piv_wait_reason::PivWaitReason;
+
+mod piv_credentials;
+mod piv_prompt;
+pub use piv_prompt::PivPrompt;

@@ -20,6 +20,23 @@ pub enum PivError {
     PinProtectionRequired,
     #[error("could not authenticate the PIV management key")]
     Management,
+    #[error("PIV settings changed. Reconnect your YubiKey and try again.")]
+    SettingsChanged,
+    #[error("The PUK is blocked. Review your PIV settings in Yubico Authenticator.")]
+    PukBlocked,
+    #[error(
+        "Could not safely store a management key. Check your PIV settings in Yubico Authenticator."
+    )]
+    Storage,
+    #[error(
+        "PIV setup was interrupted. The PIN or PUK may have changed. Check your YubiKey before trying again. No SSH key was created."
+    )]
+    SetupInterrupted,
+    #[error(
+        "The new PIN and PUK are set, but management key setup could not be confirmed. Check your YubiKey before trying again. No SSH key was created."
+    )]
+    ProtectionInterrupted,
+
     #[error("no confirmed empty retired PIV slot")]
     NoEmptySlot,
     #[error("could not confirm key generation in slot {slot:02X}")]

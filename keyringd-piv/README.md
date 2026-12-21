@@ -86,8 +86,10 @@ fn create_key(
 }
 ```
 
-Key creation requires a PIN-protected management key on the YubiKey.
-Keyringd cannot accept a separate management key.
+`create_key` requires a PIN-protected management key. The profile wizard uses
+`create_for_profile` to offer initial setup when all credentials are at their
+factory defaults. A separately managed key cannot be entered or overwritten.
+Listing keys and signing do not require management authentication.
 If communication fails during generation or certificate storage, inspect
 the reported slot before retrying. A key without its certificate occupies
 the slot but cannot be discovered.

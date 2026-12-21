@@ -77,7 +77,7 @@ impl ProfileSetupInteractionPresentation {
         matches!(
             self,
             Self::SecurityKeyPin {
-                request: SecurityKeyPinPrompt::Piv { .. },
+                request: SecurityKeyPinPrompt::NewPiv | SecurityKeyPinPrompt::Piv { .. },
                 ..
             }
         )

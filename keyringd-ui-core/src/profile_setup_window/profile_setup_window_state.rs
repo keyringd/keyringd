@@ -1314,6 +1314,34 @@ mod tests {
                     }
                 }
             }
+            case "PIV setup stays in the active execution" {
+                verify "allow Back until the PIN is submitted and proceed to device configuration" {
+                    use ProfileSetupEvent as Input;
+                    let mut state = ProfileSetupWindowState::source_form();
+                    state.update(Input::NameChanged("Work".into()).into());
+                    state.update(Input::UsbMethodSelected(UsbKeyMethod::Piv).into());
+                    assert!(matches!(state.update(Input::SetupRequested.into()), Some(ProfileSetupWindowCommand::Start(_))));
+                    state.update(ProfileSetupWindowEvent::Progressed(ProfileSetupProgress::CreatingPiv));
+                    let id = request_id(3);
+                    state.update(ProfileSetupWindowEvent::PinRequested {
+                        request_id: id,
+                        prompt: SecurityKeyPinPrompt::NewPiv,
+                    });
+                    let view = state.interaction_presentation();
+                    assert_eq!(view.stage_title(), "Set up PIV on your YubiKey");
+                    assert_eq!(view.pin_prompt().unwrap().submit_label(), "Set Up PIV");
+                    assert!(state.can_go_back());
+                    let response = state.update(Input::PinCompleted {
+                        request_id: id,
+                        command: PinPromptCommand::Submit("567890".into()),
+                    }.into());
+                    assert!(matches!(response, Some(ProfileSetupWindowCommand::RespondPin { request_id, .. }) if request_id == id));
+                    assert!(!state.can_go_back());
+                    assert!(state.update(Input::BackRequested.into()).is_none());
+                    state.update(ProfileSetupWindowEvent::DeviceConfigurationRequested);
+                    assert!(state.configuring_device());
+                }
+            }
             case "A single running setup receives the Device Key configuration exactly once" {
                 verify "require explicit choices, keep format defaults separate and retry from recovery" {
                     use ProfileSetupEvent as Input;

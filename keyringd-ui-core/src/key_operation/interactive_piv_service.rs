@@ -6,7 +6,9 @@ use keyringd_core::{
     service::{PivDeviceDiscovery, PivService, PivSetupService},
 };
 use keyringd_fido_client::{InteractionId, OperationId};
-use keyringd_piv::{PivDevice, PivError, PivKeyAlgorithm, PivPin, PivPublicKey, PivSignature};
+use keyringd_piv::{
+    PivDevice, PivError, PivKeyAlgorithm, PivPin, PivPrompt, PivPublicKey, PivSignature,
+};
 use std::{
     sync::{
         Arc,
@@ -27,7 +29,7 @@ impl InteractivePivService {
         Self { handler }
     }
 
-    fn request_pin_input(&self) -> Result<Zeroizing<String>, PivError> {
+    fn request_pin_input(&self, request: PivPrompt) -> Result<Zeroizing<String>, PivError> {
         let action = ActionId::current().ok_or(PivError::Cancelled)?;
         let cancellation = self
             .handler
@@ -39,8 +41,21 @@ impl InteractivePivService {
             OperationId::new(u64::MAX),
             NEXT.fetch_add(1, Ordering::Relaxed),
         );
-        let prompt = SecurityKeyPinPrompt::Piv {
-            reason: "Enter the PIV PIN for your YubiKey, then touch it when it flashes.".into(),
+        let prompt = match request {
+            PivPrompt::SetUp => SecurityKeyPinPrompt::NewPiv,
+            PivPrompt::Pin {
+                default_pin,
+                default_puk,
+                default_management,
+            } => {
+                let mut reason = String::from(
+                    "Enter the PIV PIN for your YubiKey, then touch it when it flashes.",
+                );
+                if default_pin || default_puk || default_management {
+                    reason.push_str(" Some PIV credentials still use factory defaults. You can change them in Yubico Authenticator.");
+                }
+                SecurityKeyPinPrompt::Piv { reason }
+            }
         };
         tokio::runtime::Handle::current().block_on(async {
             tokio::select! {
@@ -54,7 +69,12 @@ impl InteractivePivService {
     }
 
     fn prompt_pin(&self) -> Result<PivPin, PivError> {
-        PivPin::new(&self.request_pin_input()?).map_err(|e| PivError::Backend(e.into()))
+        PivPin::new(&self.request_pin_input(PivPrompt::Pin {
+            default_pin: false,
+            default_puk: false,
+            default_management: false,
+        })?)
+        .map_err(|e| PivError::Backend(e.into()))
     }
 
     // PC/SC calls block. Keep the action and execution available for PIN prompts.
@@ -130,7 +150,11 @@ impl PivSetupService for InteractivePivService {
             };
             PivDevice::use_for_creation(serial, |session| {
                 check()?;
-                session.create_checked(algorithm, || service.prompt_pin(), check)
+                session.create_for_profile(
+                    algorithm,
+                    |request| service.request_pin_input(request),
+                    check,
+                )
             })
         })
         .await
