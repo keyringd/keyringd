@@ -1,4 +1,5 @@
 use crate::keyringd_certificate_profile::KeyringdCertificateProfile;
+use crate::piv_credentials::PivCredentials;
 use crate::{PivError, PivKeyAlgorithm, PivPublicKey, PivSignature};
 use anyhow::ensure;
 use sha2::{Digest, Sha256, Sha384};
@@ -8,10 +9,9 @@ use yubikit::{
     keys::PublicKey,
     management::ManagementSession,
     piv::{
-        HashAlgorithm, KeyType, ManagementKey, ObjectId, PinPolicy, PivError as YubiKitError,
-        PivPin, PivSession, PivSigner, Slot, TouchPolicy,
+        HashAlgorithm, KeyType, ObjectId, PinPolicy, PivError as YubiKitError, PivPin, PivSession,
+        PivSigner, Slot, TouchPolicy,
     },
-    piv_util,
     platform::pcsc::PcscSmartCardConnection,
     smartcard::{SmartCardConnection, SmartCardError, Sw},
 };
@@ -91,21 +91,34 @@ impl PivDeviceSession {
         algorithm: PivKeyAlgorithm,
         prompt_pin: impl FnOnce() -> Result<PivPin, PivError>,
     ) -> Result<PivPublicKey, PivError> {
-        self.create_checked(algorithm, prompt_pin, || Ok(()))
+        let pin = prompt_pin()?;
+        self.piv.verify_pin(&pin)?;
+        PivCredentials::new(&mut self.piv).authenticate_stored_management_key()?;
+        let slot = self.empty_slot().ok_or(PivError::NoEmptySlot)?;
+        self.generate(algorithm, slot, pin)
     }
 
-    pub fn create_checked(
+    /// Offer first-use setup only for factory credentials and with the owner's consent.
+    pub fn create_for_profile(
         &mut self,
         algorithm: PivKeyAlgorithm,
-        prompt_pin: impl FnOnce() -> Result<PivPin, PivError>,
+        prompt: impl Fn(crate::PivPrompt) -> Result<Zeroizing<String>, PivError>,
         check: impl Fn() -> Result<(), PivError>,
     ) -> Result<PivPublicKey, PivError> {
-        let pin = prompt_pin()?;
-        check()?;
-        self.piv.verify_pin(&pin)?;
-        self.authenticate_management_key()?;
-        check()?;
         let slot = self.empty_slot().ok_or(PivError::NoEmptySlot)?;
+        let serial = self.serial()?;
+        let pin =
+            PivCredentials::new(&mut self.piv).authorize_key_creation(serial, prompt, &check)?;
+        check()?;
+        self.generate(algorithm, slot, pin)
+    }
+
+    fn generate(
+        &mut self,
+        algorithm: PivKeyAlgorithm,
+        slot: Slot,
+        pin: PivPin,
+    ) -> Result<PivPublicKey, PivError> {
         let (kind, hash) = match algorithm {
             PivKeyAlgorithm::EccP256 => (KeyType::EccP256, HashAlgorithm::Sha256),
             PivKeyAlgorithm::EccP384 => (KeyType::EccP384, HashAlgorithm::Sha384),
@@ -148,19 +161,6 @@ impl PivDeviceSession {
         self.piv.verify_pin(&prompt_pin()?)?;
         let der = self.piv.sign(slot, kind, &digest)?;
         PivSignature::from_der(key.algorithm(), &der).map_err(PivError::InvalidSignature)
-    }
-
-    fn authenticate_management_key(&mut self) -> Result<(), PivError> {
-        let entries = Zeroizing::new(piv_util::get_pivman_protected_data(&mut self.piv)?);
-        let (_, bytes) = entries
-            .iter()
-            .find(|(tag, _)| *tag == piv_util::TAG_PIVMAN_KEY)
-            .ok_or(PivError::PinProtectionRequired)?;
-        let key = ManagementKey::new(self.piv.management_key_type(), bytes)?;
-        self.piv
-            .authenticate(&key)
-            .map_err(|_| PivError::Management)?;
-        Ok(())
     }
 
     fn install_certificate(

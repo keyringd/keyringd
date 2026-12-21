@@ -291,7 +291,7 @@ impl ProfileSetupWizardView {
         let submit =
             move || PinPromptView::dispatch(&update, &completion, PinPromptEvent::SubmitRequested);
         let click = submit.clone();
-        let primary = action_button(ui_text::CONTINUE)
+        let primary = action_button(prompt.submit_label())
             .automation_id("profile-setup-pin-submit")
             .accent()
             .enabled(pin.can_submit())
@@ -447,6 +447,7 @@ mod tests {
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     assert!(state.can_go_back());
                     for prompt in [
+                        SecurityKeyPinPrompt::NewPiv,
                         SecurityKeyPinPrompt::Piv { reason: String::new() },
                         SecurityKeyPinPrompt::Existing { attempts_left: None, reason: String::new() },
                     ] {
@@ -460,7 +461,7 @@ mod tests {
                         buttons(&frame.children[0], &mut labels);
                         assert!(labels.is_empty());
                         buttons(&frame.children[1], &mut labels);
-                        assert_eq!(labels, [ui_text::BACK, ui_text::CANCEL, ui_text::CONTINUE]);
+                        assert_eq!(labels, [ui_text::BACK, ui_text::CANCEL, prompt.submit_label()]);
                     }
                 }
             }

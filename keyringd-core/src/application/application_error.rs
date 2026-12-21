@@ -188,6 +188,7 @@ impl ApplicationError {
 
 fn piv_user_message(error: &PivError) -> String {
     match error {
+PivError::SettingsChanged | PivError::PukBlocked | PivError::Storage | PivError::SetupInterrupted | PivError::ProtectionInterrupted => error.to_string(),
 PivError::Unavailable => "Connect a compatible USB YubiKey with PIV enabled and try again.".into(),
 PivError::Changed => "The YubiKey was removed or replaced. Reconnect the original key.".into(),
 PivError::PinBlocked => "The PIV PIN is blocked. Contact your administrator.".into(),
