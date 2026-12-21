@@ -9,6 +9,7 @@ test-support = []
 
 [dependencies]
 futures-util.workspace = true
+keyringd-piv = { path = "../keyringd-piv" }
 keyringd-fido = { path = "../keyringd-fido" }
 keyringd-fido-client = { path = "../keyringd-fido-client" }
 keyringd-ssh-agent-protocol = { path = "../keyringd-ssh-agent-protocol" }

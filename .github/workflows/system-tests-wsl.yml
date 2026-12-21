@@ -86,7 +86,7 @@ jobs:
         run: |
           sudo apt-get update
           # coverage-build first compiles xtask for the GNU/Linux host.
-          sudo apt-get install -y musl-tools pkg-config libdbus-1-dev libudev-dev
+          sudo apt-get install -y musl-tools pkg-config libdbus-1-dev libudev-dev libpcsclite-dev
           pkg-config --exists dbus-1 libudev
           rustup target add x86_64-unknown-linux-musl
 
@@ -131,7 +131,7 @@ jobs:
           rustup toolchain install stable --profile minimal --component llvm-tools-preview
           rustup default stable
           sudo apt-get update
-          sudo apt-get install -y dpkg binutils libdbus-1-dev libudev-dev pkg-config
+          sudo apt-get install -y dpkg binutils libdbus-1-dev libudev-dev libpcsclite-dev pkg-config
       - name: Download package inputs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -171,7 +171,7 @@ jobs:
     container: fedora:44
     steps:
       - name: Install RPM packaging tools
-        run: dnf install -y git tar gzip rpm-build systemd-rpm-macros binutils rust cargo dbus-devel systemd-devel pkgconf-pkg-config
+        run: dnf install -y git tar gzip rpm-build systemd-rpm-macros binutils rust cargo dbus-devel systemd-devel pcsc-lite-devel pkgconf-pkg-config
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

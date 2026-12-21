@@ -38,6 +38,9 @@ pub use fido_operation_context::FidoOperationContext;
 mod device_key_password_change_input;
 pub use device_key_password_change_input::DeviceKeyPasswordChangeInput;
 
+mod interactive_piv_service;
+pub use interactive_piv_service::InteractivePivService;
+
 mod interactive_passkey_service;
 pub use interactive_passkey_service::InteractivePasskeyService;
 mod interactive_agent_request_handler;

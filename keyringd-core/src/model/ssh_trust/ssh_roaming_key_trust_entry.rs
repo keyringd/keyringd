@@ -10,10 +10,11 @@ impl SshRoamingKeyTrustEntry {
     pub fn from_profile(profile: &Profile) -> Self {
         let blob = profile.roaming_key().to_ssh_public_key();
         Self(format!(
-            "{} {} keyringd {} passkey",
+            "{} {} keyringd {} {}",
             blob.algorithm(),
             encode(&blob.to_bytes()),
-            profile.display_name()
+            profile.display_name(),
+            profile.roaming_key().label()
         ))
     }
 
