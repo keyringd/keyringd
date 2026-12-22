@@ -7,6 +7,7 @@ use crate::application::ProfileSetupRequest;
 use crate::application::{ApplicationError, OperationRejectionReason, ProfileStore};
 use crate::application::{
     ProfileSetupFailure, ProfileSetupInteractionHandler, ProfileSetupProgress, RoamingKeyChoice,
+    RoamingKeySetup,
 };
 use crate::execution::ExecutionScope;
 use crate::execution::operation::FidoOperationTarget;
@@ -23,7 +24,10 @@ use crate::model::roaming_key::RoamingKey;
 use crate::service::DeviceKeyGenerationReason;
 use crate::service::DeviceKeyGenerationRequest;
 use crate::service::DeviceKeyMaterial;
-use crate::service::{DeviceKeyService, PasskeyService, PivService, RoamingKeyService};
+use crate::service::{
+    DeviceKeyService, PasskeyService, PivDeviceDiscovery, PivService, PivSetupService,
+    RoamingKeyService,
+};
 use crate::signing::fido::{
     PasskeyAssertionProvider, passkey_assertion_options, remember_passkey_target,
 };
@@ -63,7 +67,9 @@ impl<'a, D: DeviceKeyService, F, P> SetupProfileExecution<'a, D, F, P> {
     }
 }
 
-impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecution<'_, D, F, P> {
+impl<D: DeviceKeyService, F: PasskeyService, P: PivService + PivSetupService>
+    SetupProfileExecution<'_, D, F, P>
+{
     pub(crate) async fn execute(
         self,
         context: &D::OperationContext,
@@ -86,20 +92,55 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
     ) -> Result<Profile, ApplicationError> {
         interaction.report_progress(ProfileSetupProgress::Starting);
         check_cancellation(cancellation)?;
-        Passkey::curve_for_signature_algorithm(&request.roaming_key_signature_algorithm)
-            .map_err(|_| OperationRejectionReason::UnsupportedRoamingKeySignatureAlgorithm)?;
-        let draft = self.prepare_profile_draft(&request)?;
-        let mut fido_target = request.location.passkey_target();
+        let name = request.display_name.trim();
+        Profile::validate_display_name(name)
+            .map_err(|_| OperationRejectionReason::InvalidProfileName)?;
+        let mut fido_target = FidoOperationTarget::Unselected;
+        let choice = request.roaming_key.choice();
         let roaming_key_ready = match request.roaming_key {
-            RoamingKeyChoice::CreateNew => {
-                interaction.report_progress(ProfileSetupProgress::CreatingPasskey);
-                check_cancellation(cancellation)?;
-                self.create_passkey(cancellation, &mut fido_target, draft)
-                    .await?
+            RoamingKeySetup::CreatePasskey {
+                location,
+                signature_algorithm,
             }
-            RoamingKeyChoice::Existing => {
-                self.recover_passkey(&mut fido_target, draft, cancellation, &mut interaction)
-                    .await?
+            | RoamingKeySetup::RecoverPasskey {
+                location,
+                signature_algorithm,
+            } => {
+                Passkey::curve_for_signature_algorithm(&signature_algorithm).map_err(|_| {
+                    OperationRejectionReason::UnsupportedRoamingKeySignatureAlgorithm
+                })?;
+                let draft =
+                    ProfileDraft::new(ProfileId::new(), name.to_owned(), signature_algorithm);
+                fido_target = location.passkey_target();
+                match choice {
+                    RoamingKeyChoice::CreateNew => {
+                        interaction.report_progress(ProfileSetupProgress::CreatingPasskey);
+                        check_cancellation(cancellation)?;
+                        self.create_passkey(cancellation, &mut fido_target, draft)
+                            .await?
+                    }
+                    RoamingKeyChoice::Existing => {
+                        self.recover_passkey(
+                            &mut fido_target,
+                            draft,
+                            cancellation,
+                            &mut interaction,
+                        )
+                        .await?
+                    }
+                }
+            }
+            RoamingKeySetup::CreatePiv { algorithm } => {
+                let key = self
+                    .create_piv(algorithm, cancellation, &mut interaction)
+                    .await?;
+                ProfileDraft::new(ProfileId::new(), name.to_owned(), key.signature_algorithm())
+                    .with_roaming_key(RoamingKey::Piv(key))
+            }
+            RoamingKeySetup::RecoverPiv => {
+                let key = self.recover_piv(cancellation, &mut interaction).await?;
+                ProfileDraft::new(ProfileId::new(), name.to_owned(), key.signature_algorithm())
+                    .with_roaming_key(RoamingKey::Piv(key))
             }
         };
         check_cancellation(cancellation)?;
@@ -114,24 +155,100 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
             cancellation,
             &mut fido_target,
             roaming_key_ready.with_device_key_config(config)?,
-            request.roaming_key,
+            choice,
             |step| interaction.report_progress(step),
         )
         .await
     }
 
-    fn prepare_profile_draft(
+    async fn create_piv(
         &self,
-        request: &ProfileSetupRequest,
-    ) -> Result<ProfileDraft, ApplicationError> {
-        let name = request.display_name.trim();
-        Profile::validate_display_name(name)
-            .map_err(|_| OperationRejectionReason::InvalidProfileName)?;
-        Ok(ProfileDraft::new(
-            ProfileId::new(),
-            name.to_string(),
-            request.roaming_key_signature_algorithm.clone(),
-        ))
+        algorithm: keyringd_piv::PivKeyAlgorithm,
+        cancellation: &CancellationToken,
+        interaction: &mut impl ProfileSetupInteractionHandler,
+    ) -> Result<crate::model::roaming_key::PivKey, ApplicationError> {
+        let mut previous = None;
+        let serial = loop {
+            check_cancellation(cancellation)?;
+            let device = self
+                .roaming_key_service
+                .run_with_cancellable_wait(cancellation, |service| async {
+                    service
+                        .piv()
+                        .creation_device()
+                        .await
+                        .map_err(ApplicationError::from)
+                })
+                .await?;
+            check_cancellation(cancellation)?;
+            let reason = match device {
+                PivDeviceDiscovery::Ready { serial } => break serial,
+                PivDeviceDiscovery::Waiting(reason) => reason,
+            };
+            let progress = ProfileSetupProgress::WaitingForPiv { reason };
+            if previous != Some(progress) {
+                interaction.report_progress(progress);
+                previous = Some(progress);
+            }
+            tokio::select! {
+                _ = cancellation.cancelled() => return Err(ApplicationError::OperationCanceled),
+                _ = tokio::time::sleep(std::time::Duration::from_millis(750)) => {}
+            }
+        };
+        interaction.report_progress(ProfileSetupProgress::CreatingPiv);
+        let key = self
+            .roaming_key_service
+            .run_with_cancellable_wait(cancellation, |service| async {
+                service
+                    .piv()
+                    .create(serial, algorithm, cancellation)
+                    .await
+                    .map_err(ApplicationError::from)
+            })
+            .await?;
+        if key.algorithm() != algorithm {
+            return Err(ApplicationError::InvariantViolation(
+                "unexpected PIV key algorithm".into(),
+            ));
+        }
+        Ok(key.into())
+    }
+
+    async fn recover_piv(
+        &self,
+        cancellation: &CancellationToken,
+        interaction: &mut impl ProfileSetupInteractionHandler,
+    ) -> Result<crate::model::roaming_key::PivKey, ApplicationError> {
+        let keys = self
+            .roaming_key_service
+            .run_with_cancellable_wait(cancellation, |service| async {
+                service
+                    .piv()
+                    .recovery_candidates()
+                    .await
+                    .map_err(ApplicationError::from)
+            })
+            .await?;
+        check_cancellation(cancellation)?;
+        if keys.is_empty() {
+            return Err(keyringd_piv::PivError::KeyNotFound.into());
+        }
+        let labels = keys
+            .iter()
+            .map(|(_, created_at)| crate::application::roaming_key_display_name(*created_at))
+            .collect();
+        let selected = tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => return Err(ApplicationError::OperationCanceled),
+            choice = interaction.select_piv_key(labels) => choice?,
+        };
+        check_cancellation(cancellation)?;
+        keys.into_iter()
+            .nth(selected)
+            .map(|(key, _)| key.into())
+            .ok_or_else(|| {
+                ApplicationError::InvariantViolation("invalid PIV candidate index".into())
+            })
     }
 
     async fn create_passkey(
@@ -547,22 +664,9 @@ fn check_cancellation(cancellation: &CancellationToken) -> Result<(), Applicatio
 }
 
 fn new_user_entity() -> PublicKeyCredentialUserEntity {
-    let created_at = time::OffsetDateTime::now_local()
-        .expect("the local UTC offset must be available")
-        .format(time::macros::format_description!(
-            "[year]-[month]-[day] [hour]:[minute]:[second]"
-        ))
-        .expect("the Passkey timestamp format must be valid");
     let mut user_handle = [0; Passkey::USER_HANDLE_LEN];
     getrandom::fill(&mut user_handle)
         .expect("the operating system random source must be available");
-    user_entity_at(user_handle, &created_at)
-}
-
-fn user_entity_at(
-    user_handle: [u8; Passkey::USER_HANDLE_LEN],
-    created_at: &str,
-) -> PublicKeyCredentialUserEntity {
-    let display_name = format!("Keyringd — {created_at}");
+    let display_name = crate::application::roaming_key_display_name(std::time::SystemTime::now());
     PublicKeyCredentialUserEntity::new(display_name.clone(), user_handle.to_vec(), display_name)
 }

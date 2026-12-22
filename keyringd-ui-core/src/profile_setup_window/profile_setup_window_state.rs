@@ -3,9 +3,9 @@ use super::{WizardPage, WizardSettings};
 #[cfg(test)]
 use crate::text;
 use keyringd_core::application::ProfileSetupFailure;
-use keyringd_core::application::ProfileSetupRequest;
 use keyringd_core::application::{DeviceKeySetupConfig, RoamingKeyLocation};
 use keyringd_core::application::{ProfileSetupProgress, RoamingKeyChoice};
+use keyringd_core::application::{ProfileSetupRequest, RoamingKeySetup};
 use keyringd_core::model::Profile;
 use keyringd_core::model::device_key::LocalAuthentication;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
@@ -837,19 +837,19 @@ impl ProfileSetupWindowState {
                 }
                 let request = ProfileSetupRequest {
                     display_name: display_name.trim().to_owned(),
-                    roaming_key: *roaming_key,
-                    location: wizard.location,
-                    roaming_key_signature_algorithm: if wizard.ca_p384
-                        && *roaming_key == RoamingKeyChoice::CreateNew
-                    {
-                        SshSignatureAlgorithm::SkEcdsaSha2NistP384
-                    } else {
-                        SshSignatureAlgorithm::SkEcdsaSha2NistP256
-                    },
+                    roaming_key: RoamingKeySetup::passkey(
+                        *roaming_key,
+                        wizard.location,
+                        if wizard.ca_p384 && *roaming_key == RoamingKeyChoice::CreateNew {
+                            SshSignatureAlgorithm::SkEcdsaSha2NistP384
+                        } else {
+                            SshSignatureAlgorithm::SkEcdsaSha2NistP256
+                        },
+                    ),
                 };
                 *self = Self::Running {
                     display_name: request.display_name.clone(),
-                    roaming_key: request.roaming_key,
+                    roaming_key: request.roaming_key.choice(),
                     wizard: *wizard,
                     signature_algorithm: signature_algorithm.clone(),
                     progress: ProfileSetupProgress::Starting,
@@ -1127,8 +1127,7 @@ mod tests {
                     state.update(Input::SetupRequested.into());
                     assert!(matches!(state.update(Input::SetupRequested.into()),
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
-                            location: RoamingKeyLocation::PhoneOrTablet,
-                            roaming_key_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP384, ..
+                            roaming_key: RoamingKeySetup::CreatePasskey{location: RoamingKeyLocation::PhoneOrTablet, signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP384}, ..
                         }))));
                     state.update(ProfileSetupWindowEvent::DeviceConfigurationRequested);
                     assert!(state.is_running() && state.configuring_device());
@@ -1158,7 +1157,7 @@ mod tests {
                     assert_eq!(state.signature_algorithm(), SshSignatureAlgorithm::EcdsaSha2NistP384);
                     assert!(matches!(state.update(Input::SetupRequested.into()),
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
-                            roaming_key: RoamingKeyChoice::Existing, location: RoamingKeyLocation::PhoneOrTablet, ..
+                            roaming_key: RoamingKeySetup::RecoverPasskey{location: RoamingKeyLocation::PhoneOrTablet,..}, ..
                         }))));
                 }
             }
@@ -1470,7 +1469,7 @@ mod tests {
                     assert!(matches!(
                         retry,
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
-                            roaming_key: RoamingKeyChoice::Existing,
+                            roaming_key: RoamingKeySetup::RecoverPasskey { .. },
                             ..
                         }))
                     ));
@@ -1584,7 +1583,7 @@ mod tests {
                     assert!(matches!(
                         state.update(ProfileSetupEvent::SetupRequested.into()),
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
-                            roaming_key: RoamingKeyChoice::Existing,
+                            roaming_key: RoamingKeySetup::RecoverPasskey { .. },
                             ..
                         }))
                     ));
@@ -1627,7 +1626,7 @@ mod tests {
                     assert!(matches!(
                         state.update(ProfileSetupEvent::SetupRequested.into()),
                         Some(ProfileSetupWindowCommand::Start(request))
-                            if request.display_name == "Work" && request.roaming_key == RoamingKeyChoice::CreateNew
+                            if request.display_name == "Work" && request.roaming_key.choice() == RoamingKeyChoice::CreateNew
                     ));
                 }
             }
@@ -1667,7 +1666,7 @@ mod tests {
                         command,
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
                             display_name,
-                            roaming_key: RoamingKeyChoice::Existing,
+                            roaming_key: RoamingKeySetup::RecoverPasskey { .. },
                             ..
                         })) if display_name == "Work"
                     ));
@@ -2145,7 +2144,7 @@ mod tests {
                     assert!(matches!(
                         state.update(ProfileSetupEvent::PasskeyNotFoundChoiceConfirmed.into()),
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
-                            roaming_key: RoamingKeyChoice::Existing,
+                            roaming_key: RoamingKeySetup::RecoverPasskey { .. },
                             ..
                         }))
                     ));
@@ -2163,7 +2162,7 @@ mod tests {
                     assert!(matches!(
                         state.update(ProfileSetupEvent::SetupRequested.into()),
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
-                            roaming_key: RoamingKeyChoice::CreateNew,
+                            roaming_key: RoamingKeySetup::CreatePasskey { .. },
                             ..
                         }))
                     ));

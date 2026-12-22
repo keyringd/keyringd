@@ -143,7 +143,9 @@ impl ProfileSetupWindowCommandHandler {
         request: ProfileSetupRequest,
         on_event: UiEventTarget<ProfileSetupWindowEvent>,
     ) {
-        let mut action = self.prompts.begin_profile_setup(request.roaming_key);
+        let mut action = self
+            .prompts
+            .begin_profile_setup(request.roaming_key.choice());
         let id = action.id();
         assert!(
             self.flow.replace(Some(id)).is_none(),
@@ -154,7 +156,7 @@ impl ProfileSetupWindowCommandHandler {
         // Progress, authentication and completion share one ordered UI stream.
         let (updates, mut receiver) = UiEventSender::channel();
         let session = Arc::new(ProfileSetupSession::new(
-            request.roaming_key,
+            request.roaming_key.choice(),
             cancellation.clone(),
             updates.clone(),
         ));

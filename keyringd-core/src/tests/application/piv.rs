@@ -7,7 +7,100 @@ use keyringd_ssh_agent_protocol::SshAgentSignRequest;
 use p256::ecdsa::signature::Signer;
 use p256::elliptic_curve::sec1::ToSec1Point;
 
-struct SoftwarePiv;
+use crate::application::{
+    DeviceKeySetupConfig, PasskeyCredentialCandidate, ProfileSetupFailure,
+    ProfileSetupInteractionHandler, ProfileSetupProgress, RoamingKeySetup,
+};
+use crate::service::{PivDeviceDiscovery, PivSetupService};
+struct Choose(usize);
+impl ProfileSetupInteractionHandler for Choose {
+    fn report_progress(&mut self, _: ProfileSetupProgress) {}
+    async fn select_credential(
+        &mut self,
+        _: Vec<PasskeyCredentialCandidate>,
+    ) -> Result<crate::model::roaming_key::CredentialId, ApplicationError> {
+        panic!("unexpected Passkey")
+    }
+    async fn select_piv_key(&mut self, options: Vec<String>) -> Result<usize, ApplicationError> {
+        assert!(!options.is_empty());
+        Ok(self.0)
+    }
+    async fn configure_device_key(&mut self) -> Result<DeviceKeySetupConfig, ApplicationError> {
+        Ok(DeviceKeySetupConfig::default())
+    }
+}
+fn request(roaming_key: RoamingKeySetup) -> ProfileSetupRequest {
+    ProfileSetupRequest {
+        display_name: "Work".into(),
+        roaming_key,
+    }
+}
+#[derive(Default)]
+struct SoftwarePiv {
+    empty: bool,
+    scans: Arc<std::sync::Mutex<std::collections::VecDeque<Vec<u32>>>>,
+    cancel_after_scan: Option<tokio_util::sync::CancellationToken>,
+}
+impl PivSetupService for SoftwarePiv {
+    async fn creation_device(&self) -> Result<PivDeviceDiscovery, PivError> {
+        use crate::application::PivWaitReason;
+        let devices = self
+            .scans
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| vec![123]);
+        if let Some(cancel) = &self.cancel_after_scan {
+            cancel.cancel();
+        }
+        Ok(match devices.as_slice() {
+            [] => PivDeviceDiscovery::Waiting(PivWaitReason::NotConnected),
+            [serial] => PivDeviceDiscovery::Ready { serial: *serial },
+            _ => PivDeviceDiscovery::Waiting(PivWaitReason::Multiple),
+        })
+    }
+
+    async fn recovery_candidates(
+        &self,
+    ) -> Result<Vec<(PivPublicKey, std::time::SystemTime)>, PivError> {
+        if self.empty {
+            return Ok(Vec::new());
+        }
+        Ok([public256(1), public384(), public256(3)]
+            .into_iter()
+            .map(|point| {
+                (
+                    PivPublicKey::new(point).unwrap(),
+                    std::time::SystemTime::UNIX_EPOCH,
+                )
+            })
+            .collect())
+    }
+
+    async fn create(
+        &self,
+        serial: u32,
+        algorithm: PivKeyAlgorithm,
+        _: &tokio_util::sync::CancellationToken,
+    ) -> Result<PivPublicKey, PivError> {
+        assert_eq!(serial, 123);
+        let point = match algorithm {
+            PivKeyAlgorithm::EccP256 => public256(1),
+            PivKeyAlgorithm::EccP384 => public384(),
+        };
+        Ok(PivPublicKey::new(point).unwrap())
+    }
+}
+
+fn public384() -> Vec<u8> {
+    p384::SecretKey::from_slice(&[2; 48])
+        .unwrap()
+        .public_key()
+        .to_sec1_point(false)
+        .as_bytes()
+        .to_vec()
+}
+
 impl PivService for SoftwarePiv {
     async fn sign(&self, key: &PivPublicKey, data: &[u8]) -> Result<PivSignature, PivError> {
         let execution =
@@ -67,12 +160,7 @@ keyringd_testkit::scenario! {
             async: tokio;
             timeout: std::time::Duration::from_secs(10);
             verify "reissue the certificate and sign SSH requests" {
-                let p384 = p384::SecretKey::from_slice(&[2; 48])
-                    .unwrap()
-                    .public_key()
-                    .to_sec1_point(false)
-                    .as_bytes()
-                    .to_vec();
+                let p384 = public384();
                 for key in [
                     PivKey::new(public256(1)).unwrap(),
                     PivKey::new(p384).unwrap(),
@@ -82,7 +170,7 @@ keyringd_testkit::scenario! {
                         TrackingDeviceKeyService::default(),
                         TestPasskeyService::new(),
                         store.clone(),
-                        SoftwarePiv,
+                        SoftwarePiv::default(),
                     )
                     .unwrap();
                     app.replace_device_key(&Default::default(), &id).await.unwrap();
@@ -112,7 +200,7 @@ keyringd_testkit::scenario! {
                     device.clone(),
                     TestPasskeyService::new(),
                     store,
-                    SoftwarePiv,
+                    SoftwarePiv::default(),
                 )
                 .unwrap();
                 let original = app.profile(&id).unwrap();
@@ -122,6 +210,122 @@ keyringd_testkit::scenario! {
                 assert_eq!(device.generated_count(), 1);
                 assert_eq!(device.deleted_handles().len(), 1);
                 assert_eq!(device.generated_handles()[0].as_ref(), device.deleted_handles()[0].as_ref());
+            }
+        }
+
+        case "PIV recovery does not fall back to Passkey discovery" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+            verify "report a missing PIV key before prompting for device configuration" {
+                let app = KeyringdApplication::new_with_piv(
+                    TrackingDeviceKeyService::default(), TestPasskeyService::new(),
+                    Arc::new(MemoryRepository::default()),
+                    SoftwarePiv { empty: true, ..Default::default() },
+                ).unwrap();
+                let result = app.setup_profile(&Default::default(), &Default::default(),
+                    request(RoamingKeySetup::RecoverPiv), Choose(0)).await;
+                assert!(matches!(result, Err(ProfileSetupFailure::Failed(ApplicationError::Piv(PivError::KeyNotFound)))));
+                assert!(app.profiles().is_empty());
+            }
+        }
+
+        case "Uses P-256 and P-384 across setup and recovery" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+            verify "persist the selected key and issue its Device Key certificate" {
+                for (index, point) in [public256(1), public384()].into_iter().enumerate() {
+                    let key = PivKey::new(point).unwrap();
+                    let create = RoamingKeySetup::CreatePiv { algorithm: key.algorithm() };
+                    for method in [create, RoamingKeySetup::RecoverPiv] {
+                        let store = Arc::new(MemoryRepository::default());
+                        let app = KeyringdApplication::new_with_piv(
+                            TrackingDeviceKeyService::default(),
+                            TestPasskeyService::new(),
+                            store.clone(),
+                            SoftwarePiv::default(),
+                        ).unwrap();
+                        let profile = app.setup_profile(
+                            &Default::default(),
+                            &Default::default(),
+                            request(method),
+                            Choose(index),
+                        ).await.unwrap();
+                        let stored = store.snapshot().unwrap();
+                        assert!(matches!(stored.profiles[0].roaming_key(), RoamingKey::Piv(k) if k == &key));
+                        let certificate = profile.device_key().certificate();
+                        assert_eq!(certificate.signature_key(), &key.to_ssh_public_key());
+                        assert_eq!(certificate.signature().algorithm(), key.signature_algorithm());
+                    }
+                }
+            }
+        }
+
+        case "PIV creation waits for exactly one device" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+            verify "rescan after no devices and multiple devices without prompting for selection" {
+                let scans = Arc::new(std::sync::Mutex::new([vec![], vec![456, 123], vec![123]].into()));
+                let piv = SoftwarePiv { scans: Arc::clone(&scans), ..Default::default() };
+                let app = KeyringdApplication::new_with_piv(
+                    TrackingDeviceKeyService::default(), TestPasskeyService::new(),
+                    Arc::new(MemoryRepository::default()), piv,
+                ).unwrap();
+                app.setup_profile(&Default::default(), &Default::default(),
+                    request(RoamingKeySetup::CreatePiv { algorithm: PivKeyAlgorithm::EccP256 }),
+                    crate::test_support::default_setup_interaction()).await.unwrap();
+                assert!(scans.lock().unwrap().is_empty());
+            }
+        }
+
+        case "Cancelling PIV discovery leaves the device untouched" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+            verify "cancel before provisioning, even with one available device" {
+                let device = TrackingDeviceKeyService::default();
+                let cancellation = tokio_util::sync::CancellationToken::new();
+                let piv = SoftwarePiv {
+                    cancel_after_scan: Some(cancellation.clone()),
+                    ..Default::default()
+                };
+                let app = KeyringdApplication::new_with_piv(device.clone(), TestPasskeyService::new(), Arc::new(MemoryRepository::default()), piv).unwrap();
+                let result = app.setup_profile(&Default::default(), &cancellation, request(RoamingKeySetup::CreatePiv { algorithm: PivKeyAlgorithm::EccP256 }), crate::test_support::default_setup_interaction()).await;
+                assert!(matches!(result, Err(ProfileSetupFailure::Cancelled)));
+                assert_eq!(device.generated_count(), 0);
+                assert!(app.profiles().is_empty());
+            }
+        }
+
+        case "Rejects a signature from another key during recovery" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+            verify "roll back only the new Device Key" {
+                let device = TrackingDeviceKeyService::default();
+                let app = KeyringdApplication::new_with_piv(
+                    device.clone(),
+                    TestPasskeyService::new(),
+                    Arc::new(MemoryRepository::default()),
+                    SoftwarePiv::default(),
+                )
+                .unwrap();
+
+                let err = app
+                    .setup_profile(
+                        &Default::default(),
+                        &Default::default(),
+                        request(RoamingKeySetup::RecoverPiv), Choose(2),
+                    )
+                    .await;
+                assert!(matches!(
+                    err,
+                    Err(ProfileSetupFailure::Failed(ApplicationError::InvalidAuthenticatorResponse(_)))
+                ));
+                assert!(app.profiles().is_empty());
+                assert_eq!(device.generated_count(), 1);
+                assert_eq!(device.deleted_handles().len(), 1);
+                assert_eq!(
+                    device.generated_handles()[0].as_ref(),
+                    device.deleted_handles()[0].as_ref()
+                );
             }
         }
 
