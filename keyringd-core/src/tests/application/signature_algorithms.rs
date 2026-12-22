@@ -86,6 +86,17 @@ fn verify_p384_passkey_signature(public_key: &[u8], signature: &SshSignature, me
     verifier.verify(&signed_data, &signature).unwrap();
 }
 
+fn passkey_setup(
+    choice: RoamingKeyChoice,
+    signature_algorithm: SshSignatureAlgorithm,
+) -> crate::application::RoamingKeySetup {
+    crate::application::RoamingKeySetup::passkey(
+        choice,
+        crate::application::RoamingKeyLocation::default(),
+        signature_algorithm,
+    )
+}
+
 keyringd_testkit::scenario! {
     group "Device Key protection integration" {
         case "Protection changes persist the backend key while preserving the Passkey" {
@@ -328,8 +339,8 @@ keyringd_testkit::scenario! {
                 let request = ProfileSetupRequest::new("Work".into(), RoamingKeyChoice::CreateNew);
                 assert_eq!(crate::application::DeviceKeySetupConfig::default().signature_algorithm, SshSignatureAlgorithm::EcdsaSha2NistP256);
                 assert_eq!(
-                    request.roaming_key_signature_algorithm,
-                    SshSignatureAlgorithm::SkEcdsaSha2NistP256
+                    request.roaming_key,
+                    passkey_setup(RoamingKeyChoice::CreateNew, SshSignatureAlgorithm::SkEcdsaSha2NistP256)
                 );
             }
         }
@@ -358,7 +369,7 @@ keyringd_testkit::scenario! {
                     SshSignatureAlgorithm::Unsupported("unknown".into()),
                   ] {
                     let mut request = ProfileSetupRequest::new("Work".into(), choice);
-                    request.roaming_key_signature_algorithm = roaming_key_algorithm;
+                    request.roaming_key = passkey_setup(RoamingKeyChoice::CreateNew, roaming_key_algorithm);
                     assert!(matches!(
                         application
                             .setup_profile(
@@ -392,7 +403,7 @@ keyringd_testkit::scenario! {
                 )
                 .unwrap();
                 let mut request = ProfileSetupRequest::new("WebAuthn passkey".into(), RoamingKeyChoice::CreateNew);
-                request.roaming_key_signature_algorithm = SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256;
+                request.roaming_key = passkey_setup(RoamingKeyChoice::CreateNew, SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256);
                 let original = application
                     .setup_profile(
                         &Default::default(),
@@ -404,7 +415,7 @@ keyringd_testkit::scenario! {
                     .unwrap();
                 let mut recovery =
                     ProfileSetupRequest::new("Recovered WebAuthn passkey".into(), RoamingKeyChoice::Existing);
-                recovery.roaming_key_signature_algorithm = original.roaming_key().signature_algorithm();
+                recovery.roaming_key = passkey_setup(RoamingKeyChoice::Existing, original.roaming_key().signature_algorithm());
                 let recovered = application
                     .setup_profile(
                         &Default::default(),
@@ -470,7 +481,7 @@ keyringd_testkit::scenario! {
                             SoftwareDeviceKey::generating(), fido, store.clone(),
                         ).unwrap();
                         let mut request = ProfileSetupRequest::new("P-384 Passkey".into(), RoamingKeyChoice::CreateNew);
-                        request.roaming_key_signature_algorithm = format.clone();
+                        request.roaming_key = passkey_setup(RoamingKeyChoice::CreateNew, format.clone());
                         let original = application.setup_profile(
                             &Default::default(), &Default::default(), request, crate::test_support::default_setup_interaction(),
                         ).await.unwrap();
@@ -507,7 +518,7 @@ keyringd_testkit::scenario! {
 
                         let mut recovery = ProfileSetupRequest::new("Recovered P-384 Passkey".into(), RoamingKeyChoice::Existing);
                         if format.is_webauthn_sk_ecdsa() {
-                            recovery.roaming_key_signature_algorithm = SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256;
+                            recovery.roaming_key = passkey_setup(RoamingKeyChoice::Existing, SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256);
                         }
                         let recovered = application.setup_profile(
                             &Default::default(), &Default::default(), recovery, crate::test_support::default_setup_interaction(),

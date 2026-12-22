@@ -46,13 +46,13 @@ impl ProfileSetupWindowCommandHandler {
         let interaction = self.interaction.clone();
         match command {
             ProfileSetupWindowCommand::Start(command) => {
-                let mut flow = interaction.begin_profile_setup(command.roaming_key);
+                let mut flow = interaction.begin_profile_setup(command.roaming_key.choice());
                 let flow_id = flow.id();
                 let updates = flow.take_events();
                 let cancellation = flow.cancellation_token();
                 let (events, receiver) = UiEventSender::channel();
                 let session = Arc::new(ProfileSetupSession::new(
-                    command.roaming_key,
+                    command.roaming_key.choice(),
                     cancellation.clone(),
                     events.clone(),
                 ));

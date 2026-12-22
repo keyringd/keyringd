@@ -28,6 +28,10 @@ impl<F: PasskeyService, P: PivService> RoamingKeyService<F, P> {
         &self.passkey
     }
 
+    pub(crate) fn piv(&self) -> &P {
+        &self.piv
+    }
+
     /// Sign within the current serialized operation. The caller holds the queue lock.
     pub(crate) async fn sign(
         &self,

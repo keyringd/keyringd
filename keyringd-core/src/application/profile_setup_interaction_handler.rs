@@ -13,6 +13,14 @@ pub trait ProfileSetupInteractionHandler: Send {
         candidates: Vec<PasskeyCredentialCandidate>,
     ) -> impl Future<Output = Result<CredentialId, ApplicationError>> + Send;
 
+    /// Return the index of the selected PIV key in the supplied labels.
+    fn select_piv_key(
+        &mut self,
+        _labels: Vec<String>,
+    ) -> impl Future<Output = Result<usize, ApplicationError>> + Send {
+        std::future::ready(Err(ApplicationError::OperationCanceled))
+    }
+
     /// Called after creation or recovery, before generating any local key material.
     fn configure_device_key(
         &mut self,

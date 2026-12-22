@@ -70,12 +70,14 @@ impl ProfileSetupWindowCommandHandler {
                 if self.flow.get_cloned().is_some() {
                     return None;
                 }
-                let mut flow = self.coordinator.begin_profile_setup(request.roaming_key);
+                let mut flow = self
+                    .coordinator
+                    .begin_profile_setup(request.roaming_key.choice());
                 let flow_id = flow.id();
                 let updates = flow.take_events();
                 let cancellation = flow.cancellation_token();
                 let session = Arc::new(ProfileSetupSession::new(
-                    request.roaming_key,
+                    request.roaming_key.choice(),
                     cancellation,
                     self.events.clone(),
                 ));
