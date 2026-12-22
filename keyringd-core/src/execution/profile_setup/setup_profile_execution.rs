@@ -96,7 +96,10 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
         progress_reporter.report_progress(ProfileSetupProgress::Starting);
         check_cancellation(cancellation)?;
         let draft = self.prepare_profile_draft(&request)?;
-        let mut fido_target = FidoOperationTarget::Unselected;
+        let mut fido_target = request.location.map_or(
+            FidoOperationTarget::Unselected,
+            crate::application::RoamingKeyLocation::passkey_target,
+        );
         let roaming_key_ready = match request.roaming_key {
             RoamingKeyChoice::CreateNew => {
                 progress_reporter.report_progress(ProfileSetupProgress::CreatingPasskey);
@@ -214,7 +217,14 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
                         .response()
                         .transports()
                         .iter()
-                        .find(|transport| transport.as_str() == "usb")
+                        .find(|transport| {
+                            transport.as_str()
+                                == if matches!(fido_target, FidoOperationTarget::Hybrid) {
+                                    "hybrid"
+                                } else {
+                                    "usb"
+                                }
+                        })
                         .or_else(|| credential.response().transports().first())
                         .expect("validated transport"),
                     result.usb_device_handle(),
