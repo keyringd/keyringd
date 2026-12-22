@@ -2,14 +2,12 @@ use crate::application::ApplicationError;
 use crate::model::device_key::DevicePublicKey;
 use crate::model::roaming_key::RoamingKey;
 use crate::service::PasskeyService;
-use crate::service::PivService;
 use crate::signing::fido::PasskeyAssertionProvider;
 use keyringd_ssh_agent_protocol::SshCertificateFields;
 use keyringd_ssh_agent_protocol::SshCertificateSigningRequest;
 use keyringd_ssh_agent_protocol::{
     SshCertificate, SshCertificateBody, SshCertificateExtension, SshCertificateType,
 };
-use std::sync::Arc;
 
 const CERTIFICATE_VALID_DURATION_SECS: u64 = 100 * 365 * 24 * 60 * 60;
 
@@ -17,19 +15,16 @@ const CERTIFICATE_VALID_DURATION_SECS: u64 = 100 * 365 * 24 * 60 * 60;
 pub(in crate::execution) struct DeviceKeyCertificateIssuer<'a, F> {
     provider: PasskeyAssertionProvider<'a, F>,
     roaming_key: &'a RoamingKey,
-    piv: Option<&'a Arc<dyn PivService>>,
 }
 
 impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
     pub(in crate::execution) fn new(
         provider: PasskeyAssertionProvider<'a, F>,
         roaming_key: &'a RoamingKey,
-        piv: Option<&'a Arc<dyn PivService>>,
     ) -> Self {
         Self {
             provider,
             roaming_key,
-            piv,
         }
     }
 
@@ -39,14 +34,10 @@ impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
         application: Option<&str>,
     ) -> Result<SshCertificate, ApplicationError> {
         let request = self.prepare(public_key, application)?;
-        let signature = super::sign_with_roaming_key(
-            &mut self.provider,
-            self.piv,
-            self.roaming_key,
-            request.signing_bytes(),
-            false,
-        )
-        .await?;
+        let signature = self
+            .provider
+            .sign_ssh(self.roaming_key.passkey(), request.signing_bytes())
+            .await?;
         Ok(request.with_signature(signature))
     }
 
@@ -56,14 +47,10 @@ impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
         application: Option<&str>,
     ) -> Result<SshCertificate, ApplicationError> {
         let request = self.prepare(public_key, application)?;
-        let signature = super::sign_with_roaming_key(
-            &mut self.provider,
-            self.piv,
-            self.roaming_key,
-            request.signing_bytes(),
-            true,
-        )
-        .await?;
+        let signature = self
+            .provider
+            .sign_ssh_and_try_write_attestation(self.roaming_key.passkey(), request.signing_bytes())
+            .await?;
         Ok(request.with_signature(signature))
     }
 

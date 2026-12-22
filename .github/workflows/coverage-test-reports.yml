@@ -64,7 +64,7 @@ jobs:
       - name: Install report build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libdbus-1-dev libudev-dev libpcsclite-dev
+          sudo apt-get install -y pkg-config libdbus-1-dev libudev-dev
       - name: Install grcov
         run: |
           curl --fail --location --retry 3 \

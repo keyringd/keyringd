@@ -1,6 +1,3 @@
-mod piv_key;
-pub use keyringd_piv::PivKeyAlgorithm;
-pub use piv_key::PivKey;
 mod passkey;
 pub use passkey::Passkey;
 mod challenge;

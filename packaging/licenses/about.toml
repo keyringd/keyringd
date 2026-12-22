@@ -268,16 +268,3 @@ license = "MIT"
 [[objc2-service-management.clarify.files]]
 path = "vendored/objc2-LICENSE-MIT.txt"
 checksum = "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070"
-
-# https://github.com/bluetech/pcsc-rust/blob/822b83e15bb0cfc0f492a17ec9eeb4c4355b3089/LICENSE-MIT
-[pcsc.clarify]
-license = "MIT"
-[[pcsc.clarify.files]]
-path = "vendored/pcsc-LICENSE-MIT.txt"
-checksum = "5198f413095be5be4c33d800a1087cd85f208c05ae4b24396ef6b8a64f1fd2aa"
-
-[pcsc-sys.clarify]
-license = "MIT"
-[[pcsc-sys.clarify.files]]
-path = "vendored/pcsc-LICENSE-MIT.txt"
-checksum = "5198f413095be5be4c33d800a1087cd85f208c05ae4b24396ef6b8a64f1fd2aa"

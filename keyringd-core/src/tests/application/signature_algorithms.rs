@@ -22,7 +22,7 @@ fn write_string(bytes: &mut Vec<u8>, value: &[u8]) {
     bytes.extend_from_slice(value);
 }
 
-pub(super) fn userauth(key: &keyringd_ssh_agent_protocol::SshPublicKeyBlob) -> Vec<u8> {
+fn userauth(key: &keyringd_ssh_agent_protocol::SshPublicKeyBlob) -> Vec<u8> {
     let mut data = Vec::new();
     write_string(&mut data, b"session");
     data.push(50);
