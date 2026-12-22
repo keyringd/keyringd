@@ -19,7 +19,7 @@ use crate::model::Profile;
 use crate::model::ProfileId;
 use crate::persistence::ProfileRepository;
 use crate::service::DeviceKeyProtectionChange;
-use crate::service::{DeviceKeyService, PasskeyService, SerializedPasskeyService};
+use crate::service::{DeviceKeyService, PasskeyService, RoamingKeyServices};
 use keyringd_ssh_agent_protocol::{SshAgentSignRequest, SshSignature};
 
 pub struct KeyringdApplication<D, F>
@@ -27,7 +27,7 @@ where
     D: DeviceKeyService,
 {
     device_key_service: D,
-    passkey_service: SerializedPasskeyService<F>,
+    roaming_key_services: RoamingKeyServices<F>,
     profiles: ProfileStore,
 }
 
@@ -45,7 +45,7 @@ where
         let profiles = ProfileStore::new(loaded_profiles, repository);
         let application = Arc::new(Self {
             device_key_service: key_service,
-            passkey_service: SerializedPasskeyService::new(passkey_service),
+            roaming_key_services: RoamingKeyServices::new(passkey_service),
             profiles,
         });
         application.log_initial_state();
@@ -100,7 +100,7 @@ where
     ) -> Result<Profile, ProfileSetupFailure> {
         SetupProfileExecution::new(
             &self.device_key_service,
-            &self.passkey_service,
+            &self.roaming_key_services,
             &self.profiles,
         )
         .execute(
@@ -151,7 +151,7 @@ where
     ) -> Result<(), ApplicationError> {
         ChangeDeviceKeyProtectionExecution::new(
             &self.device_key_service,
-            &self.passkey_service,
+            &self.roaming_key_services,
             &self.profiles,
         )
         .execute(context, profile_id, change)
@@ -165,7 +165,7 @@ where
     ) -> Result<(), ApplicationError> {
         ReplaceDeviceKeyExecution::new(
             &self.device_key_service,
-            &self.passkey_service,
+            &self.roaming_key_services,
             &self.profiles,
         )
         .execute(context, profile_id)
@@ -188,7 +188,7 @@ where
         profile_id: &ProfileId,
         request: &SshAgentSignRequest,
     ) -> Result<SshSignature, ApplicationError> {
-        SignWithRoamingKeyExecution::new(&self.passkey_service, &self.profiles)
+        SignWithRoamingKeyExecution::new(&self.roaming_key_services, &self.profiles)
             .execute(profile_id, request)
             .await
     }

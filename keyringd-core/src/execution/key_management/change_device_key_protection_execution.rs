@@ -11,25 +11,25 @@ use crate::model::device_key::DeviceKey;
 use crate::service::DeviceKeyProtectionChange;
 use crate::service::DeviceKeyProtectionChangeRequest;
 use crate::service::DeviceKeyService;
-use crate::service::{PasskeyService, SerializedPasskeyService};
+use crate::service::{PasskeyService, RoamingKeyServices};
 
 pub(crate) struct ChangeDeviceKeyProtectionExecution<'a, D: DeviceKeyService, F> {
     scope: ExecutionScope,
     device_key_service: &'a D,
-    passkey_service: &'a SerializedPasskeyService<F>,
+    roaming_key_services: &'a RoamingKeyServices<F>,
     profiles: &'a ProfileStore,
 }
 
 impl<'a, D: DeviceKeyService, F> ChangeDeviceKeyProtectionExecution<'a, D, F> {
     pub(crate) fn new(
         device_key_service: &'a D,
-        passkey_service: &'a SerializedPasskeyService<F>,
+        roaming_key_services: &'a RoamingKeyServices<F>,
         profiles: &'a ProfileStore,
     ) -> Self {
         Self {
             scope: ExecutionScope::new("change_device_key_protection"),
             device_key_service,
-            passkey_service,
+            roaming_key_services,
             profiles,
         }
     }
@@ -110,7 +110,7 @@ where
             } else if !public_key_changed {
                 profile.device_key().certificate().clone()
             } else {
-                self.passkey_service
+                self.roaming_key_services
                     .run(|passkey_service| async {
                         let mut fido_target =
                             crate::execution::operation::FidoOperationTarget::Unselected;
