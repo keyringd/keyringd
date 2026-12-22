@@ -3,7 +3,6 @@ mod device_key_protection;
 mod error_logging;
 mod execution_transactions;
 mod fixture;
-mod piv;
 mod profile_management;
 mod profile_persistence;
 mod profile_setup;

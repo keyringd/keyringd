@@ -1,4 +1,4 @@
-use super::{Passkey, PivKey};
+use super::Passkey;
 use keyringd_ssh_agent_protocol::{SshPublicKey, SshSignatureAlgorithm};
 use sha2::{Digest, Sha256};
 
@@ -6,41 +6,28 @@ use sha2::{Digest, Sha256};
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum RoamingKey {
     Passkey(Passkey),
-    Piv(PivKey),
 }
 impl RoamingKey {
-    pub(crate) fn label(&self) -> &'static str {
-        match self {
-            Self::Passkey(_) => "passkey",
-            Self::Piv(_) => "piv",
-        }
-    }
-    #[cfg(test)]
     pub(crate) fn passkey(&self) -> &Passkey {
-        let Self::Passkey(key) = self else {
-            panic!("expected Passkey")
-        };
+        let Self::Passkey(key) = self;
         key
     }
     pub fn signature_algorithm(&self) -> SshSignatureAlgorithm {
         match self {
             Self::Passkey(key) => key.signature_algorithm(),
-            Self::Piv(key) => key.signature_algorithm(),
         }
     }
     pub fn public_key(&self) -> &[u8] {
         match self {
             Self::Passkey(key) => key.public_key(),
-            Self::Piv(key) => key.public_key(),
         }
     }
     pub fn to_ssh_public_key(&self) -> SshPublicKey {
         match self {
             Self::Passkey(key) => key.to_ssh_public_key(),
-            Self::Piv(key) => key.to_ssh_public_key(),
         }
     }
-    /// Derive the certificate principal from the SSH public key, including the RP ID for Passkeys.
+    /// Derive the certificate principal from the SSH public key, including its RP ID.
     pub(crate) fn ssh_certificate_principal(&self) -> String {
         const PREFIX: &str = "keyringd:";
         let blob = self.to_ssh_public_key();

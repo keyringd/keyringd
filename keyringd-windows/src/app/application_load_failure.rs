@@ -28,7 +28,6 @@ impl ApplicationLoadFailure {
             | ApplicationError::NotFound(_)
             | ApplicationError::Conflict(_)
             | ApplicationError::InvalidAuthenticatorResponse(_)
-            | ApplicationError::Piv(_)
             | ApplicationError::Passkey(_)
             | ApplicationError::PasskeyHybridTunnelConnectionTimedOut(_)
             | ApplicationError::PasskeyAuthenticatorNotFound(_)

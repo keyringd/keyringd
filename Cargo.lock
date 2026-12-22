@@ -2398,7 +2398,6 @@ dependencies = [
  "getrandom 0.4.3",
  "keyringd-fido",
  "keyringd-fido-client",
- "keyringd-piv",
  "keyringd-ssh-agent-protocol",
  "keyringd-testkit",
  "mockall",
@@ -2726,12 +2725,10 @@ dependencies = [
 name = "keyringd-ui-core"
 version = "0.7.4"
 dependencies = [
- "anyhow",
  "futures-util",
  "keyringd-core",
  "keyringd-fido",
  "keyringd-fido-client",
- "keyringd-piv",
  "keyringd-ssh-agent-protocol",
  "keyringd-testkit",
  "tokio",

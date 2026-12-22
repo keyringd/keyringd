@@ -1,22 +1,18 @@
 use super::PasskeyService;
-use super::PivService;
 use keyringd_fido_client::FidoClientError;
 use std::future::Future;
-use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
-/// Serializes Roaming Key interactions, including transport retries and UI cleanup.
-pub(crate) struct RoamingKeyServices<F> {
+/// Serializes complete FIDO interactions, including transport retries and UI cleanup.
+pub(crate) struct SerializedPasskeyService<F> {
     service: F,
-    pub(crate) piv: Option<Arc<dyn PivService>>,
     queue: tokio::sync::Mutex<()>,
 }
 
-impl<F: PasskeyService> RoamingKeyServices<F> {
-    pub(crate) fn new(service: F, piv: Option<Arc<dyn PivService>>) -> Self {
+impl<F: PasskeyService> SerializedPasskeyService<F> {
+    pub(crate) fn new(service: F) -> Self {
         Self {
             service,
-            piv,
             queue: tokio::sync::Mutex::new(()),
         }
     }
@@ -62,13 +58,13 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     keyringd_testkit::scenario! {
-        group "RoamingKeyServices" {
+        group "SerializedPasskeyService" {
             case "Cancels queued work without interrupting the running interaction or its cleanup" {
                 why "Dropping an in-flight interaction on cancellation can skip native UI cleanup and let the next request overlap it."
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
                 verify "the next interaction starts only after the running interaction settles" {
-                    let service = RoamingKeyServices::new(TestPasskeyService::new(),None);
+                    let service = SerializedPasskeyService::new(TestPasskeyService::new());
                     let active_cancellation = CancellationToken::new();
                     let (finish, finished) = tokio::sync::oneshot::channel();
                     let first = service.run_with_cancellable_wait(&active_cancellation, |_| async {
