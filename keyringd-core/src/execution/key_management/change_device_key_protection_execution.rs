@@ -1,7 +1,6 @@
 use crate::execution::ExecutionScope;
 use crate::service::DeviceKeyMaterial;
 use crate::service::DeviceKeyProtectionChangeResult;
-use crate::signing::fido::PasskeyAssertionProvider;
 
 use crate::application::{ApplicationError, ProfileStore};
 use crate::execution::util::DeviceKeyCertificateIssuer;
@@ -11,25 +10,25 @@ use crate::model::device_key::DeviceKey;
 use crate::service::DeviceKeyProtectionChange;
 use crate::service::DeviceKeyProtectionChangeRequest;
 use crate::service::DeviceKeyService;
-use crate::service::{PasskeyService, RoamingKeyServices};
+use crate::service::{PasskeyService, RoamingKeyService};
 
 pub(crate) struct ChangeDeviceKeyProtectionExecution<'a, D: DeviceKeyService, F> {
     scope: ExecutionScope,
     device_key_service: &'a D,
-    roaming_key_services: &'a RoamingKeyServices<F>,
+    roaming_key_service: &'a RoamingKeyService<F>,
     profiles: &'a ProfileStore,
 }
 
 impl<'a, D: DeviceKeyService, F> ChangeDeviceKeyProtectionExecution<'a, D, F> {
     pub(crate) fn new(
         device_key_service: &'a D,
-        roaming_key_services: &'a RoamingKeyServices<F>,
+        roaming_key_service: &'a RoamingKeyService<F>,
         profiles: &'a ProfileStore,
     ) -> Self {
         Self {
             scope: ExecutionScope::new("change_device_key_protection"),
             device_key_service,
-            roaming_key_services,
+            roaming_key_service,
             profiles,
         }
     }
@@ -110,12 +109,13 @@ where
             } else if !public_key_changed {
                 profile.device_key().certificate().clone()
             } else {
-                self.roaming_key_services
-                    .run(|passkey_service| async {
+                self.roaming_key_service
+                    .run(|service| async {
                         let mut fido_target =
                             crate::execution::operation::FidoOperationTarget::Unselected;
                         DeviceKeyCertificateIssuer::new(
-                            PasskeyAssertionProvider::new(passkey_service, &mut fido_target),
+                            service,
+                            &mut fido_target,
                             profile.roaming_key(),
                         )
                         .issue(&public_key, profile.device_key().relying_party_id())

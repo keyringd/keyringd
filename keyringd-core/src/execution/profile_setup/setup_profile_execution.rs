@@ -24,7 +24,7 @@ use crate::model::roaming_key::RoamingKey;
 use crate::service::DeviceKeyGenerationReason;
 use crate::service::DeviceKeyGenerationRequest;
 use crate::service::DeviceKeyMaterial;
-use crate::service::{DeviceKeyService, PasskeyService, RoamingKeyServices};
+use crate::service::{DeviceKeyService, PasskeyService, RoamingKeyService};
 use crate::signing::fido::{
     PasskeyAssertionProvider, passkey_assertion_options, remember_passkey_target,
 };
@@ -45,20 +45,20 @@ use tokio_util::sync::CancellationToken;
 pub(crate) struct SetupProfileExecution<'a, D: DeviceKeyService, F> {
     scope: ExecutionScope,
     device_key_service: &'a D,
-    roaming_key_services: &'a RoamingKeyServices<F>,
+    roaming_key_service: &'a RoamingKeyService<F>,
     profiles: &'a ProfileStore,
 }
 
 impl<'a, D: DeviceKeyService, F> SetupProfileExecution<'a, D, F> {
     pub(crate) fn new(
         device_key_service: &'a D,
-        roaming_key_services: &'a RoamingKeyServices<F>,
+        roaming_key_service: &'a RoamingKeyService<F>,
         profiles: &'a ProfileStore,
     ) -> Self {
         Self {
             scope: ExecutionScope::new("setup_profile"),
             device_key_service,
-            roaming_key_services,
+            roaming_key_service,
             profiles,
         }
     }
@@ -154,8 +154,8 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         fido_target: &mut FidoOperationTarget,
         draft: ProfileDraft,
     ) -> Result<RoamingKeyReadyProfileDraft, ApplicationError> {
-        self.roaming_key_services
-            .run_with_cancellable_wait(cancellation, |passkey_service| async {
+        self.roaming_key_service
+            .run_with_cancellable_wait(cancellation, |service| async {
                 let challenge = Challenge::generate().into_bytes();
                 let expected_client_data =
                     CollectedClientData::create(&challenge, Passkey::WEB_AUTHN_ORIGIN)
@@ -169,7 +169,8 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                     &draft.roaming_key_signature_algorithm(),
                 )
                 .expect("Passkey algorithm was validated before setup");
-                let result = passkey_service
+                let result = service
+                    .passkey()
                     .make_credential(
                         PublicKeyCredentialCreationOptions::new(
                             PublicKeyCredentialRpEntity::new("Keyringd").with_id(Passkey::RP_ID),
@@ -276,14 +277,14 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         progress_reporter.report_progress(ProfileSetupProgress::DiscoveringPasskey);
         check_cancellation(cancellation)?;
         let assertions = self
-            .roaming_key_services
-            .run_with_cancellable_wait(cancellation, |passkey_service| async {
+            .roaming_key_service
+            .run_with_cancellable_wait(cancellation, |service| async {
                 let options = passkey_assertion_options(challenge.as_bytes(), &fido_target.hints())
                     .with_extensions(
                         AuthenticationExtensionsClientInputs::default()
                             .with_large_blob(LargeBlobInput::request_read()),
                     );
-                PasskeyAssertionProvider::new(passkey_service, fido_target)
+                PasskeyAssertionProvider::new(service.passkey(), fido_target)
                     .get_assertions(
                         options,
                         std::sync::Arc::new(|challenge: &[u8]| {
@@ -395,8 +396,8 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
         assertion1: &GetAssertionResult,
         algorithm: &SshSignatureAlgorithm,
     ) -> Result<Vec<u8>, ApplicationError> {
-        self.roaming_key_services
-            .run_with_cancellable_wait(cancellation, |passkey_service| async {
+        self.roaming_key_service
+            .run_with_cancellable_wait(cancellation, |service| async {
                 let signed_data1 = assertion1.signed_data();
                 let curve = Passkey::curve_for_signature_algorithm(algorithm)
                     .expect("Passkey algorithm was validated before setup");
@@ -411,7 +412,7 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
                 let options =
                     passkey_assertion_options(challenge2.as_bytes(), &fido_target.hints())
                         .with_allow_credentials(vec![credential.clone()]);
-                let assertions = PasskeyAssertionProvider::new(passkey_service, fido_target)
+                let assertions = PasskeyAssertionProvider::new(service.passkey(), fido_target)
                     .get_assertions(
                         options,
                         std::sync::Arc::new(|challenge: &[u8]| {
@@ -457,16 +458,14 @@ impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
             })?;
         let result = async {
             let certificate = self
-                .roaming_key_services
-                .run_with_cancellable_wait(cancellation, |passkey_service| async {
+                .roaming_key_service
+                .run_with_cancellable_wait(cancellation, |service| async {
                     let application = draft
                         .device_key_signature_algorithm()
                         .is_sk_ecdsa()
                         .then_some(Passkey::RP_ID);
-                    let mut issuer = DeviceKeyCertificateIssuer::new(
-                        PasskeyAssertionProvider::new(passkey_service, fido_target),
-                        draft.roaming_key(),
-                    );
+                    let mut issuer =
+                        DeviceKeyCertificateIssuer::new(service, fido_target, draft.roaming_key());
                     match roaming_key_choice {
                         RoamingKeyChoice::CreateNew => {
                             issuer

@@ -1,6 +1,5 @@
 use crate::execution::ExecutionScope;
 use crate::service::DeviceKeyMaterial;
-use crate::signing::fido::PasskeyAssertionProvider;
 
 use crate::application::{ApplicationError, ProfileStore};
 use crate::execution::util::DeviceKeyCertificateIssuer;
@@ -10,25 +9,25 @@ use crate::model::device_key::DeviceKey;
 use crate::service::DeviceKeyGenerationReason;
 use crate::service::DeviceKeyGenerationRequest;
 use crate::service::DeviceKeyService;
-use crate::service::{PasskeyService, RoamingKeyServices};
+use crate::service::{PasskeyService, RoamingKeyService};
 
 pub(crate) struct ReplaceDeviceKeyExecution<'a, D: DeviceKeyService, F> {
     scope: ExecutionScope,
     device_key_service: &'a D,
-    roaming_key_services: &'a RoamingKeyServices<F>,
+    roaming_key_service: &'a RoamingKeyService<F>,
     profiles: &'a ProfileStore,
 }
 
 impl<'a, D: DeviceKeyService, F> ReplaceDeviceKeyExecution<'a, D, F> {
     pub(crate) fn new(
         device_key_service: &'a D,
-        roaming_key_services: &'a RoamingKeyServices<F>,
+        roaming_key_service: &'a RoamingKeyService<F>,
         profiles: &'a ProfileStore,
     ) -> Self {
         Self {
             scope: ExecutionScope::new("replace_device_key"),
             device_key_service,
-            roaming_key_services,
+            roaming_key_service,
             profiles,
         }
     }
@@ -75,10 +74,11 @@ where
         let mut fido_target = crate::execution::operation::FidoOperationTarget::Unselected;
         let result = async {
             let certificate = self
-                .roaming_key_services
-                .run(|passkey_service| async {
+                .roaming_key_service
+                .run(|service| async {
                     DeviceKeyCertificateIssuer::new(
-                        PasskeyAssertionProvider::new(passkey_service, &mut fido_target),
+                        service,
+                        &mut fido_target,
                         profile.roaming_key(),
                     )
                     .issue(&public_key, profile.device_key().relying_party_id())

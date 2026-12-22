@@ -1,38 +1,64 @@
 use super::PasskeyService;
-use keyringd_fido_client::FidoClientError;
+use crate::application::ApplicationError;
+use crate::model::roaming_key::RoamingKey;
+use crate::signing::fido::PasskeyAssertionProvider;
+use keyringd_fido_client::{FidoClientError, FidoOperationTarget};
+use keyringd_ssh_agent_protocol::SshSignature;
 use std::future::Future;
 use tokio_util::sync::CancellationToken;
 
 /// Serializes Roaming Key interactions, including transport retries and UI cleanup.
-pub(crate) struct RoamingKeyServices<F> {
-    service: F,
+pub(crate) struct RoamingKeyService<F> {
+    passkey: F,
     queue: tokio::sync::Mutex<()>,
 }
 
-impl<F: PasskeyService> RoamingKeyServices<F> {
-    pub(crate) fn new(service: F) -> Self {
+impl<F: PasskeyService> RoamingKeyService<F> {
+    pub(crate) fn new(passkey: F) -> Self {
         Self {
-            service,
+            passkey,
             queue: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    pub(crate) fn passkey(&self) -> &F {
+        &self.passkey
+    }
+
+    /// Sign within the current serialized operation. The caller holds the queue lock.
+    pub(crate) async fn sign(
+        &self,
+        key: &RoamingKey,
+        message: &[u8],
+        fido_target: &mut FidoOperationTarget,
+        write_attestation: bool,
+    ) -> Result<SshSignature, ApplicationError> {
+        let mut provider = PasskeyAssertionProvider::new(&self.passkey, fido_target);
+        if write_attestation {
+            provider
+                .sign_ssh_and_try_write_attestation(key.passkey(), message)
+                .await
+        } else {
+            provider.sign_ssh(key.passkey(), message).await
         }
     }
 
     pub(crate) async fn run<'a, T, E, Fut>(
         &'a self,
-        operation: impl FnOnce(&'a F) -> Fut + Send,
+        operation: impl FnOnce(&'a Self) -> Fut + Send,
     ) -> Result<T, E>
     where
         Fut: Future<Output = Result<T, E>> + Send,
     {
         let _turn = self.queue.lock().await;
-        operation(&self.service).await
+        operation(self).await
     }
 
     /// Cancels while queued. Once started, the backend owns cancellation and cleanup.
     pub(crate) async fn run_with_cancellable_wait<'a, T, E, Fut>(
         &'a self,
         cancellation: &CancellationToken,
-        operation: impl FnOnce(&'a F) -> Fut + Send,
+        operation: impl FnOnce(&'a Self) -> Fut + Send,
     ) -> Result<T, E>
     where
         E: From<FidoClientError>,
@@ -46,7 +72,7 @@ impl<F: PasskeyService> RoamingKeyServices<F> {
         if cancellation.is_cancelled() {
             return Err(FidoClientError::Cancelled.into());
         }
-        operation(&self.service).await
+        operation(self).await
     }
 }
 
@@ -58,13 +84,13 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     keyringd_testkit::scenario! {
-        group "RoamingKeyServices" {
+        group "RoamingKeyService" {
             case "Cancels queued work without interrupting the running interaction or its cleanup" {
                 why "Dropping an in-flight interaction on cancellation can skip native UI cleanup and let the next request overlap it."
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
                 verify "the next interaction starts only after the running interaction settles" {
-                    let service = RoamingKeyServices::new(TestPasskeyService::new());
+                    let service = RoamingKeyService::new(TestPasskeyService::new());
                     let active_cancellation = CancellationToken::new();
                     let (finish, finished) = tokio::sync::oneshot::channel();
                     let first = service.run_with_cancellable_wait(&active_cancellation, |_| async {

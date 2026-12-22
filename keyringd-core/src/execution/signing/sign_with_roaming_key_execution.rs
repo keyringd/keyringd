@@ -2,24 +2,23 @@ use super::authorize_signing_request;
 use crate::application::{ApplicationError, ProfileStore};
 use crate::execution::ExecutionScope;
 use crate::model::{ProfileId, ProfileSshIdentityKind};
-use crate::service::{PasskeyService, RoamingKeyServices};
-use crate::signing::fido::PasskeyAssertionProvider;
+use crate::service::{PasskeyService, RoamingKeyService};
 use keyringd_ssh_agent_protocol::SshAgentSignRequest;
 
 pub(crate) struct SignWithRoamingKeyExecution<'a, F> {
     scope: ExecutionScope,
-    roaming_key_services: &'a RoamingKeyServices<F>,
+    roaming_key_service: &'a RoamingKeyService<F>,
     profiles: &'a ProfileStore,
 }
 
 impl<'a, F> SignWithRoamingKeyExecution<'a, F> {
     pub(crate) fn new(
-        roaming_key_services: &'a RoamingKeyServices<F>,
+        roaming_key_service: &'a RoamingKeyService<F>,
         profiles: &'a ProfileStore,
     ) -> Self {
         Self {
             scope: ExecutionScope::new("sign_with_roaming_key"),
-            roaming_key_services,
+            roaming_key_service,
             profiles,
         }
     }
@@ -44,8 +43,8 @@ where
         profile_id: &ProfileId,
         request: &SshAgentSignRequest,
     ) -> Result<keyringd_ssh_agent_protocol::SshSignature, ApplicationError> {
-        self.roaming_key_services
-            .run(|passkey_service| async move {
+        self.roaming_key_service
+            .run(|service| async move {
                 let profile = authorize_signing_request(
                     self.profiles,
                     profile_id,
@@ -53,8 +52,13 @@ where
                     &[ProfileSshIdentityKind::RoamingKey],
                 )?;
                 let mut fido_target = crate::execution::operation::FidoOperationTarget::Unselected;
-                PasskeyAssertionProvider::new(passkey_service, &mut fido_target)
-                    .sign_ssh(profile.roaming_key().passkey(), request.data())
+                service
+                    .sign(
+                        profile.roaming_key(),
+                        request.data(),
+                        &mut fido_target,
+                        false,
+                    )
                     .await
             })
             .await
