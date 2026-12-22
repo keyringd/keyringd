@@ -1,8 +1,8 @@
 use crate::application::ApplicationError;
+use crate::execution::operation::FidoOperationTarget;
 use crate::model::device_key::DevicePublicKey;
 use crate::model::roaming_key::RoamingKey;
-use crate::service::PasskeyService;
-use crate::signing::fido::PasskeyAssertionProvider;
+use crate::service::{PasskeyService, RoamingKeyService};
 use keyringd_ssh_agent_protocol::SshCertificateFields;
 use keyringd_ssh_agent_protocol::SshCertificateSigningRequest;
 use keyringd_ssh_agent_protocol::{
@@ -13,18 +13,21 @@ const CERTIFICATE_VALID_DURATION_SECS: u64 = 100 * 365 * 24 * 60 * 60;
 
 /// Issues Device Key certificates using Keyringd's principal, validity, and permission policy.
 pub(in crate::execution) struct DeviceKeyCertificateIssuer<'a, F> {
-    provider: PasskeyAssertionProvider<'a, F>,
+    service: &'a RoamingKeyService<F>,
+    fido_target: &'a mut FidoOperationTarget,
     roaming_key: &'a RoamingKey,
 }
 
 impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
     pub(in crate::execution) fn new(
-        provider: PasskeyAssertionProvider<'a, F>,
+        service: &'a RoamingKeyService<F>,
+        fido_target: &'a mut FidoOperationTarget,
         roaming_key: &'a RoamingKey,
     ) -> Self {
         Self {
-            provider,
+            service,
             roaming_key,
+            fido_target,
         }
     }
 
@@ -35,8 +38,13 @@ impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
     ) -> Result<SshCertificate, ApplicationError> {
         let request = self.prepare(public_key, application)?;
         let signature = self
-            .provider
-            .sign_ssh(self.roaming_key.passkey(), request.signing_bytes())
+            .service
+            .sign(
+                self.roaming_key,
+                request.signing_bytes(),
+                self.fido_target,
+                false,
+            )
             .await?;
         Ok(request.with_signature(signature))
     }
@@ -48,8 +56,13 @@ impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
     ) -> Result<SshCertificate, ApplicationError> {
         let request = self.prepare(public_key, application)?;
         let signature = self
-            .provider
-            .sign_ssh_and_try_write_attestation(self.roaming_key.passkey(), request.signing_bytes())
+            .service
+            .sign(
+                self.roaming_key,
+                request.signing_bytes(),
+                self.fido_target,
+                true,
+            )
             .await?;
         Ok(request.with_signature(signature))
     }
