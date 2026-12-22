@@ -1,4 +1,4 @@
-use crate::{PivKeyAlgorithm, PivPublicKey};
+use crate::{PivKeyAlgorithm, PivPublicKey, PivSignature};
 use anyhow::{Context, Result, ensure};
 use std::time::Duration;
 use x509_cert::{
@@ -111,7 +111,8 @@ impl KeyringdCertificateProfile {
             cert.signature_algorithm() == body.signature(),
             "inconsistent signature algorithm"
         );
-        key.verify(&body.to_der()?, signature)?;
+        let signature = PivSignature::from_der(key.algorithm(), signature)?;
+        key.verify(&body.to_der()?, &signature)?;
         Ok(key)
     }
 }
