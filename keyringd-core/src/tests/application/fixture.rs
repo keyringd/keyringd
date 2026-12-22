@@ -1,3 +1,4 @@
+use crate::model::roaming_key::RoamingKey;
 pub(super) use std::sync::Arc;
 
 pub(super) use crate::application::ApplicationError;
@@ -18,6 +19,13 @@ pub(super) use crate::application::RoamingKeyChoice;
 pub(super) use crate::model::Profile;
 pub(super) use crate::persistence::{PROFILES_SCHEMA_VERSION, ProfilesDocument};
 pub(super) use crate::test_support::MemoryProfileRepository as MemoryRepository;
+
+pub(super) fn expect_passkey(profile: &Profile) -> &Passkey {
+    let RoamingKey::Passkey(key) = profile.roaming_key() else {
+        panic!("expected Passkey")
+    };
+    key
+}
 
 pub(super) async fn completed_application() -> (
     Arc<KeyringdApplication<TrackingDeviceKeyService, TestPasskeyService>>,

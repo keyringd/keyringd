@@ -9,23 +9,23 @@ use keyringd_ssh_agent_protocol::extension_names::PXP_ADVERTISEMENT_RELAY_EXTENS
 
 use crate::application::KeyringdApplication;
 use crate::model::{Profile, ProfileSshIdentity, ProfileSshIdentityKind};
-use crate::service::{DeviceKeyService, PasskeyService};
+use crate::service::{DeviceKeyService, PasskeyService, PivService, UnavailablePivService};
 
-pub struct KeyringdAgentRequestHandler<D: DeviceKeyService, F> {
-    application: Arc<KeyringdApplication<D, F>>,
+pub struct KeyringdAgentRequestHandler<D: DeviceKeyService, F, P = UnavailablePivService> {
+    application: Arc<KeyringdApplication<D, F, P>>,
     device_key_context: D::OperationContext,
     remote_hybrid_advertisements: Option<HybridAdvertisementRelay>,
 }
 
-impl<D: DeviceKeyService<OperationContext = ()>, F> KeyringdAgentRequestHandler<D, F> {
-    pub fn new(application: Arc<KeyringdApplication<D, F>>) -> Self {
+impl<D: DeviceKeyService<OperationContext = ()>, F, P> KeyringdAgentRequestHandler<D, F, P> {
+    pub fn new(application: Arc<KeyringdApplication<D, F, P>>) -> Self {
         Self::new_with_device_key_context(application, ())
     }
 }
 
-impl<D: DeviceKeyService, F> KeyringdAgentRequestHandler<D, F> {
+impl<D: DeviceKeyService, F, P> KeyringdAgentRequestHandler<D, F, P> {
     pub fn new_with_device_key_context(
-        application: Arc<KeyringdApplication<D, F>>,
+        application: Arc<KeyringdApplication<D, F, P>>,
         device_key_context: D::OperationContext,
     ) -> Self {
         Self {
@@ -41,10 +41,11 @@ impl<D: DeviceKeyService, F> KeyringdAgentRequestHandler<D, F> {
     }
 }
 
-impl<D, F> SshAgentRequestHandler for KeyringdAgentRequestHandler<D, F>
+impl<D, F, P> SshAgentRequestHandler for KeyringdAgentRequestHandler<D, F, P>
 where
     D: DeviceKeyService + 'static,
     F: PasskeyService + 'static,
+    P: PivService + 'static,
 {
     async fn handle(&self, request: SshAgentRequest) -> SshAgentResponse {
         match request {
@@ -56,10 +57,11 @@ where
     }
 }
 
-impl<D, F> KeyringdAgentRequestHandler<D, F>
+impl<D, F, P> KeyringdAgentRequestHandler<D, F, P>
 where
     D: DeviceKeyService + 'static,
     F: PasskeyService + 'static,
+    P: PivService + 'static,
 {
     fn handle_identities(&self) -> SshAgentResponse {
         let profiles = self.application.profiles();

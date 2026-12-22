@@ -1,6 +1,7 @@
 use super::OperationRejectionReason;
 use crate::service::DeviceKeyService;
 use keyringd_fido_client::FidoClientError;
+use keyringd_piv::PivError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApplicationError {
@@ -24,6 +25,8 @@ pub enum ApplicationError {
     DeviceKey(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error("hardware-backed Device Key storage is unavailable: {0}")]
     DeviceKeyUnavailable(#[source] Box<dyn std::error::Error + Send + Sync>),
+    #[error("PIV operation failed: {0}")]
+    Piv(#[source] PivError),
     #[error("passkey operation failed: {0}")]
     Passkey(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error(
@@ -60,6 +63,16 @@ pub enum ApplicationError {
     OperationCanceled,
     #[error("certificate operation failed: {0}")]
     Certificate(#[source] Box<dyn std::error::Error + Send + Sync>),
+}
+
+impl From<PivError> for ApplicationError {
+    fn from(error: PivError) -> Self {
+        match error {
+            PivError::Cancelled => Self::OperationCanceled,
+            PivError::InvalidSignature(err) => Self::InvalidAuthenticatorResponse(err.into()),
+            other => Self::Piv(other),
+        }
+    }
 }
 
 impl From<FidoClientError> for ApplicationError {
@@ -122,6 +135,7 @@ impl ApplicationError {
             | Self::InvalidPersistedState(_)
             | Self::InvariantViolation(_)
             | Self::DeviceKey(_)
+            | Self::Piv(_)
             | Self::Passkey(_)
             | Self::Certificate(_) => tracing::Level::ERROR,
         }
@@ -160,6 +174,7 @@ impl ApplicationError {
             Self::InvalidAuthenticatorResponse(_) | Self::InvariantViolation(_) | Self::Certificate(_) => "Could not complete the operation. Try again. If the problem continues, contact support.".into(),
             Self::DeviceKey(_) => "Could not use this PC's Device Key. Check the device unlock or key protection settings, then try again.".into(),
             Self::DeviceKeyUnavailable(_) => "Hardware-backed Device Key storage is unavailable on this computer. Check that TPM or Secure Enclave is supported, enabled, and accessible, then try again.".into(),
+            Self::Piv(_) => "Could not use the PIV key.".into(),
             Self::Passkey(_) => "Could not use the Passkey. Reconnect your security key or phone, then try again.".into(),
             Self::PasskeyHybridTunnelConnectionTimedOut(_)
             | Self::PasskeyAuthenticatorNotFound(_) | Self::PasskeySecurityKeyTimedOut(_)
@@ -213,6 +228,14 @@ mod tests {
             }
         }
         group "ApplicationError::from" {
+            case "PIV cancellation and malformed responses" {
+                verify "distinguish cancellation and invalid signatures from device failures" {
+                    assert!(matches!(ApplicationError::from(PivError::Cancelled), ApplicationError::OperationCanceled));
+                    let invalid = PivError::InvalidSignature(ecdsa::Error::new());
+                    assert!(matches!(ApplicationError::from(invalid), ApplicationError::InvalidAuthenticatorResponse(_)));
+                    assert!(matches!(ApplicationError::from(PivError::InvalidPin(2)), ApplicationError::Piv(PivError::InvalidPin(2))));
+                }
+            }
             case "Classifies FIDO failures and preserves their causes except for cancellation and missing credentials" {
                 verify "conversion selects the expected category and preserves the original cause when applicable" {
                     use keyringd_fido::CtapStatusCode;

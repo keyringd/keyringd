@@ -2,7 +2,7 @@ use crate::application::ApplicationError;
 use crate::execution::operation::FidoOperationTarget;
 use crate::model::device_key::DevicePublicKey;
 use crate::model::roaming_key::RoamingKey;
-use crate::service::{PasskeyService, RoamingKeyService};
+use crate::service::{PasskeyService, PivService, RoamingKeyService};
 use keyringd_ssh_agent_protocol::SshCertificateFields;
 use keyringd_ssh_agent_protocol::SshCertificateSigningRequest;
 use keyringd_ssh_agent_protocol::{
@@ -12,15 +12,15 @@ use keyringd_ssh_agent_protocol::{
 const CERTIFICATE_VALID_DURATION_SECS: u64 = 100 * 365 * 24 * 60 * 60;
 
 /// Issues Device Key certificates using Keyringd's principal, validity, and permission policy.
-pub(in crate::execution) struct DeviceKeyCertificateIssuer<'a, F> {
-    service: &'a RoamingKeyService<F>,
+pub(in crate::execution) struct DeviceKeyCertificateIssuer<'a, F, P> {
+    service: &'a RoamingKeyService<F, P>,
     fido_target: &'a mut FidoOperationTarget,
     roaming_key: &'a RoamingKey,
 }
 
-impl<'a, F: PasskeyService> DeviceKeyCertificateIssuer<'a, F> {
+impl<'a, F: PasskeyService, P: PivService> DeviceKeyCertificateIssuer<'a, F, P> {
     pub(in crate::execution) fn new(
-        service: &'a RoamingKeyService<F>,
+        service: &'a RoamingKeyService<F, P>,
         fido_target: &'a mut FidoOperationTarget,
         roaming_key: &'a RoamingKey,
     ) -> Self {
