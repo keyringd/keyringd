@@ -23,8 +23,7 @@ pub async fn completed_application(
             &Default::default(),
             &Default::default(),
             ProfileSetupRequest::new("Default".to_owned(), RoamingKeyChoice::CreateNew),
-            |_| {},
-            keyringd_core::test_support::reject_credential_selection,
+            keyringd_core::test_support::default_setup_interaction(),
         )
         .await
         .unwrap();

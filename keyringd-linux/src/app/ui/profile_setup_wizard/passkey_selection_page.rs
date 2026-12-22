@@ -158,8 +158,7 @@ mod tests {
                         &Default::default(),
                         &Default::default(),
                         ProfileSetupRequest::new(name.into(), RoamingKeyChoice::CreateNew),
-                        |_| {},
-                        keyringd_core::test_support::reject_credential_selection,
+                        keyringd_core::test_support::default_setup_interaction(),
                     )
                     .await
                     .unwrap();
@@ -170,11 +169,14 @@ mod tests {
                     &Default::default(),
                     &Default::default(),
                     ProfileSetupRequest::new("Recovered".into(), RoamingKeyChoice::Existing),
-                    |_| {},
-                    |choices| {
-                        candidates = choices;
-                        async { Err(ApplicationError::OperationCanceled) }
-                    },
+                    keyringd_core::test_support::setup_interaction(
+                        |_| {},
+                        |choices| {
+                            candidates = choices;
+                            async { Err(ApplicationError::OperationCanceled) }
+                        },
+                        || async { Ok(Default::default()) },
+                    ),
                 )
                 .await;
             assert_eq!(candidates.len(), 2);

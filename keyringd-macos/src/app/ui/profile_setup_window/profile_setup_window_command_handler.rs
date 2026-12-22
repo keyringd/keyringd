@@ -9,7 +9,7 @@ use keyringd_ui_core::runtime::UiEventSender;
 use objc2::MainThreadMarker;
 use std::{
     cell::RefCell,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
 };
 
 #[derive(Clone)]
@@ -17,7 +17,8 @@ pub(super) struct ProfileSetupWindowCommandHandler {
     application: Arc<MacOsApplication>,
     runtime: tokio::runtime::Handle,
     interaction: Arc<KeyOperationCoordinator>,
-    session: Arc<Mutex<Option<Arc<ProfileSetupSession>>>>,
+    // The event receiver must not keep its own sender alive through the session.
+    session: Arc<Mutex<Weak<ProfileSetupSession>>>,
 }
 
 impl ProfileSetupWindowCommandHandler {
@@ -30,7 +31,7 @@ impl ProfileSetupWindowCommandHandler {
             application,
             runtime,
             interaction,
-            session: Arc::new(Mutex::new(None)),
+            session: Arc::new(Mutex::new(Weak::new())),
         }
     }
 
@@ -49,21 +50,21 @@ impl ProfileSetupWindowCommandHandler {
                 let flow_id = flow.id();
                 let updates = flow.take_events();
                 let cancellation = flow.cancellation_token();
+                let (events, receiver) = UiEventSender::channel();
                 let session = Arc::new(ProfileSetupSession::new(
-                    command.roaming_key,
+                    &command,
                     cancellation.clone(),
+                    events.clone(),
                 ));
-                *self.session.lock().unwrap() = Some(session.clone());
+                *self.session.lock().unwrap() = Arc::downgrade(&session);
                 setup
                     .get(mtm)
                     .borrow_mut()
                     .bind_flow(flow_id, cancellation.drop_guard());
-                let (events, receiver) = UiEventSender::channel();
                 let notifications = runtime.spawn(session.clone().receive_authentication(
                     interaction.clone(),
                     flow_id,
                     updates,
-                    events.clone(),
                 ));
                 let delivered_setup = setup.clone();
                 let delivered_handler = self.clone();
@@ -74,7 +75,9 @@ impl ProfileSetupWindowCommandHandler {
                     }
                     let command = match event {
                         ProfileSetupWindowEvent::Finished(result) => {
-                            if let Some(session) = delivered_handler.session.lock().unwrap().take()
+                            if let Some(session) =
+                                std::mem::take(&mut *delivered_handler.session.lock().unwrap())
+                                    .upgrade()
                             {
                                 session.cancel();
                             }
@@ -91,7 +94,7 @@ impl ProfileSetupWindowCommandHandler {
                 });
                 runtime.clone().spawn(async move {
                     let result = flow
-                        .run(session.setup_profile(&application, &(), command, events.clone()))
+                        .run(session.setup_profile(&application, &(), command))
                         .await;
 
                     let _ = notifications.await;
@@ -106,7 +109,7 @@ impl ProfileSetupWindowCommandHandler {
                 });
             }
             ProfileSetupWindowCommand::SelectCredential(result) => {
-                if let Some(session) = self.session.lock().unwrap().as_ref() {
+                if let Some(session) = self.session.lock().unwrap().upgrade() {
                     session.answer_selection(result);
                 }
             }
@@ -123,7 +126,7 @@ impl ProfileSetupWindowCommandHandler {
                 }
             }
             ProfileSetupWindowCommand::CancelOperation => {
-                if let Some(session) = self.session.lock().unwrap().as_ref() {
+                if let Some(session) = self.session.lock().unwrap().upgrade() {
                     session.cancel();
                 }
                 if let Some(id) = setup.get(mtm).borrow().flow_id() {
@@ -138,7 +141,7 @@ impl ProfileSetupWindowCommandHandler {
                 request_id,
                 command,
             } => {
-                if let Some(session) = self.session.lock().unwrap().as_ref() {
+                if let Some(session) = self.session.lock().unwrap().upgrade() {
                     session.answer_pin(request_id, command);
                 }
             }

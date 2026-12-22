@@ -1,7 +1,7 @@
+use super::ProfileSetupInput;
 #[cfg(test)]
 use crate::text;
 use keyringd_core::application::ProfileSetupFailure;
-use keyringd_core::application::ProfileSetupRequest;
 use keyringd_core::application::{ProfileSetupProgress, RoamingKeyChoice};
 use keyringd_core::model::Profile;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
@@ -626,11 +626,11 @@ impl ProfileSetupWindowState {
                     *notice = Some(ProfileSetupNotice::MissingName);
                     return None;
                 }
-                let mut request =
-                    ProfileSetupRequest::new(display_name.trim().to_owned(), *roaming_key);
-                // The legacy QR screen still allows switching to USB.
-                request.location = None;
-                request.device_key_signature_algorithm = signature_algorithm.clone();
+                let request = ProfileSetupInput {
+                    display_name: display_name.trim().to_owned(),
+                    roaming_key: *roaming_key,
+                    device_key_signature_algorithm: signature_algorithm.clone(),
+                };
                 *self = Self::Running {
                     display_name: request.display_name.clone(),
                     roaming_key: request.roaming_key,
@@ -1101,7 +1101,7 @@ mod tests {
                     let retry = state.update(ProfileSetupEvent::PasskeyNotFoundChoiceConfirmed.into());
                     assert!(matches!(
                         retry,
-                        Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
+                        Some(ProfileSetupWindowCommand::Start(ProfileSetupInput {
                             roaming_key: RoamingKeyChoice::Existing,
                             ..
                         }))
@@ -1216,7 +1216,7 @@ mod tests {
                     assert!(state == settled);
                     assert!(matches!(
                         state.update(ProfileSetupEvent::SetupRequested.into()),
-                        Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
+                        Some(ProfileSetupWindowCommand::Start(ProfileSetupInput {
                             device_key_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                             roaming_key: RoamingKeyChoice::Existing,
                             ..
@@ -1298,7 +1298,7 @@ mod tests {
                 then "Start Setup with a valid request and issue a command" {
                     assert!(matches!(
                         command,
-                        Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
+                        Some(ProfileSetupWindowCommand::Start(ProfileSetupInput {
                             display_name,
                             roaming_key: RoamingKeyChoice::Existing,
                             ..
@@ -1761,7 +1761,7 @@ mod tests {
                     state.update(missing());
                     assert!(matches!(
                         state.update(ProfileSetupEvent::PasskeyNotFoundChoiceConfirmed.into()),
-                        Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
+                        Some(ProfileSetupWindowCommand::Start(ProfileSetupInput {
                             roaming_key: RoamingKeyChoice::Existing,
                             device_key_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP256,
                             ..
@@ -1780,7 +1780,7 @@ mod tests {
                     assert_eq!(state.roaming_key(), RoamingKeyChoice::CreateNew);
                     assert!(matches!(
                         state.update(ProfileSetupEvent::SetupRequested.into()),
-                        Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {
+                        Some(ProfileSetupWindowCommand::Start(ProfileSetupInput {
                             roaming_key: RoamingKeyChoice::CreateNew,
                             ..
                         }))

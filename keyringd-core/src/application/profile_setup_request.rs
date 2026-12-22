@@ -5,7 +5,6 @@ pub struct ProfileSetupRequest {
     pub display_name: String,
     pub roaming_key: RoamingKeyChoice,
     pub location: Option<RoamingKeyLocation>,
-    pub device_key_signature_algorithm: SshSignatureAlgorithm,
     /// Creation format. Recovery retains the SK/WebAuthn preference and detects the curve.
     pub roaming_key_signature_algorithm: SshSignatureAlgorithm,
 }
@@ -16,7 +15,6 @@ impl ProfileSetupRequest {
             display_name,
             roaming_key,
             location: Some(RoamingKeyLocation::default()),
-            device_key_signature_algorithm: SshSignatureAlgorithm::EcdsaSha2NistP256,
             roaming_key_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP256,
         }
     }

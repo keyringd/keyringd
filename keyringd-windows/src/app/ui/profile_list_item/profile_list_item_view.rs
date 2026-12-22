@@ -208,8 +208,7 @@ mod tests {
                             name.to_owned(),
                             keyringd_core::application::RoamingKeyChoice::CreateNew,
                         ),
-                        |_| {},
-                        keyringd_core::test_support::reject_credential_selection,
+                        keyringd_core::test_support::default_setup_interaction(),
                     )
                     .await
                     .unwrap();

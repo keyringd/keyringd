@@ -74,14 +74,17 @@ impl ProfileSetupWindowCommandHandler {
                 let flow_id = flow.id();
                 let updates = flow.take_events();
                 let cancellation = flow.cancellation_token();
-                let session = Arc::new(ProfileSetupSession::new(request.roaming_key, cancellation));
+                let session = Arc::new(ProfileSetupSession::new(
+                    &request,
+                    cancellation,
+                    self.events.clone(),
+                ));
                 self.session.set(Some(session.clone()));
                 self.flow.set(Some(flow_id));
                 let notifications = self.runtime.spawn(session.clone().receive_authentication(
                     self.coordinator.clone(),
                     flow_id,
                     updates,
-                    self.events.clone(),
                 ));
                 let application = self.application.clone();
                 let owner = self.owner.get();
@@ -89,12 +92,7 @@ impl ProfileSetupWindowCommandHandler {
                 self.runtime.spawn(async move {
                     let device_key_context = CngOperationContext::for_window(owner);
                     let result = flow
-                        .run(session.setup_profile(
-                            &application,
-                            &device_key_context,
-                            request,
-                            events.clone(),
-                        ))
+                        .run(session.setup_profile(&application, &device_key_context, request))
                         .await;
 
                     let _ = notifications.await;
