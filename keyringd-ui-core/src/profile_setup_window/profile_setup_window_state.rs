@@ -628,6 +628,8 @@ impl ProfileSetupWindowState {
                 }
                 let mut request =
                     ProfileSetupRequest::new(display_name.trim().to_owned(), *roaming_key);
+                // The legacy QR screen still allows switching to USB.
+                request.location = None;
                 request.device_key_signature_algorithm = signature_algorithm.clone();
                 *self = Self::Running {
                     display_name: request.display_name.clone(),

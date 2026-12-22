@@ -11,6 +11,7 @@ mod profile_setup_request;
 mod profile_store;
 mod profile_update_transaction;
 mod roaming_key_choice;
+mod roaming_key_location;
 mod setting_store;
 
 pub use action_id::ActionId;
@@ -26,5 +27,6 @@ pub use profile_setup_request::ProfileSetupRequest;
 pub(crate) use profile_store::ProfileStore;
 pub(crate) use profile_update_transaction::ProfileUpdateTransaction;
 pub use roaming_key_choice::RoamingKeyChoice;
+pub use roaming_key_location::RoamingKeyLocation;
 
 pub use setting_store::SettingStore;

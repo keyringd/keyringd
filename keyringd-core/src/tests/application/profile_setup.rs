@@ -248,8 +248,8 @@ keyringd_testkit::scenario! {
                     ]
                 );
             }
-            then "setup carries the successful transport into the next FIDO operation" {
-                assert_eq!(fido.requested_hints(), [vec![], vec![PublicKeyCredentialHint::security_key()]]);
+            then "setup defaults to Hybrid for registration and certificate issuance" {
+                assert_eq!(fido.requested_hints(), vec![vec![PublicKeyCredentialHint::hybrid()]; 2]);
             }
         }
 
@@ -759,5 +759,36 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
             expect_passkey(&restored).attestation_response(),
             expect_passkey(&recovered).attestation_response()
         );
+    }
+}
+
+keyringd_testkit::scenario! {
+    group "KeyringdApplication::setup_profile" {
+        case "Keep the selected transport through registration, recovery and approval" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+            verify "send a single route hint even on the first authenticator request" {
+                use crate::application::RoamingKeyLocation;
+                use keyringd_fido::webauthn::PublicKeyCredentialHint;
+                for (location, hint) in [
+                    (RoamingKeyLocation::PhoneOrTablet, PublicKeyCredentialHint::hybrid()),
+                    (RoamingKeyLocation::SecurityKey, PublicKeyCredentialHint::security_key()),
+                ] {
+                    let fido = Arc::new(TestPasskeyService::new());
+                    for choice in [RoamingKeyChoice::CreateNew, RoamingKeyChoice::Existing] {
+                        let app = KeyringdApplication::new(
+                            TrackingDeviceKeyService::default(), fido.clone(), Arc::new(MemoryRepository::default()),
+                        ).unwrap();
+                        let mut request = ProfileSetupRequest::new("Work".into(), choice);
+                        request.location = Some(location);
+                        app.setup_profile(
+                            &Default::default(), &Default::default(), request,
+                            |_| {}, crate::test_support::reject_credential_selection,
+                        ).await.unwrap();
+                    }
+                    assert_eq!(fido.requested_hints(), vec![vec![hint]; 5]);
+                }
+            }
+        }
     }
 }
