@@ -2564,6 +2564,7 @@ dependencies = [
  "p256",
  "p384",
  "sha2",
+ "thiserror",
  "x509-cert",
  "yubikit",
  "zeroize",

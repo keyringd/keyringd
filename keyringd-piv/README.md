@@ -50,20 +50,22 @@ returns an error without asking for a PIN.
 
 ```rust,no_run
 use anyhow::Result;
-use keyringd_piv::{PivDevice, PivPin, PivPublicKey, PivSignature};
+use keyringd_piv::{PivDevice, PivError, PivPin, PivPublicKey, PivSignature};
 
 fn sign(
     yubikey: &PivDevice,
     key: &PivPublicKey,
     message: &[u8],
-    prompt_pin: impl FnOnce() -> Result<PivPin>,
+    prompt_pin: impl FnOnce() -> Result<PivPin, PivError>,
 ) -> Result<PivSignature> {
-    let der = yubikey.use_session(|session| session.sign(key, message, prompt_pin))?;
-    Ok(key.verify(message, &der)?)
+    let signature = yubikey.use_session(|session| session.sign(key, message, prompt_pin))?;
+    key.verify(message, &signature)?;
+    Ok(signature)
 }
 ```
 
-Verification uses the public key locally. The caller handles SSH encoding.
+The session decodes the DER signature. Verify it with the expected public key
+before SSH encoding. A PIN prompt can return `PivError::Cancelled` to abort signing.
 
 ## Create a key
 
@@ -72,13 +74,12 @@ The crate selects a slot only if both its private key and certificate are
 absent. Choose `EccP256` or `EccP384` according to the server's requirements.
 
 ```rust,no_run
-use anyhow::Result;
-use keyringd_piv::{PivDevice, PivKeyAlgorithm, PivPin, PivPublicKey};
+use keyringd_piv::{PivDevice, PivError, PivKeyAlgorithm, PivPin, PivPublicKey};
 
 fn create_key(
     yubikey: &PivDevice,
-    prompt_pin: impl FnOnce() -> Result<PivPin>,
-) -> Result<PivPublicKey> {
+    prompt_pin: impl FnOnce() -> Result<PivPin, PivError>,
+) -> Result<PivPublicKey, PivError> {
     yubikey.use_session(|session| {
         session.create_key(PivKeyAlgorithm::EccP256, prompt_pin)
     })

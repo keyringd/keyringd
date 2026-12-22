@@ -1,8 +1,10 @@
 #![doc = include_str!("../README.md")]
 
+mod piv_error;
 mod piv_key_algorithm;
 mod piv_public_key;
 mod piv_signature;
+pub use piv_error::PivError;
 pub use piv_key_algorithm::PivKeyAlgorithm;
 pub use piv_public_key::PivPublicKey;
 pub use piv_signature::PivSignature;

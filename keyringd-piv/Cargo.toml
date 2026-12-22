@@ -11,6 +11,7 @@ p384 = { workspace = true, features = ["ecdsa"] }
 anyhow.workspace = true
 getrandom.workspace = true
 sha2.workspace = true
+thiserror.workspace = true
 x509-cert.workspace = true
 yubikit.workspace = true
 zeroize.workspace = true
