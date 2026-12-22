@@ -434,9 +434,9 @@ keyringd_testkit::scenario! {
                     .unwrap();
             }
             then "setup verifies the recovered key and publishes the profile" {
-                assert_eq!(profile.roaming_key().passkey().credential_id().as_bytes(), expected_credential_id);
+                assert_eq!(expect_passkey(&profile).credential_id().as_bytes(), expected_credential_id);
                 assert_eq!(profile.roaming_key().public_key(), expected_public_key);
-                assert_eq!(profile.roaming_key().passkey().user_handle(), expected_user_handle);
+                assert_eq!(expect_passkey(&profile).user_handle(), expected_user_handle);
                 assert_eq!(profile.display_name(), "Recovered");
                 assert_eq!(application.profiles().len(), 1);
                 assert!(progress.contains(&ProfileSetupProgress::DiscoveringPasskey));
@@ -495,7 +495,7 @@ parameters).await.unwrap();
                 assert!(offered.iter().any(|candidate| candidate.credential_id() == &CredentialId::new(unselected_id.clone())));
                 assert!(offered.iter().any(|candidate| candidate.credential_id() == &CredentialId::new(selected_id.clone())));
                 assert_eq!(
-                    persistence.snapshot().unwrap().profiles[0].roaming_key().passkey().credential_id().as_bytes(),
+                    expect_passkey(&persistence.snapshot().unwrap().profiles[0]).credential_id().as_bytes(),
                     selected_id
                 );
                 let requests = fido.requested_credential_ids();
@@ -683,18 +683,10 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
             )
             .await
             .unwrap();
-        assert!(
-            original
-                .roaming_key()
-                .passkey()
-                .attestation_response()
-                .is_some()
-        );
+        assert!(expect_passkey(&original).attestation_response().is_some());
         if corrupt {
             fido.set_large_blob(
-                original
-                    .roaming_key()
-                    .passkey()
+                expect_passkey(&original)
                     .credential_id()
                     .as_bytes()
                     .to_vec(),
@@ -748,28 +740,24 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
             original.roaming_key().public_key()
         );
         assert_eq!(
-            recovered.roaming_key().passkey().user_handle(),
-            original.roaming_key().passkey().user_handle()
+            expect_passkey(&recovered).user_handle(),
+            expect_passkey(&original).user_handle()
         );
         assert_eq!(
-            recovered
-                .roaming_key()
-                .passkey()
-                .attestation_response()
-                .is_some(),
+            expect_passkey(&recovered).attestation_response().is_some(),
             supported && !corrupt
         );
         if supported && !corrupt {
             assert_eq!(
-                recovered.roaming_key().passkey().attestation_response(),
-                original.roaming_key().passkey().attestation_response()
+                expect_passkey(&recovered).attestation_response(),
+                expect_passkey(&original).attestation_response()
             );
         }
         let encoded = serde_json::to_vec(&recovered).unwrap();
         let restored: Profile = serde_json::from_slice(&encoded).unwrap();
         assert_eq!(
-            restored.roaming_key().passkey().attestation_response(),
-            recovered.roaming_key().passkey().attestation_response()
+            expect_passkey(&restored).attestation_response(),
+            expect_passkey(&recovered).attestation_response()
         );
     }
 }

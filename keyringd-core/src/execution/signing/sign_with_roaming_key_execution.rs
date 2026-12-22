@@ -2,18 +2,18 @@ use super::authorize_signing_request;
 use crate::application::{ApplicationError, ProfileStore};
 use crate::execution::ExecutionScope;
 use crate::model::{ProfileId, ProfileSshIdentityKind};
-use crate::service::{PasskeyService, RoamingKeyService};
+use crate::service::{PasskeyService, PivService, RoamingKeyService};
 use keyringd_ssh_agent_protocol::SshAgentSignRequest;
 
-pub(crate) struct SignWithRoamingKeyExecution<'a, F> {
+pub(crate) struct SignWithRoamingKeyExecution<'a, F, P> {
     scope: ExecutionScope,
-    roaming_key_service: &'a RoamingKeyService<F>,
+    roaming_key_service: &'a RoamingKeyService<F, P>,
     profiles: &'a ProfileStore,
 }
 
-impl<'a, F> SignWithRoamingKeyExecution<'a, F> {
+impl<'a, F, P> SignWithRoamingKeyExecution<'a, F, P> {
     pub(crate) fn new(
-        roaming_key_service: &'a RoamingKeyService<F>,
+        roaming_key_service: &'a RoamingKeyService<F, P>,
         profiles: &'a ProfileStore,
     ) -> Self {
         Self {
@@ -24,9 +24,10 @@ impl<'a, F> SignWithRoamingKeyExecution<'a, F> {
     }
 }
 
-impl<F> SignWithRoamingKeyExecution<'_, F>
+impl<F, P> SignWithRoamingKeyExecution<'_, F, P>
 where
     F: PasskeyService,
+    P: PivService,
 {
     pub(crate) async fn execute(
         self,

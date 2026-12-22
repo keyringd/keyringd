@@ -1,4 +1,5 @@
 use super::PasskeyService;
+use super::PivService;
 use crate::application::ApplicationError;
 use crate::model::roaming_key::RoamingKey;
 use crate::signing::fido::PasskeyAssertionProvider;
@@ -8,15 +9,17 @@ use std::future::Future;
 use tokio_util::sync::CancellationToken;
 
 /// Serializes Roaming Key interactions, including transport retries and UI cleanup.
-pub(crate) struct RoamingKeyService<F> {
+pub(crate) struct RoamingKeyService<F, P> {
     passkey: F,
+    piv: P,
     queue: tokio::sync::Mutex<()>,
 }
 
-impl<F: PasskeyService> RoamingKeyService<F> {
-    pub(crate) fn new(passkey: F) -> Self {
+impl<F: PasskeyService, P: PivService> RoamingKeyService<F, P> {
+    pub(crate) fn new(passkey: F, piv: P) -> Self {
         Self {
             passkey,
+            piv,
             queue: tokio::sync::Mutex::new(()),
         }
     }
@@ -33,13 +36,22 @@ impl<F: PasskeyService> RoamingKeyService<F> {
         fido_target: &mut FidoOperationTarget,
         write_attestation: bool,
     ) -> Result<SshSignature, ApplicationError> {
-        let mut provider = PasskeyAssertionProvider::new(&self.passkey, fido_target);
-        if write_attestation {
-            provider
-                .sign_ssh_and_try_write_attestation(key.passkey(), message)
-                .await
-        } else {
-            provider.sign_ssh(key.passkey(), message).await
+        match key {
+            RoamingKey::Passkey(key) => {
+                let mut provider = PasskeyAssertionProvider::new(&self.passkey, fido_target);
+                if write_attestation {
+                    provider
+                        .sign_ssh_and_try_write_attestation(key, message)
+                        .await
+                } else {
+                    provider.sign_ssh(key, message).await
+                }
+            }
+            RoamingKey::Piv(key) => {
+                let signature = self.piv.sign(key.piv_public_key(), message).await?;
+                key.verify_and_encode(message, &signature)
+                    .map_err(|err| ApplicationError::InvalidAuthenticatorResponse(err.into()))
+            }
         }
     }
 
@@ -90,7 +102,7 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
                 verify "the next interaction starts only after the running interaction settles" {
-                    let service = RoamingKeyService::new(TestPasskeyService::new());
+                    let service = RoamingKeyService::new(TestPasskeyService::new(), crate::service::UnavailablePivService);
                     let active_cancellation = CancellationToken::new();
                     let (finish, finished) = tokio::sync::oneshot::channel();
                     let first = service.run_with_cancellable_wait(&active_cancellation, |_| async {

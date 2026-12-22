@@ -19,15 +19,17 @@ use crate::model::Profile;
 use crate::model::ProfileId;
 use crate::persistence::ProfileRepository;
 use crate::service::DeviceKeyProtectionChange;
-use crate::service::{DeviceKeyService, PasskeyService, RoamingKeyService};
+use crate::service::{
+    DeviceKeyService, PasskeyService, PivService, RoamingKeyService, UnavailablePivService,
+};
 use keyringd_ssh_agent_protocol::{SshAgentSignRequest, SshSignature};
 
-pub struct KeyringdApplication<D, F>
+pub struct KeyringdApplication<D, F, P = UnavailablePivService>
 where
     D: DeviceKeyService,
 {
     device_key_service: D,
-    roaming_key_service: RoamingKeyService<F>,
+    roaming_key_service: RoamingKeyService<F, P>,
     profiles: ProfileStore,
 }
 
@@ -41,11 +43,33 @@ where
         passkey_service: F,
         repository: Arc<dyn ProfileRepository>,
     ) -> Result<Arc<Self>, ApplicationError> {
+        Self::new_with_piv(
+            key_service,
+            passkey_service,
+            repository,
+            UnavailablePivService,
+        )
+    }
+}
+
+impl<D, F, P> KeyringdApplication<D, F, P>
+where
+    D: DeviceKeyService + 'static,
+    F: PasskeyService + 'static,
+    P: PivService + 'static,
+{
+    pub fn new_with_piv(
+        key_service: D,
+        passkey_service: F,
+        repository: Arc<dyn ProfileRepository>,
+        piv_service: P,
+    ) -> Result<Arc<Self>, ApplicationError> {
+        let roaming_key_service = RoamingKeyService::new(passkey_service, piv_service);
         let loaded_profiles = repository.load()?;
         let profiles = ProfileStore::new(loaded_profiles, repository);
         let application = Arc::new(Self {
             device_key_service: key_service,
-            roaming_key_service: RoamingKeyService::new(passkey_service),
+            roaming_key_service,
             profiles,
         });
         application.log_initial_state();

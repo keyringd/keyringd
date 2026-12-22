@@ -24,7 +24,7 @@ use crate::model::roaming_key::RoamingKey;
 use crate::service::DeviceKeyGenerationReason;
 use crate::service::DeviceKeyGenerationRequest;
 use crate::service::DeviceKeyMaterial;
-use crate::service::{DeviceKeyService, PasskeyService, RoamingKeyService};
+use crate::service::{DeviceKeyService, PasskeyService, PivService, RoamingKeyService};
 use crate::signing::fido::{
     PasskeyAssertionProvider, passkey_assertion_options, remember_passkey_target,
 };
@@ -42,17 +42,17 @@ use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 use tokio_util::sync::CancellationToken;
 
 /// Completes one profile registration, including passkey selection and cleanup of uncommitted keys.
-pub(crate) struct SetupProfileExecution<'a, D: DeviceKeyService, F> {
+pub(crate) struct SetupProfileExecution<'a, D: DeviceKeyService, F, P> {
     scope: ExecutionScope,
     device_key_service: &'a D,
-    roaming_key_service: &'a RoamingKeyService<F>,
+    roaming_key_service: &'a RoamingKeyService<F, P>,
     profiles: &'a ProfileStore,
 }
 
-impl<'a, D: DeviceKeyService, F> SetupProfileExecution<'a, D, F> {
+impl<'a, D: DeviceKeyService, F, P> SetupProfileExecution<'a, D, F, P> {
     pub(crate) fn new(
         device_key_service: &'a D,
-        roaming_key_service: &'a RoamingKeyService<F>,
+        roaming_key_service: &'a RoamingKeyService<F, P>,
         profiles: &'a ProfileStore,
     ) -> Self {
         Self {
@@ -64,7 +64,7 @@ impl<'a, D: DeviceKeyService, F> SetupProfileExecution<'a, D, F> {
     }
 }
 
-impl<D: DeviceKeyService, F: PasskeyService> SetupProfileExecution<'_, D, F> {
+impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecution<'_, D, F, P> {
     pub(crate) async fn execute(
         self,
         context: &D::OperationContext,

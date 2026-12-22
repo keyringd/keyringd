@@ -2398,6 +2398,7 @@ dependencies = [
  "getrandom 0.4.3",
  "keyringd-fido",
  "keyringd-fido-client",
+ "keyringd-piv",
  "keyringd-ssh-agent-protocol",
  "keyringd-testkit",
  "mockall",

@@ -9,19 +9,19 @@ use crate::model::device_key::DeviceKey;
 use crate::service::DeviceKeyGenerationReason;
 use crate::service::DeviceKeyGenerationRequest;
 use crate::service::DeviceKeyService;
-use crate::service::{PasskeyService, RoamingKeyService};
+use crate::service::{PasskeyService, PivService, RoamingKeyService};
 
-pub(crate) struct ReplaceDeviceKeyExecution<'a, D: DeviceKeyService, F> {
+pub(crate) struct ReplaceDeviceKeyExecution<'a, D: DeviceKeyService, F, P> {
     scope: ExecutionScope,
     device_key_service: &'a D,
-    roaming_key_service: &'a RoamingKeyService<F>,
+    roaming_key_service: &'a RoamingKeyService<F, P>,
     profiles: &'a ProfileStore,
 }
 
-impl<'a, D: DeviceKeyService, F> ReplaceDeviceKeyExecution<'a, D, F> {
+impl<'a, D: DeviceKeyService, F, P> ReplaceDeviceKeyExecution<'a, D, F, P> {
     pub(crate) fn new(
         device_key_service: &'a D,
-        roaming_key_service: &'a RoamingKeyService<F>,
+        roaming_key_service: &'a RoamingKeyService<F, P>,
         profiles: &'a ProfileStore,
     ) -> Self {
         Self {
@@ -33,10 +33,11 @@ impl<'a, D: DeviceKeyService, F> ReplaceDeviceKeyExecution<'a, D, F> {
     }
 }
 
-impl<D, F> ReplaceDeviceKeyExecution<'_, D, F>
+impl<D, F, P> ReplaceDeviceKeyExecution<'_, D, F, P>
 where
     D: DeviceKeyService,
     F: PasskeyService,
+    P: PivService,
 {
     pub(crate) async fn execute(
         self,

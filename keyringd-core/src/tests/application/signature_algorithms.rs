@@ -1,3 +1,4 @@
+use super::fixture::expect_passkey;
 use crate::model::ssh_trust::{
     SshCertificateAuthorityTrustEntry, SshDeviceKeyTrustEntry, SshRoamingKeyTrustEntry,
 };
@@ -22,7 +23,7 @@ fn write_string(bytes: &mut Vec<u8>, value: &[u8]) {
     bytes.extend_from_slice(value);
 }
 
-fn userauth(key: &keyringd_ssh_agent_protocol::SshPublicKeyBlob) -> Vec<u8> {
+pub(super) fn userauth(key: &keyringd_ssh_agent_protocol::SshPublicKeyBlob) -> Vec<u8> {
     let mut data = Vec::new();
     write_string(&mut data, b"session");
     data.push(50);
@@ -522,7 +523,7 @@ keyringd_testkit::scenario! {
                         ).await.unwrap();
                         assert_eq!(recovered.roaming_key().public_key(), original.roaming_key().public_key());
                         assert_eq!(recovered.roaming_key().signature_algorithm(), format);
-                        assert_eq!(recovered.roaming_key().passkey().attestation_response().is_some(), large_blob);
+                        assert_eq!(expect_passkey(&recovered).attestation_response().is_some(), large_blob);
 
                         let restored = KeyringdApplication::new(
                             SoftwareDeviceKey::generating(), TestPasskeyService::new(), store,
@@ -633,7 +634,7 @@ use crate::service::DeviceKeyProtectionChange;
                         let prepared = body.prepare().unwrap();
                         let mut target = crate::execution::operation::FidoOperationTarget::Unselected;
                         let signature = PasskeyAssertionProvider::new(fido.as_ref(), &mut target)
-                            .sign_ssh(profile.roaming_key().passkey(), prepared.signing_bytes())
+                            .sign_ssh(expect_passkey(&profile), prepared.signing_bytes())
                             .await
                             .unwrap();
                         let certificate = prepared.with_signature(signature);
