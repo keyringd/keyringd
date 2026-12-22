@@ -297,8 +297,7 @@ mod tests {
                             &Default::default(),
                         &Default::default(),
                             ProfileSetupRequest::new("recovered-phone-pc".into(), RoamingKeyChoice::CreateNew),
-                            |_| {},
-                            keyringd_core::test_support::reject_credential_selection,
+                            keyringd_core::test_support::default_setup_interaction(),
                         )
                         .await
                         .unwrap();

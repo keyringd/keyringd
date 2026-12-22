@@ -2,12 +2,10 @@ use crate::app::ui::trust_entries_window::TrustEntriesWindow;
 use crate::app::{AuthenticationPromptCommandHandler, LinuxApplication};
 use gtk4::glib::object::Cast;
 use gtk4::prelude::GtkWindowExt;
-use keyringd_core::application::ProfileSetupRequest;
-use keyringd_core::application::{
-    ActionId, ApplicationError, ProfileSetupFailure, RoamingKeyChoice,
-};
+use keyringd_core::application::{ActionId, ApplicationError, ProfileSetupFailure};
 use keyringd_core::model::roaming_key::CredentialId;
 use keyringd_ui_core::key_operation::KeyOperationCoordinator;
+use keyringd_ui_core::profile_setup_window::ProfileSetupInput;
 use keyringd_ui_core::profile_setup_window::{
     ProfileSetupSession, ProfileSetupWindowCommand, ProfileSetupWindowEvent,
 };
@@ -16,11 +14,12 @@ use keyringd_ui_core::text as ui_text;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, Weak},
 };
 
 pub(super) struct ProfileSetupWindowCommandHandler {
-    session: RefCell<Option<Arc<ProfileSetupSession>>>,
+    // The event receiver must not keep its own sender alive through the session.
+    session: RefCell<Weak<ProfileSetupSession>>,
     dialog: libadwaita::Window,
     application: libadwaita::Application,
     profile_application: Arc<LinuxApplication>,
@@ -41,7 +40,7 @@ impl ProfileSetupWindowCommandHandler {
             application,
             profile_application,
             prompts,
-            session: RefCell::new(None),
+            session: RefCell::new(Weak::new()),
             flow: Cell::new(None),
             key_flow: Cell::new(None),
             key_command_handler: RefCell::new(None),
@@ -105,18 +104,8 @@ impl ProfileSetupWindowCommandHandler {
             } => self.finish(),
         }
     }
-    fn begin(
-        &self,
-        choice: RoamingKeyChoice,
-        cancellation: tokio_util::sync::CancellationToken,
-    ) -> Arc<ProfileSetupSession> {
-        let session = Arc::new(ProfileSetupSession::new(choice, cancellation));
-        *self.session.borrow_mut() = Some(session.clone());
-        session
-    }
-
     fn answer_selection(&self, result: Result<CredentialId, ApplicationError>) {
-        if let Some(session) = self.session.borrow().as_ref() {
+        if let Some(session) = self.session.borrow().upgrade() {
             session.answer_selection(result);
         }
     }
@@ -125,12 +114,12 @@ impl ProfileSetupWindowCommandHandler {
         if let Some(id) = self.flow.get() {
             self.prompts.cancel_action(id);
         }
-        if let Some(session) = self.session.borrow().as_ref() {
+        if let Some(session) = self.session.borrow().upgrade() {
             session.cancel();
         }
     }
     fn finish(&self) {
-        if let Some(session) = self.session.borrow_mut().take() {
+        if let Some(session) = self.session.take().upgrade() {
             session.cancel();
         }
     }
@@ -139,14 +128,14 @@ impl ProfileSetupWindowCommandHandler {
         request_id: keyringd_fido_client::InteractionId,
         command: keyringd_ui_core::pin_prompt_window::PinPromptCommand,
     ) {
-        if let Some(session) = self.session.borrow().as_ref() {
+        if let Some(session) = self.session.borrow().upgrade() {
             session.answer_pin(request_id, command);
         }
     }
 
     fn start_setup(
         self: &Rc<Self>,
-        request: keyringd_core::application::ProfileSetupRequest,
+        request: ProfileSetupInput,
         on_event: UiEventTarget<ProfileSetupWindowEvent>,
     ) {
         let mut action = self.prompts.begin_profile_setup(request.roaming_key);
@@ -157,9 +146,14 @@ impl ProfileSetupWindowCommandHandler {
         );
         let mut key_events = action.take_events();
         let cancellation = action.cancellation_token();
-        let session = self.begin(request.roaming_key, cancellation.clone());
         // Progress, authentication and completion share one ordered UI stream.
         let (updates, mut receiver) = UiEventSender::channel();
+        let session = Arc::new(ProfileSetupSession::new(
+            &request,
+            cancellation.clone(),
+            updates.clone(),
+        ));
+        self.session.replace(Arc::downgrade(&session));
         let authentication_updates = updates.clone();
         let (ui_events, mut ui_receiver) = UiEventSender::channel();
         self.key_flow.set(Some(id));
@@ -224,14 +218,14 @@ impl ProfileSetupWindowCommandHandler {
     }
     async fn execute(
         application: Arc<LinuxApplication>,
-        request: ProfileSetupRequest,
+        request: ProfileSetupInput,
         session: Arc<ProfileSetupSession>,
         action: keyringd_ui_core::key_operation::Action,
         events: keyringd_ui_core::runtime::UiEventSender<ProfileSetupWindowEvent>,
     ) {
         let action_id = action.id();
         let result = action
-            .run(session.setup_profile(&application, &(), request, events.clone()))
+            .run(session.setup_profile(&application, &(), request))
             .await;
         action_id.span().in_scope(|| {
             if let Err(failure) = &result {

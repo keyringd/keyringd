@@ -93,8 +93,7 @@ where
             &Default::default(),
             &Default::default(),
             ProfileSetupRequest::new(display_name.to_owned(), RoamingKeyChoice::CreateNew),
-            |_| {},
-            crate::test_support::reject_credential_selection,
+            crate::test_support::default_setup_interaction(),
         )
         .await
         .unwrap()
