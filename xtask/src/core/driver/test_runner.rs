@@ -9,31 +9,31 @@ pub(crate) fn run_suite(
     report: &Path,
 ) -> Result<()> {
     match request {
+        #[cfg(target_os = "linux")]
         SystemTestRequest::Linux {
             distribution,
             package,
             filter,
         } => {
-            #[cfg(target_os = "linux")]
-            {
-                use keyringd_system_tests_linux_runner::{Runner, RunnerOptions};
-                Runner::execute(
-                    &RunnerOptions {
-                        workspace_root: workspace.root().to_owned(),
-                        report_directory: report.to_owned(),
-                        distribution: distribution.parse().map_err(anyhow::Error::msg)?,
-                        package: package.clone(),
-                        filter: filter.clone(),
-                    },
-                    |request| spawn_testbed(workspace, request),
-                )
-            }
-            #[cfg(not(target_os = "linux"))]
-            {
-                let _ = (distribution, package, filter);
-                anyhow::bail!("Linux system tests can only run on Linux")
-            }
+            use keyringd_system_tests_linux_runner::{Runner, RunnerOptions};
+            Runner::execute(
+                &RunnerOptions {
+                    workspace_root: workspace.root().to_owned(),
+                    report_directory: report.to_owned(),
+                    distribution: distribution.parse().map_err(anyhow::Error::msg)?,
+                    package: package.clone(),
+                    filter: filter.clone(),
+                },
+                |request| spawn_testbed(workspace, request),
+            )
         }
+        #[cfg(not(target_os = "linux"))]
+        SystemTestRequest::Linux {
+            package: _package, ..
+        } => {
+            anyhow::bail!("Linux system tests can only run on Linux")
+        }
+        #[cfg(target_os = "macos")]
         SystemTestRequest::Macos {
             filter,
             case_timeout_seconds,
@@ -45,6 +45,25 @@ pub(crate) fn run_suite(
                 case_timeout_seconds: *case_timeout_seconds,
             },
         ),
+        #[cfg(not(target_os = "macos"))]
+        SystemTestRequest::Macos {
+            case_timeout_seconds: _timeout,
+            ..
+        } => {
+            anyhow::bail!("macOS system tests can only run on macOS")
+        }
+        #[cfg(not(windows))]
+        SystemTestRequest::Windows { .. } => {
+            anyhow::bail!("Windows-host system tests require Windows")
+        }
+        #[cfg(not(windows))]
+        SystemTestRequest::Wsl {
+            package_directory: _directory,
+            ..
+        } => {
+            anyhow::bail!("Windows-host system tests require Windows")
+        }
+        #[cfg(windows)]
         SystemTestRequest::Windows { filter } => {
             use keyringd_system_tests_windows_runner::{Runner, RunnerOptions, TestSuite};
             Runner::execute(&RunnerOptions {
@@ -54,6 +73,7 @@ pub(crate) fn run_suite(
                 suite: TestSuite::Windows,
             })
         }
+        #[cfg(windows)]
         SystemTestRequest::Wsl {
             distribution,
             package_directory,

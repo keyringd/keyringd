@@ -12,8 +12,6 @@ clap = { workspace = true, features = ["derive"] }
 ctrlc.workspace = true
 plist.workspace = true
 keyringd-testkit = { path = "../tests/keyringd-testkit" }
-keyringd-system-tests-macos-runner = { path = "../tests/keyringd-system-tests-macos-runner" }
-keyringd-system-tests-windows-runner = { path = "../tests/keyringd-system-tests-windows-runner" }
 serde_json.workspace = true
 rustc-demangle.workspace = true
 semver.workspace = true
@@ -24,6 +22,10 @@ tiny_http.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 ctrlc = { workspace = true, features = ["termination"] }
+keyringd-system-tests-macos-runner = { path = "../tests/keyringd-system-tests-macos-runner" }
+
+[target.'cfg(windows)'.dependencies]
+keyringd-system-tests-windows-runner = { path = "../tests/keyringd-system-tests-windows-runner" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyringd-system-tests-linux-runner = { path = "../tests/keyringd-system-tests-linux-runner" }
