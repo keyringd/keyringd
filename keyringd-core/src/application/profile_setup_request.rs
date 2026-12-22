@@ -5,6 +5,7 @@ pub struct ProfileSetupRequest {
     pub display_name: String,
     pub roaming_key: RoamingKeyChoice,
     pub device_key_signature_algorithm: SshSignatureAlgorithm,
+    /// Creation format. Recovery retains the SK/WebAuthn preference and detects the curve.
     pub roaming_key_signature_algorithm: SshSignatureAlgorithm,
 }
 

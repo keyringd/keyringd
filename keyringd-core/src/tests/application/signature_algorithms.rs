@@ -516,7 +516,9 @@ keyringd_testkit::scenario! {
                         verify_p384_passkey_signature(original.roaming_key().public_key(), &signature, &message);
 
                         let mut recovery = ProfileSetupRequest::new("Recovered P-384 Passkey".into(), RoamingKeyChoice::Existing);
-                        recovery.roaming_key_signature_algorithm = format.clone();
+                        if format.is_webauthn_sk_ecdsa() {
+                            recovery.roaming_key_signature_algorithm = SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256;
+                        }
                         let recovered = application.setup_profile(
                             &Default::default(), &Default::default(), recovery, |_| {},
                             crate::test_support::reject_credential_selection,
