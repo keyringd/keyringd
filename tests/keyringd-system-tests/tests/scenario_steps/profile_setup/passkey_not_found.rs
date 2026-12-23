@@ -39,7 +39,7 @@ pub fn start_new_creation(environment: &mut impl SystemTestEnvironment, name: &s
         .wizard()?
         .passkey_not_found_page()?
         .continue_with_new_passkey()?;
-    super::form::assert_content(environment, name, false)?;
+    super::form::assert_content(environment, name, "Create a Passkey")?;
     super::form::assert_message(
         environment,
         "Creating a new passkey will not restore access to servers you used with the previous passkey.",

@@ -11,7 +11,7 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 pub fn assert_content(
     environment: &mut impl SystemTestEnvironment,
     name: &str,
-    existing: bool,
+    title: &str,
 ) -> Result<()> {
     let deadline = Instant::now() + TIMEOUT;
     loop {
@@ -20,11 +20,6 @@ pub fn assert_content(
             .profile_setup_window()
             .wizard()?
             .observe()?;
-        let title = if existing {
-            "Which type of key did you use?"
-        } else {
-            "Create a Passkey"
-        };
         if (form.heading == title || form.texts.iter().any(|text| text == title))
             && !form.texts.iter().any(|text| text.contains(name.trim()))
         {
@@ -32,7 +27,7 @@ pub fn assert_content(
         }
         ensure!(
             Instant::now() < deadline,
-            "expected {title:?} for existing={existing} without profile name {name:?} in progress: {form:?}"
+            "expected {title:?} without profile name {name:?} in progress: {form:?}"
         );
         std::thread::sleep(Duration::from_millis(25));
     }
