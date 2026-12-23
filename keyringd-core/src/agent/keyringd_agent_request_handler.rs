@@ -131,7 +131,7 @@ where
             {
                 Ok(signature) => SshAgentResponse::Signature { signature },
                 Err(error) => {
-                    error.log_failure("passkey signing was not completed");
+                    error.log_failure("roaming key signing was not completed");
                     SshAgentResponse::Failure
                 }
             };

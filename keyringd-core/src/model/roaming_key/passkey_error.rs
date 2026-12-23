@@ -1,5 +1,5 @@
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum RoamingKeyError {
+pub(crate) enum PasskeyError {
     #[error("Passkey attestation does not match its credential ID or public key")]
     AttestationMismatch,
     #[error("Passkeys require an SK-ECDSA or WebAuthn signature algorithm")]
