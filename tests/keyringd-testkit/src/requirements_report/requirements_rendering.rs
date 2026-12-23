@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use maud::{DOCTYPE, PreEscaped, html};
+use maud::{DOCTYPE, Html, html};
 
 pub fn generate(paths: &ReportPaths) -> Result<(), ReportError> {
     let yaml = fs::read_to_string(&paths.requirements).map_err(|source| ReportError::Read {
@@ -220,7 +220,7 @@ fn render(
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width,initial-scale=1";
                 title { "keyringd requirements report" }
-                style { (PreEscaped(STYLE)) }
+                style { (Html::from_already_escaped_const(STYLE)) }
             }
             body {
                 div class="layout" {
@@ -345,7 +345,7 @@ fn render(
                         }
                     }
                 }
-                script { (PreEscaped(SCRIPT)) }
+                script { (Html::from_already_escaped_const(SCRIPT)) }
             }
         }
     }

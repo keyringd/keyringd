@@ -15,7 +15,13 @@ impl HybridTunnelTestRoute {
     pub fn new(address: SocketAddr, ca_certificate_der: Vec<u8>) -> Result<Self, rustls::Error> {
         let mut roots = rustls::RootCertStore::empty();
         roots.add(CertificateDer::from(ca_certificate_der))?;
-        let tls = rustls::ClientConfig::builder()
+        #[expect(
+            deprecated,
+            reason = "Use the workspace ring provider for the local test tunnel"
+        )]
+        let provider = rustls::crypto::ring::default_provider();
+        let tls = rustls::ClientConfig::builder_with_provider(provider.into())
+            .with_safe_default_protocol_versions()?
             .with_root_certificates(roots)
             .with_no_client_auth();
         Ok(Self {
