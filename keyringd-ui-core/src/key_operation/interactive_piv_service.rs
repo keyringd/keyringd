@@ -3,9 +3,10 @@ use crate::pin_prompt_window::SecurityKeyPinPrompt;
 use keyringd_core::{
     application::ActionId,
     execution::ExecutionId,
-    service::{PivDeviceDiscovery, PivService, PivSetupService},
+    service::{PivService, PivSetupService},
 };
 use keyringd_fido_client::{InteractionId, OperationId};
+use keyringd_piv::PivDeviceAvailability;
 use keyringd_piv::{
     PivDevice, PivError, PivKeyAlgorithm, PivPin, PivPrompt, PivPublicKey, PivSignature,
 };
@@ -94,46 +95,19 @@ impl PivService for InteractivePivService {
     async fn sign(&self, key: &PivPublicKey, data: &[u8]) -> Result<PivSignature, PivError> {
         let key = key.clone();
         let data = data.to_vec();
-        self.run(move |service| {
-            for device in PivDevice::list_devices()? {
-                match device
-                    .use_session(|session| session.sign(&key, &data, || service.prompt_pin()))
-                {
-                    Err(PivError::KeyNotFound) => continue,
-                    result => return result,
-                }
-            }
-            Err(PivError::Changed)
-        })
-        .await
+        self.run(move |service| PivDevice::sign(&key, &data, || service.prompt_pin()))
+            .await
     }
 }
 
 impl PivSetupService for InteractivePivService {
-    async fn creation_device(&self) -> Result<PivDeviceDiscovery, PivError> {
-        self.run(|_| {
-            Ok(match PivDevice::creation_device() {
-                Ok(serial) => PivDeviceDiscovery::Ready { serial },
-                Err(reason) => PivDeviceDiscovery::Waiting(reason),
-            })
-        })
-        .await
+    async fn find_creation_device(&self) -> Result<PivDeviceAvailability, PivError> {
+        self.run(|_| PivDevice::find_creation_device()).await
     }
-    async fn recovery_candidates(&self) -> Result<Vec<(PivPublicKey, SystemTime)>, PivError> {
-        self.run(|_| {
-            let mut candidates = Vec::new();
-            let devices = PivDevice::list_devices()?;
-            if devices.is_empty() {
-                return Err(PivError::Unavailable);
-            }
-            for device in devices {
-                candidates.extend(device.use_session(|session| session.list_keys())?);
-            }
-            Ok(candidates)
-        })
-        .await
+    async fn list_keys(&self) -> Result<Vec<(PivPublicKey, SystemTime)>, PivError> {
+        self.run(|_| PivDevice::list_keys()).await
     }
-    async fn create(
+    async fn create_key(
         &self,
         serial: u32,
         algorithm: PivKeyAlgorithm,

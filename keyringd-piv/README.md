@@ -16,6 +16,10 @@ On Linux, install PC/SC development files (`libpcsclite-dev` on Debian and
 Ubuntu) to build the crate. The PC/SC service and a USB CCID driver are
 needed at runtime.
 
+Use `PivDevice::find_creation_device()` to check enrollment availability.
+For recovery across all connected devices call `PivDevice::list_keys()`.
+`PivDevice::sign()` searches for the matching key before prompting.
+
 ## Select a YubiKey and list its keys
 
 `PivDevice::list_devices()` lists connected USB YubiKeys. It returns an

@@ -2,6 +2,7 @@ use super::fixture::*;
 use super::signature_algorithms::userauth;
 use crate::model::roaming_key::{PivKey, PivKeyAlgorithm, RoamingKey};
 use crate::service::PivService;
+use keyringd_piv::PivDeviceAvailability;
 use keyringd_piv::{PivError, PivPublicKey, PivSignature};
 use keyringd_ssh_agent_protocol::SshAgentSignRequest;
 use p256::ecdsa::signature::Signer;
@@ -11,7 +12,7 @@ use crate::application::{
     DeviceKeySetupConfig, PasskeyCredentialCandidate, ProfileSetupFailure,
     ProfileSetupInteractionHandler, ProfileSetupProgress, RoamingKeySetup,
 };
-use crate::service::{PivDeviceDiscovery, PivSetupService};
+use crate::service::PivSetupService;
 struct Choose(usize);
 impl ProfileSetupInteractionHandler for Choose {
     fn report_progress(&mut self, _: ProfileSetupProgress) {}
@@ -42,7 +43,7 @@ struct SoftwarePiv {
     cancel_after_scan: Option<tokio_util::sync::CancellationToken>,
 }
 impl PivSetupService for SoftwarePiv {
-    async fn creation_device(&self) -> Result<PivDeviceDiscovery, PivError> {
+    async fn find_creation_device(&self) -> Result<PivDeviceAvailability, PivError> {
         use crate::application::PivWaitReason;
         let devices = self
             .scans
@@ -54,15 +55,13 @@ impl PivSetupService for SoftwarePiv {
             cancel.cancel();
         }
         Ok(match devices.as_slice() {
-            [] => PivDeviceDiscovery::Waiting(PivWaitReason::NotConnected),
-            [serial] => PivDeviceDiscovery::Ready { serial: *serial },
-            _ => PivDeviceDiscovery::Waiting(PivWaitReason::Multiple),
+            [] => PivDeviceAvailability::Waiting(PivWaitReason::NotConnected),
+            [serial] => PivDeviceAvailability::Ready { serial: *serial },
+            _ => PivDeviceAvailability::Waiting(PivWaitReason::Multiple),
         })
     }
 
-    async fn recovery_candidates(
-        &self,
-    ) -> Result<Vec<(PivPublicKey, std::time::SystemTime)>, PivError> {
+    async fn list_keys(&self) -> Result<Vec<(PivPublicKey, std::time::SystemTime)>, PivError> {
         if self.empty {
             return Ok(Vec::new());
         }
@@ -77,7 +76,7 @@ impl PivSetupService for SoftwarePiv {
             .collect())
     }
 
-    async fn create(
+    async fn create_key(
         &self,
         serial: u32,
         algorithm: PivKeyAlgorithm,
