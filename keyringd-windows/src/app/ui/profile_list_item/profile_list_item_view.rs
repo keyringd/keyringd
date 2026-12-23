@@ -183,6 +183,7 @@ mod tests {
             keyringd_core::application::KeyringdApplication<
                 keyringd_core::test_support::SoftwareDeviceKey,
                 keyringd_core::test_support::TestPasskeyService,
+                keyringd_core::test_support::TestPivService,
             >,
         >,
         keyringd_core::model::Profile,
@@ -198,6 +199,7 @@ mod tests {
                     std::sync::Arc::new(
                         keyringd_core::test_support::MemoryProfileRepository::default(),
                     ),
+                    keyringd_core::test_support::TestPivService,
                 )
                 .unwrap();
                 let profile = app
@@ -208,8 +210,7 @@ mod tests {
                             name.to_owned(),
                             keyringd_core::application::RoamingKeyChoice::CreateNew,
                         ),
-                        |_| {},
-                        keyringd_core::test_support::reject_credential_selection,
+                        keyringd_core::test_support::default_setup_interaction(),
                     )
                     .await
                     .unwrap();

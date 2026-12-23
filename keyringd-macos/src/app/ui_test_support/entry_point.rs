@@ -6,7 +6,7 @@
 //! service and the FIDO service. The user's Application Support directory,
 //! keychain and agent socket are never touched.
 
-use keyringd_ui_core::key_operation::InteractivePasskeyService;
+use keyringd_ui_core::key_operation::{InteractivePasskeyService, InteractivePivService};
 use std::sync::Arc;
 
 use anyhow::Context;
@@ -131,6 +131,7 @@ pub(crate) fn run() -> anyhow::Result<()> {
         ),
         passkey_backend,
         store.clone(),
+        InteractivePivService::new(interaction.clone()),
     )?;
 
     // A case-private agent socket, short enough for the sun_path limit and

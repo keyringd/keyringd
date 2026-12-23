@@ -124,17 +124,17 @@ Handler on the OS side passes Listener and ``KeyringdAgentRequestHandler`` to ``
 
 === Registration: Create a Device Key certificate from Passkey
 
-The screen sums up the input to ``ProfileSetupRequest`` and calls ``ProfileSetupSession::setup_profile``. The ``SetupProfileExecution``, which is responsible for execution, proceeds with the following order.
+The wizard collects a profile name, creation or recovery intent, and authenticator location before starting a single action. The setup session passes these choices and the selected creation format to the application in ``ProfileSetupRequest``. One ``SetupProfileExecution`` performs the following steps.
 
 . *Confirm the Passkey.* Register a credential when creating a Passkey. For an existing Passkey, retrieve an assertion, select a candidate if needed, and recover its public key.
-. *Generate a Device Key.* Ask ``DeviceKeyService`` to create an ECDSA P-256 key and return its public key and handle.
+. *Configure the Device Key.* Await ``ProfileSetupInteractionHandler::configure_device_key`` outside the authenticator lock and the profile store transaction. The session sends a request to the wizard and waits for Create Device Key or cancellation. Once the Roaming Key is ready, Back is disabled. A failed approval ends the execution and offers recovery in a fresh setup attempt.
+. *Generate a Device Key.* Validate the selected format and pass the corresponding algorithm and local authentication setting to ``DeviceKeyService``.
 . *Issue the certificate.* Build an SSH user certificate body with the Device Key public key and a principal derived from the Passkey. The Passkey signs the certificate as the CA.
 . *Save the profile.* Build a complete profile from the Passkey and certified Device Key, then publish the shared state after saving.
 
-The values during registration are ``ProfileDraft``, ``RoamingKeyReadyProfileDraft``, and ``DeviceKeyReadyProfileDraft``. It becomes a Profile after all the required keys and certificates are available.
+The values during registration are ``ProfileDraft``, ``RoamingKeyReadyProfileDraft``, ``DeviceKeyConfiguredProfileDraft``, and ``DeviceKeyReadyProfileDraft``. It becomes a Profile after all the required keys and certificates are available.
 If the certificate issuing or saving fails after generating the Device Key, try to delete the unregistered Device Key. If the deletion also fails, leave a warning log in the context of execution and return the reason for the failure of the operation to ``ProfileSetupFailure``.
 
-The progress is ``ProfileSetupProgressReporter``, and multiple credential selections are returned to the screen through ``PasskeyCredentialSelector``. It is not structured in which the Core opens a specific dialog directly.
 
 The WebAuthn largeBlob input has optional `support`, `read`, and `write` members. It validates the rules for registration and authentication, and callers inspect the individual members. An empty input means preferred support at registration and no operation at authentication. `read: false` also requests no operation. The CTAP representation distinguishes unsupported, `largeBlob`, and `largeBlobKey` modes. The client skips invalid entries when reading the shared array and leaves them out when writing it.
 
@@ -211,7 +211,7 @@ In Windows key exchange and protection changes, the CommandHandler on each scree
 
 ``KeyringdApplication`` does not retain the operational context of the Device Key and receives it from the caller for each key operation method. In Windows SSH signatures, ``KeyringdAgentRequestHandler`` holds the authentication window ``CngOperationContext`` and passes it to application at the time of signature. The operating context for Linux and macOS is ``()``.
 
-In profile registration, ``ProfileSetupProgressReporter`` is responsible for a non-returnable progress notification, and ``PasskeyCredentialSelector`` is responsible for asynchronous candidate selection. Cancel is communicated with the separate argument ``CancellationToken``. Do not discard the processing during key generation, delete unsaved keys, and then exit. Treat it as a success after saving the Profile.
+``ProfileSetupInteractionHandler`` reports progress and asynchronously requests credential selection and Device Key settings. The separate ``CancellationToken`` can interrupt either wait. Once generation starts, let it finish and clean up any uncommitted Device Key on cancellation. A committed profile counts as a successful setup.
 
 For Linux key exchange and protection changes, ``AuthenticationPromptCommandHandler::run_action`` connects Applications asynchronous processing and authentication EVENT reception. Wait for backend notifications, screen input, completion notifications, and handle parent window discards and cancellations. Even after the cancellation, we accept notifications required to end the prompt, close the authentication screen, and then return the operation result to the caller.
 

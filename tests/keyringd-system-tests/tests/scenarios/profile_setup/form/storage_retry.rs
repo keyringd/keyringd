@@ -1,10 +1,8 @@
 use keyringd_system_tests::application::ApplicationConfiguration;
 use keyringd_system_tests::application::SystemTestApplication;
+use keyringd_system_tests::application::features::profile_setup::CompletionPageDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
-use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
-};
 
 use crate::scenario_steps;
 use keyringd_system_tests::environment::NativeSystemTestEnvironment;
@@ -34,23 +32,12 @@ scenario! {
         when "Approve Passkey and Device Key" {
             scenario_steps::profile_setup::form::submit_creation(&mut environment, "Retry")
                 .unwrap();
-            scenario_steps::profile_setup::transport_choices::assert_creation(&mut environment)
-                .unwrap();
-            environment
-                .application()
-                .profile_setup_window()
-                .wizard()
-                .unwrap()
-                .interaction_page()
-                .unwrap()
-                .qr_view()
-                .unwrap()
-                .press_use_security_key()
-                .unwrap();
+
+            scenario_steps::profile_setup::form::create_device_key(&mut environment, false).unwrap();
         }
         then "The reason for the save failure and the input screen that can be retried is displayed, and the key is not exposed to the agent." {
             scenario_steps::profile_setup::form::assert_error(&mut environment, "Could not save the profile changes. Check that the profile storage folder is writable and has available space, then try again.").unwrap();
-            scenario_steps::profile_setup::form::assert_content(&mut environment, "Retry", false)
+            scenario_steps::profile_setup::form::assert_content(&mut environment, "Retry", "Which type of key did you use?")
                 .unwrap();
             assert!(
                 environment
@@ -80,21 +67,9 @@ scenario! {
             );
         }
         when "Retry the creation with the same wizard" {
-            scenario_steps::profile_setup::form::submit_creation(&mut environment, "Retry")
-                .unwrap();
-            scenario_steps::profile_setup::transport_choices::assert_creation(&mut environment)
-                .unwrap();
-            environment
-                .application()
-                .profile_setup_window()
-                .wizard()
-                .unwrap()
-                .interaction_page()
-                .unwrap()
-                .qr_view()
-                .unwrap()
-                .press_use_security_key()
-                .unwrap();
+            scenario_steps::profile_setup::form::submit(&mut environment).unwrap();
+
+            scenario_steps::profile_setup::form::create_device_key(&mut environment, false).unwrap();
         }
         then "Profile operation is displayed" {
             scenario_steps::profile_setup::completion::wait_for(&mut environment).unwrap();

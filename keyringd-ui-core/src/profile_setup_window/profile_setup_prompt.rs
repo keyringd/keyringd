@@ -1,8 +1,7 @@
-use super::{HybridPrompt, PasskeyCredentialSelection};
+use super::{HybridPrompt, RoamingKeySelection};
 use crate::pin_prompt_window::SecurityKeyPinPrompt;
 use crate::security_key_window::AuthenticatorPromptStage;
 use keyringd_fido::AuthenticatorTransport;
-use keyringd_fido_client::InteractionId;
 
 /// Content shown while setup runs. Replacing it also discards the previous input's routing ID.
 #[derive(Clone, PartialEq, Default)]
@@ -18,11 +17,11 @@ pub enum ProfileSetupPrompt {
         stage: AuthenticatorPromptStage,
     },
     Pin {
-        request_id: InteractionId,
+        request_id: crate::key_operation::KeyInteractionId,
         request: SecurityKeyPinPrompt,
     },
     Preparing,
-    CredentialSelection(PasskeyCredentialSelection),
+    RoamingKeySelection(RoamingKeySelection),
     Cancelling {
         close_window: bool,
     },

@@ -17,29 +17,8 @@ impl ProfileSetupInteractionPage {
             return Element::Empty;
         }
         let cancelling = interaction.is_cancelling();
-        let heading = text_block(if cancelling {
-            interaction.title()
-        } else {
-            interaction.stage_title()
-        })
-        .semibold()
-        .wrap();
-        let heading = heading.automation_id("profile-setup-progress-heading");
         let content = match interaction {
-            Presentation::SecurityKeyPin { request_id, .. } => {
-                let request_id = *request_id;
-                crate::app::ui::pin_prompt_window::PinPromptView::render(
-                    &interaction
-                        .pin_prompt()
-                        .expect("PIN screen carries a PIN prompt"),
-                    request_id,
-                    false,
-                    on_event.map(move |command| ProfileSetupEvent::PinCompleted {
-                        request_id,
-                        command,
-                    }),
-                )
-            }
+            Presentation::SecurityKeyPin { .. } => unreachable!("the wizard owns PIN actions"),
             Presentation::HybridQr(prompt) => {
                 let presentation = HybridQrPresentation::new(
                     &prompt.value,
@@ -66,17 +45,18 @@ impl ProfileSetupInteractionPage {
             ))
             .spacing(12.0)
             .into(),
-            Presentation::Preparing { .. } | Presentation::Cancelling | Presentation::Hidden => {
-                Element::Empty
-            }
+            Presentation::WaitingForPiv { .. }
+            | Presentation::Preparing { .. }
+            | Presentation::Cancelling
+            | Presentation::Hidden => Element::Empty,
         };
         vstack((
-            heading,
             text_block(if cancelling {
                 interaction.description()
             } else {
                 interaction.stage_description()
             })
+            .automation_id("profile-setup-interaction")
             .wrap(),
             content,
         ))

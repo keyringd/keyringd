@@ -11,14 +11,14 @@ impl<'a> WindowsProfileSetupWizard<'a> {
         Self { driver, pid }
     }
     fn window(&self) -> Result<windows::Win32::UI::Accessibility::IUIAutomationElement> {
-        self.driver.window_named(self.pid, "Add SSH profile")
+        self.driver.window_named(self.pid, "Create SSH Profile")
     }
 }
 impl ProfileSetupWizardDriver for WindowsProfileSetupWizard<'_> {
     fn observe(&mut self) -> Result<super::super::ProfileSetupProgress> {
         let Some(handle) = crate::application::platform::windows::window_locator::named_window(
             self.pid,
-            "Add SSH profile",
+            "Create SSH Profile",
         )
         .context("locate profile setup native window for progress observation")?
         else {
@@ -44,8 +44,9 @@ impl ProfileSetupWizardDriver for WindowsProfileSetupWizard<'_> {
         Self: 'a;
     fn profile_form_page(&mut self) -> Result<Self::ProfileFormPage<'_>> {
         let window = self.window()?;
-        self.driver.wait_visible(&window, "profile-setup-name")?;
+        self.driver.wait_visible(&window, "profile-setup-create")?;
         Ok(super::ProfileFormPage {
+            pid: self.pid,
             driver: self.driver,
             window,
         })
@@ -83,7 +84,7 @@ impl ProfileSetupWizardDriver for WindowsProfileSetupWizard<'_> {
     fn interaction_page(&mut self) -> Result<Self::InteractionPage<'_>> {
         let window = self.window()?;
         self.driver
-            .wait_visible(&window, "profile-setup-progress-heading")?;
+            .wait_visible(&window, "profile-setup-interaction")?;
         Ok(super::ProfileSetupInteractionPage {
             driver: self.driver,
             window,

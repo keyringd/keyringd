@@ -18,21 +18,19 @@ pub(crate) struct PinPromptWindow {
     shell: Retained<AppShell>,
     response: RefCell<Option<oneshot::Sender<Option<String>>>>,
     events: UiEventSender<KeyOperationEvent>,
-    request_id: keyringd_fido_client::InteractionId,
+    request_id: keyringd_ui_core::key_operation::KeyInteractionId,
 }
 impl PinPromptWindow {
     pub(crate) fn present(
         mtm: MainThreadMarker,
         shell: Retained<AppShell>,
         prompt: SecurityKeyPinPrompt,
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: keyringd_ui_core::key_operation::KeyInteractionId,
         response: oneshot::Sender<Option<String>>,
         events: UiEventSender<KeyOperationEvent>,
     ) -> Rc<Self> {
         let alert = NSAlert::new(mtm);
-        alert.setMessageText(&NSString::from_str(
-            keyringd_ui_core::pin_prompt_window::pin_heading(prompt.is_new()),
-        ));
+        alert.setMessageText(&NSString::from_str(prompt.heading()));
         alert.setInformativeText(&NSString::from_str(
             &keyringd_ui_core::pin_prompt_window::pin_explanation(
                 prompt.reason(),

@@ -1,5 +1,7 @@
 use crate::text;
 use keyringd_core::application::ActionId;
+use keyringd_piv::{NewPivPin, PivError, PivInteractionHandler, PivPin};
+use zeroize::Zeroizing;
 
 use crate::pin_prompt_window::SecurityKeyPinPrompt;
 use crate::runtime::{UiEventSendError, UiEventSender};
@@ -20,15 +22,65 @@ pub struct KeyOperationCoordinator {
     pub fido_operations: crate::key_operation::FidoOperationRegistry,
 }
 
+impl PivInteractionHandler for KeyOperationCoordinator {
+    fn request_pin(&self, request: keyringd_piv::PinInteraction) -> Result<PivPin, PivError> {
+        let mut reason =
+            String::from("Enter the PIV PIN for your YubiKey, then touch it when it flashes.");
+        if request.warn_about_factory_defaults() {
+            reason.push_str(" Some PIV credentials still use factory defaults. You can change them in Yubico Authenticator.");
+        }
+        let input =
+            self.request_piv_pin_input(request.id(), SecurityKeyPinPrompt::Piv { reason })?;
+        Ok(PivPin::new(&input)?)
+    }
+
+    fn request_new_pin(
+        &self,
+        request: keyringd_piv::NewPinInteraction,
+    ) -> Result<NewPivPin, PivError> {
+        let input = self.request_piv_pin_input(request.id(), SecurityKeyPinPrompt::NewPiv)?;
+        Ok(NewPivPin::new(&input)?)
+    }
+}
+
 impl KeyOperationCoordinator {
+    fn request_piv_pin_input(
+        &self,
+        id: keyringd_piv::InteractionId,
+        prompt: SecurityKeyPinPrompt,
+    ) -> Result<Zeroizing<String>, PivError> {
+        let action = ActionId::current().ok_or(PivError::Cancelled)?;
+        let cancellation = self
+            .actions
+            .cancellation(action)
+            .ok_or(PivError::Cancelled)?;
+        tokio::runtime::Handle::current().block_on(async {
+            tokio::select! {
+                biased;
+                _ = cancellation.cancelled() => Err(PivError::Cancelled),
+                result = self.request_session_pin(action, id, prompt) => {
+                    result.ok().flatten().map(Zeroizing::new).ok_or(PivError::Cancelled)
+                }
+            }
+        })
+    }
+
     /// Restores log ancestry for native UI callbacks and queued events.
     pub fn log_span(
         &self,
         id: ActionId,
         operation_id: Option<OperationId>,
-        interaction_id: Option<keyringd_fido_client::InteractionId>,
+        interaction_id: Option<super::KeyInteractionId>,
     ) -> tracing::Span {
         let execution = self.actions.span(id).unwrap_or_else(|| id.span());
+        let interaction_id = match interaction_id {
+            Some(super::KeyInteractionId::Piv(id)) => {
+                let operation = execution.in_scope(|| id.operation_id().span());
+                return operation.in_scope(|| id.span());
+            }
+            Some(super::KeyInteractionId::Fido(id)) => Some(id),
+            None => None,
+        };
         let operation_id = interaction_id
             .map(|id| id.operation_id())
             .or(operation_id)
@@ -462,14 +514,14 @@ impl KeyOperationCoordinator {
     pub async fn request_session_pin(
         &self,
         session_id: ActionId,
-        request_id: InteractionId,
+        request_id: impl Into<super::KeyInteractionId>,
         prompt: SecurityKeyPinPrompt,
     ) -> Result<Option<String>, FidoInteractionHandlerError> {
         let (response, receiver) = tokio::sync::oneshot::channel();
         self.event_sender(session_id)
             .ok_or_else(handler_inactive_error)?
             .try_send(KeyOperationEvent::PinRequested {
-                request_id,
+                request_id: request_id.into(),
                 prompt,
                 response,
             })

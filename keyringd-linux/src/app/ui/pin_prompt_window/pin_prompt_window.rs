@@ -17,14 +17,12 @@ impl PinPromptWindow {
         application: &libadwaita::Application,
         parent: Option<&gtk4::Window>,
         prompt: &SecurityKeyPinPrompt,
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: keyringd_ui_core::key_operation::KeyInteractionId,
         response: tokio::sync::oneshot::Sender<Option<String>>,
         events: UiEventSender<keyringd_ui_core::key_operation::KeyOperationEvent>,
     ) -> Self {
         let dialog = crate::app::ui::message_dialog_builder()
-            .heading(keyringd_ui_core::pin_prompt_window::pin_heading(
-                prompt.is_new(),
-            ))
+            .heading(prompt.heading())
             .close_response("cancel")
             .default_response("continue")
             .build();
@@ -123,7 +121,7 @@ mod tests {
                             keyringd_fido_client::InteractionId::new(
                                 keyringd_fido_client::OperationId::new(1),
                                 2,
-                            ),
+                            ).into(),
                             response,
                             UiEventSender::from_tokio(sender),
                         );
@@ -171,7 +169,7 @@ mod tests {
                             keyringd_fido_client::InteractionId::new(
                                 keyringd_fido_client::OperationId::new(2),
                                 2,
-                            ),
+                            ).into(),
                             response,
                             UiEventSender::from_tokio(sender),
                         );

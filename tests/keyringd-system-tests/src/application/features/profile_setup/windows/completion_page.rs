@@ -10,7 +10,7 @@ pub struct CompletionPage<'a> {
 impl CompletionPage<'_> {
     fn wait_closed(&self) -> Result<()> {
         self.driver
-            .wait_window_absent(self.pid, "Add SSH profile")?;
+            .wait_window_absent(self.pid, "Create SSH Profile")?;
         self.driver
             .wait_window_enabled(&self.driver.window_named(self.pid, "Keyringd")?, true)
     }

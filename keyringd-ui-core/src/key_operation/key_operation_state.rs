@@ -4,7 +4,7 @@ use crate::ComponentModel;
 #[derive(Default)]
 pub struct KeyOperationState {
     prompts: AuthenticatorPromptState,
-    pin_request: Option<keyringd_fido_client::InteractionId>,
+    pin_request: Option<crate::key_operation::KeyInteractionId>,
 }
 
 impl KeyOperationState {
@@ -179,7 +179,7 @@ mod tests {
 
     fn request_pin(
         state: &mut KeyOperationState,
-        request_id: InteractionId,
+        request_id: crate::key_operation::KeyInteractionId,
     ) -> (
         tokio::sync::oneshot::Sender<Option<String>>,
         tokio::sync::oneshot::Receiver<Option<String>>,
@@ -208,10 +208,11 @@ mod tests {
         group "KeyOperationState::update" {
             case "Pin answers reject older requests operations and duplicate submission" {
                 verify "reject PIN replies with a mismatched ID or a consumed request" {
-                    let first = InteractionId::new(OperationId::new(1), 2);
+                    let first = InteractionId::new(OperationId::new(1), 2).into();
                     for current_id in [
-                        InteractionId::new(OperationId::new(1), 3),
-                        InteractionId::new(OperationId::new(2), 2),
+                        InteractionId::new(OperationId::new(1), 3).into(),
+                        InteractionId::new(OperationId::new(2), 2).into(),
+                        keyringd_piv::InteractionId::new(keyringd_piv::OperationId::new(1), 2).into(),
                     ] {
                         let mut state = KeyOperationState::default();
                         let (old, mut old_result) = request_pin(&mut state, first);
@@ -263,7 +264,7 @@ mod tests {
                         KeyOperationEvent::PromptDismissalRequested,
                     ] {
                         let mut state = KeyOperationState::default();
-                        let request_id = InteractionId::new(OperationId::new(1), 2);
+                        let request_id = InteractionId::new(OperationId::new(1), 2).into();
                         let (response, mut receiver) = request_pin(&mut state, request_id);
                         state.update(terminal);
                         assert!(
@@ -353,7 +354,7 @@ mod tests {
                         security_key_available: true,
                         presented,
                     });
-                    let request_id = InteractionId::new(OperationId::new(1), 2);
+                    let request_id = InteractionId::new(OperationId::new(1), 2).into();
                     let (response, _) = request_pin(&mut state, request_id);
                     assert!(
                         state
@@ -622,7 +623,7 @@ mod tests {
                             request_id: keyringd_fido_client::InteractionId::new(
                                 keyringd_fido_client::OperationId::new(1),
                                 2
-                            ),
+                            ).into(),
                             prompt: crate::pin_prompt_window::SecurityKeyPinPrompt::Existing {
                                 reason: "PIN".into(),
                                 attempts_left: None,

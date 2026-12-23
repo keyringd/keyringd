@@ -28,7 +28,13 @@ pub(super) fn expect_passkey(profile: &Profile) -> &Passkey {
 }
 
 pub(super) async fn completed_application() -> (
-    Arc<KeyringdApplication<TrackingDeviceKeyService, TestPasskeyService>>,
+    Arc<
+        KeyringdApplication<
+            TrackingDeviceKeyService,
+            TestPasskeyService,
+            crate::test_support::TestPivService,
+        >,
+    >,
     Arc<MemoryRepository>,
     TrackingDeviceKeyService,
     ProfileId,
@@ -39,6 +45,7 @@ pub(super) async fn completed_application() -> (
         device_keys.clone(),
         TestPasskeyService::new(),
         store.clone(),
+        crate::test_support::TestPivService,
     )
     .unwrap();
     let id = setup_profile(&application, "Default").await;
@@ -46,7 +53,13 @@ pub(super) async fn completed_application() -> (
 }
 
 pub(super) async fn completed_application_with_journal() -> (
-    Arc<KeyringdApplication<TrackingDeviceKeyService, TestPasskeyService>>,
+    Arc<
+        KeyringdApplication<
+            TrackingDeviceKeyService,
+            TestPasskeyService,
+            crate::test_support::TestPivService,
+        >,
+    >,
     Arc<MemoryRepository>,
     TrackingDeviceKeyService,
     ProfileId,
@@ -61,6 +74,7 @@ pub(super) async fn completed_application_with_journal() -> (
         device_keys.clone(),
         TestPasskeyService::new(),
         store.clone(),
+        crate::test_support::TestPivService,
     )
     .unwrap();
     let id = setup_profile(&application, "Default").await;
@@ -69,7 +83,13 @@ pub(super) async fn completed_application_with_journal() -> (
 }
 
 pub(super) async fn application_with_two_profiles() -> (
-    Arc<KeyringdApplication<TrackingDeviceKeyService, TestPasskeyService>>,
+    Arc<
+        KeyringdApplication<
+            TrackingDeviceKeyService,
+            TestPasskeyService,
+            crate::test_support::TestPivService,
+        >,
+    >,
     Arc<MemoryRepository>,
     ProfileId,
     ProfileId,
@@ -80,7 +100,7 @@ pub(super) async fn application_with_two_profiles() -> (
 }
 
 pub(super) async fn setup_profile<D, F>(
-    application: &KeyringdApplication<D, F>,
+    application: &KeyringdApplication<D, F, crate::test_support::TestPivService>,
     display_name: &str,
 ) -> ProfileId
 where
@@ -93,8 +113,7 @@ where
             &Default::default(),
             &Default::default(),
             ProfileSetupRequest::new(display_name.to_owned(), RoamingKeyChoice::CreateNew),
-            |_| {},
-            crate::test_support::reject_credential_selection,
+            crate::test_support::default_setup_interaction(),
         )
         .await
         .unwrap()
@@ -151,6 +170,7 @@ pub(super) async fn persisted_profile(
         crate::test_support::successful_device_keys(),
         TestPasskeyService::new(),
         store.clone(),
+        crate::test_support::TestPivService,
     )
     .unwrap();
     setup_profile(&agent, "Default").await;

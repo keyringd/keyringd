@@ -45,7 +45,7 @@ impl super::super::ProfileSetupWindowDriver for LinuxProfileSetupWindow<'_> {
                 .await?;
             let session = application.within(&window);
             let cancel = session
-                .wait_for_visible_action("Cancel", ELEMENT_TIMEOUT)
+                .wait_for_visible_action("Close", ELEMENT_TIMEOUT)
                 .await?;
             session.click(&cancel).await?;
             session

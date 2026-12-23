@@ -33,10 +33,7 @@ scenario! {
                     .unwrap();
             }
             when "Start creating or recovering a profile" {
-                scenario_steps::profile_setup::form::submit_recovery(
-                    &mut environment,
-                    "bluetooth-disabled",
-                )
+                scenario_steps::profile_setup::form::start(&mut environment, "bluetooth-disabled", true, true)
                 .unwrap();
                 scenario_steps::profile_setup::progress::wait_for_step(
                     &mut environment,
@@ -66,13 +63,7 @@ scenario! {
                 scenario_steps::profile_setup::navigation::back_to_form(
                     &mut environment,
                     "bluetooth-disabled",
-                    true,
-                )
-                .unwrap();
-                scenario_steps::profile_setup::form::assert_content(
-                    &mut environment,
-                    "bluetooth-disabled",
-                    true,
+                    "Where is your Roaming Key?",
                 )
                 .unwrap();
                 scenario_steps::profile_setup::navigation::cancel(&mut environment).unwrap();
@@ -126,10 +117,7 @@ scenario! {
                     .unwrap();
             }
             when "Start creating or recovering a profile" {
-                scenario_steps::profile_setup::form::submit_recovery(
-                    &mut environment,
-                    "no-bluetooth-adapter",
-                )
+                scenario_steps::profile_setup::form::start(&mut environment, "no-bluetooth-adapter", true, true)
                 .unwrap();
                 scenario_steps::profile_setup::progress::wait_for_step(
                     &mut environment,
@@ -159,13 +147,7 @@ scenario! {
                 scenario_steps::profile_setup::navigation::back_to_form(
                     &mut environment,
                     "no-bluetooth-adapter",
-                    true,
-                )
-                .unwrap();
-                scenario_steps::profile_setup::form::assert_content(
-                    &mut environment,
-                    "no-bluetooth-adapter",
-                    true,
+                    "Where is your Roaming Key?",
                 )
                 .unwrap();
                 scenario_steps::profile_setup::navigation::cancel(&mut environment).unwrap();

@@ -34,7 +34,7 @@ url.workspace = true
 zeroize = { workspace = true, features = ["derive"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-hidapi = { workspace = true, features = ["linux-static-hidraw"] }
+hidapi = { workspace = true, features = ["linux-native"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 hidapi = { workspace = true, features = ["macos-shared-device"] }

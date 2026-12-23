@@ -1,23 +1,27 @@
 use super::PasskeyNotFoundChoice;
 use keyringd_core::application::RoamingKeyChoice;
-use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
 /// Repeatable input from the setup window controls.
 #[derive(Clone)]
 pub enum ProfileSetupEvent {
     NameChanged(String),
-    SignatureAlgorithmChanged(SshSignatureAlgorithm),
-    AdvancedSettingsToggled,
+    SignatureSettingsRequested,
+    SignatureChoiceChanged(usize),
+    SignatureSettingsApplied,
+    SignatureSettingsCancelled,
     RoamingKeyChanged(RoamingKeyChoice),
+    UsbMethodSelected(super::UsbKeyMethod),
+    LocationChanged(keyringd_core::application::RoamingKeyLocation),
+    LocalAuthenticationToggled,
     SetupRequested,
     BackToSetup,
     BackRequested,
     PasskeyNotFoundChoiceChanged(PasskeyNotFoundChoice),
     PasskeyNotFoundChoiceConfirmed,
-    CredentialChoiceChanged(usize),
-    CredentialSelectionConfirmed,
+    RoamingKeyChoiceChanged(usize),
+    RoamingKeySelectionConfirmed,
     PinCompleted {
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: crate::key_operation::KeyInteractionId,
         command: crate::pin_prompt_window::PinPromptCommand,
     },
     UseSecurityKeyRequested(keyringd_fido_client::OperationId),

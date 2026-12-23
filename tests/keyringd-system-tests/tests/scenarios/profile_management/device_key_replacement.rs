@@ -53,7 +53,7 @@ scenario! {
             then "A description of the completion of replacement and a public keys close operation is displayed" {
                 for message in [
                     "Device Key Replaced",
-                    "Replace the old Device Key public key wherever you registered it. Open Public Keys… to copy the new key.\n\nExisting Passkey and CA registrations remain valid.",
+                    "Replace the old Device Key public key wherever you registered it. Open Public Keys… to copy the new key.\n\nExisting Roaming Key and CA registrations remain valid.",
                 ] {
                     assert!(
                         result.messages.iter().any(|actual| actual == message),

@@ -8,8 +8,10 @@ license.workspace = true
 test-support = ["keyringd-core/test-support"]
 
 [dependencies]
+zeroize.workspace = true
 futures-util.workspace = true
 keyringd-core = { path = "../keyringd-core" }
+keyringd-piv = { path = "../keyringd-piv" }
 keyringd-fido = { path = "../keyringd-fido" }
 keyringd-fido-client = { path = "../keyringd-fido-client" }
 keyringd-ssh-agent-protocol = { path = "../keyringd-ssh-agent-protocol" }

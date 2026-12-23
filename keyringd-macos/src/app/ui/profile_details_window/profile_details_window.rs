@@ -34,6 +34,7 @@ pub(crate) struct ProfileDetailsWindow {
     heading: Retained<NSTextField>,
     status_value: Retained<NSTextField>,
     device_format_value: Retained<NSTextField>,
+    roaming_key_value: Retained<NSTextField>,
     ca_format_value: Retained<NSTextField>,
     device_key_value: Retained<NSTextField>,
     _targets: Vec<Retained<ProfileDetailsWindowActionTarget>>,
@@ -55,7 +56,7 @@ impl ProfileDetailsWindow {
         let window = unsafe {
             NSWindow::initWithContentRect_styleMask_backing_defer(
                 NSWindow::alloc(mtm),
-                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 564.0)),
+                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 596.0)),
                 NSWindowStyleMask::Titled,
                 NSBackingStoreType::Buffered,
                 false,
@@ -75,6 +76,9 @@ impl ProfileDetailsWindow {
         device_format_value.setAccessibilityIdentifier(Some(&NSString::from_str(
             "profile-details.device-ssh-format",
         )));
+        let roaming_key_value = Layout::label("", 13.0, false, mtm);
+        roaming_key_value
+            .setAccessibilityIdentifier(Some(&NSString::from_str("profile-details.roaming-key")));
         let ca_format_value = Layout::label("", 13.0, false, mtm);
         ca_format_value
             .setAccessibilityIdentifier(Some(&NSString::from_str("profile-details.ca-ssh-format")));
@@ -88,6 +92,7 @@ impl ProfileDetailsWindow {
             &device_format_value,
             mtm,
         );
+        let roaming_key = Self::row(ui_text::ROAMING_KEY, &roaming_key_value, mtm);
         let ca_format = Self::row(
             ui_text::PROFILE_DETAILS_CA_SIGNATURE_FORMAT,
             &ca_format_value,
@@ -98,7 +103,11 @@ impl ProfileDetailsWindow {
             &device_key_value,
             mtm,
         );
-        let summary = Layout::group(&[&status, &format, &ca_format, &protection], false, mtm);
+        let summary = Layout::group(
+            &[&status, &roaming_key, &ca_format, &format, &protection],
+            false,
+            mtm,
+        );
         let access_heading = Layout::label(ui_text::PROFILE_DETAILS_ACCESS, 14.0, true, mtm);
         let access_label = Layout::label(ui_text::PROFILE_DETAILS_REGISTRATIONS, 13.0, false, mtm);
         Layout::flexible_width(&access_label);
@@ -187,6 +196,7 @@ impl ProfileDetailsWindow {
                 heading,
                 status_value,
                 device_format_value,
+                roaming_key_value,
                 ca_format_value,
                 device_key_value,
                 _targets: vec![trust_target, replace_target, close_target],
@@ -276,6 +286,8 @@ impl ProfileDetailsWindow {
             .setStringValue(&NSString::from_str(state.status()));
         self.device_format_value
             .setStringValue(&NSString::from_str(state.device_key_signature_algorithm()));
+        self.roaming_key_value
+            .setStringValue(&NSString::from_str(state.roaming_key()));
         self.ca_format_value
             .setStringValue(&NSString::from_str(state.ca_signature_algorithm()));
         self.device_key_value

@@ -156,7 +156,7 @@ impl AuthenticationPromptCommandHandler {
 
     fn request_pin(
         &mut self,
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: keyringd_ui_core::key_operation::KeyInteractionId,
         prompt: keyringd_ui_core::pin_prompt_window::SecurityKeyPinPrompt,
         response: tokio::sync::oneshot::Sender<Option<String>>,
         source_flow: ActionId,

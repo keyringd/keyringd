@@ -70,18 +70,23 @@ impl ProfileSetupWindowCommandHandler {
                 if self.flow.get_cloned().is_some() {
                     return None;
                 }
-                let mut flow = self.coordinator.begin_profile_setup(request.roaming_key);
+                let mut flow = self
+                    .coordinator
+                    .begin_profile_setup(request.roaming_key.choice());
                 let flow_id = flow.id();
                 let updates = flow.take_events();
                 let cancellation = flow.cancellation_token();
-                let session = Arc::new(ProfileSetupSession::new(request.roaming_key, cancellation));
+                let session = Arc::new(ProfileSetupSession::new(
+                    request.roaming_key.choice(),
+                    cancellation,
+                    self.events.clone(),
+                ));
                 self.session.set(Some(session.clone()));
                 self.flow.set(Some(flow_id));
                 let notifications = self.runtime.spawn(session.clone().receive_authentication(
                     self.coordinator.clone(),
                     flow_id,
                     updates,
-                    self.events.clone(),
                 ));
                 let application = self.application.clone();
                 let owner = self.owner.get();
@@ -89,12 +94,7 @@ impl ProfileSetupWindowCommandHandler {
                 self.runtime.spawn(async move {
                     let device_key_context = CngOperationContext::for_window(owner);
                     let result = flow
-                        .run(session.setup_profile(
-                            &application,
-                            &device_key_context,
-                            request,
-                            events.clone(),
-                        ))
+                        .run(session.setup_profile(&application, &device_key_context, request))
                         .await;
 
                     let _ = notifications.await;
@@ -107,9 +107,15 @@ impl ProfileSetupWindowCommandHandler {
                 });
                 None
             }
-            ProfileSetupWindowCommand::SelectCredential(result) => {
+            ProfileSetupWindowCommand::SelectRoamingKey(index) => {
                 if let Some(session) = self.session.get_cloned() {
-                    session.answer_selection(result);
+                    session.answer_roaming_key_selection(index);
+                }
+                None
+            }
+            ProfileSetupWindowCommand::ConfigureDeviceKey(config) => {
+                if let Some(session) = self.session.get_cloned() {
+                    session.answer_device_config(config);
                 }
                 None
             }

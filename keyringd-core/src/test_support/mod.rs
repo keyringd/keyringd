@@ -1,7 +1,5 @@
 mod run_test_execution;
 pub use run_test_execution::run_test_execution;
-mod credential_selection;
-pub use credential_selection::reject_credential_selection;
 mod memory_profile_repository;
 #[cfg(test)]
 mod mock_device_key_service;
@@ -25,6 +23,7 @@ mod test_fido_mode;
 mod test_fido_operation;
 mod test_operation;
 mod test_passkey_service;
+mod test_piv_service;
 #[cfg(test)]
 mod tracked_device_key_operation_context;
 #[cfg(test)]
@@ -53,6 +52,7 @@ pub use test_fido_mode::TestFidoMode;
 use test_fido_operation::TestFidoOperation;
 pub(crate) use test_operation::TestOperation;
 pub use test_passkey_service::TestPasskeyService;
+pub use test_piv_service::TestPivService;
 #[cfg(test)]
 pub(crate) use tracked_device_key_operation_context::TrackedDeviceKeyOperationContext;
 #[cfg(test)]
@@ -67,3 +67,9 @@ pub(crate) use recording_open_ssh_service::RecordingOpenSshService;
 mod model_profile_fixture;
 #[cfg(test)]
 pub(crate) use model_profile_fixture::ModelProfileFixture;
+
+mod test_profile_setup_interaction_handler;
+pub use test_profile_setup_interaction_handler::{
+    default_setup_interaction, reject_roaming_key_selection, setup_interaction,
+    setup_with_device_algorithm,
+};

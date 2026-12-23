@@ -2,7 +2,7 @@ use keyringd_system_tests::application::SystemTestApplication;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
 use keyringd_system_tests::application::features::profile_setup::{
-    ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
+    ProfileFormPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
 };
 
 use crate::scenario_steps;
@@ -37,11 +37,18 @@ scenario! {
                 .unwrap();
         }
         when "Start creating a new Passkey" {
-            scenario_steps::profile_setup::form::submit_creation(
-                &mut environment,
-                "cancelled-hybrid",
-            )
-            .unwrap();
+            use scenario_steps::profile_setup::form;
+            form::choose_location(&mut environment,"cancelled-hybrid",false,true).unwrap();
+            form::capture_page(&mut environment,"Create a Passkey","Phone preparation").unwrap();
+            {
+                let mut window = environment.application().profile_setup_window();
+                let mut wizard = window.wizard().unwrap();
+                let page = wizard.profile_form_page().unwrap();
+                page.show_ca_settings().unwrap();
+                page.select_p384_ca_format().unwrap();
+                page.close_settings(true).unwrap();
+            }
+            form::show_qr(&mut environment).unwrap();
         }
         then "Shows how to create a new Passkey and how to actually read it" {
             scenario_steps::profile_setup::transport_choices::assert_creation(&mut environment)

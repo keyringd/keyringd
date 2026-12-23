@@ -1,6 +1,8 @@
-use keyringd_core::application::RoamingKeyChoice;
-use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
+use keyringd_core::application::{RoamingKeyChoice, RoamingKeyLocation};
+use keyringd_ui_core::profile_setup_window::UsbKeyMethod;
+use keyringd_ui_core::profile_setup_window::WizardPage;
 use keyringd_ui_core::text as ui_text;
+use windows_reactor::{KeyExt, ToggleSwitch};
 
 use keyringd_ui_core::runtime::UiEventTarget;
 
@@ -10,8 +12,8 @@ use keyringd_ui_core::profile_setup_window::ProfileSetupEvent as FormEvent;
 use keyringd_ui_core::profile_setup_window::ProfileSetupWindowState;
 
 use windows_reactor::{
-    AccessibilityExt, ElementRef, ElementRefExt, Expander, InfoBar, InfoBarSeverity, RadioButtons,
-    TextBoxHandle, TextStyleExt, text_box, vstack,
+    AccessibilityExt, ElementRef, ElementRefExt, InfoBar, InfoBarSeverity, TextBoxHandle,
+    TextStyleExt, text_box, vstack,
 };
 
 pub(crate) struct ProfileFormPage;
@@ -22,10 +24,7 @@ impl ProfileFormPage {
         name_input: ElementRef<TextBoxHandle>,
         on_event: UiEventTarget<FormEvent>,
     ) -> Element {
-        let advanced_settings = state.advanced_settings();
         let name_event = on_event.clone();
-        let format_event = on_event.clone();
-        let expanded_event = on_event.clone();
         let choice_event = on_event.clone();
         let cancelled: Element = if state.cancelled() {
             text_block(ui_text::PROFILE_SETUP_CANCELLED)
@@ -46,66 +45,109 @@ impl ProfileFormPage {
                     .into()
             })
             .unwrap_or_else(|| border(text_block("")).height(0.0).into());
-        vstack((
-            text_block(ui_text::PROFILE_SETUP_FORM_DESCRIPTION)
-                .wrap()
-                .foreground(ThemeRef::SecondaryText),
-            text_box(state.name())
+        let page: Element = match state.page() {
+            WizardPage::Name => text_box(state.name())
                 .automation_id("profile-setup-name")
                 .element_ref(&name_input)
                 .header(ui_text::PROFILE_SETUP_NAME)
-                .on_text_changed(move |name| name_event.send(FormEvent::NameChanged(name))),
-            text_block(ui_text::PROFILE_SETUP_PASSKEY).semibold(),
-            RadioButtons::new([
-                ui_text::PROFILE_SETUP_CREATE_CHOICE,
-                ui_text::PROFILE_SETUP_EXISTING_CHOICE,
-            ])
-            .automation_id("profile-setup-passkey-choice")
-            .selected_index(if state.roaming_key() == RoamingKeyChoice::CreateNew {
-                0
-            } else {
-                1
-            })
-            .on_selection_changed(move |index| {
-                choice_event.send(FormEvent::RoamingKeyChanged(if index == 0 {
-                    RoamingKeyChoice::CreateNew
-                } else {
-                    RoamingKeyChoice::Existing
-                }));
-            }),
-            Expander::new(
-                vstack((
-                    text_block(ui_text::PROFILE_SETUP_SIGNATURE_FORMAT).semibold(),
-                    text_block(ui_text::PROFILE_SETUP_SIGNATURE_DESCRIPTION),
-                    RadioButtons::new([
-                        ui_text::PROFILE_SETUP_ECDSA_CHOICE,
-                        ui_text::PROFILE_SETUP_ECDSA_P384_CHOICE,
-                        ui_text::PROFILE_SETUP_SECURITY_KEY_CHOICE,
-                    ])
-                    .automation_id("profile-setup-signature-format")
-                    .selected_index(match state.signature_algorithm() {
-                        SshSignatureAlgorithm::EcdsaSha2NistP256 => 0,
-                        SshSignatureAlgorithm::EcdsaSha2NistP384 => 1,
-                        _ => 2,
+                .on_text_changed(move |name| name_event.send(FormEvent::NameChanged(name)))
+                .into(),
+            WizardPage::Intent => super::choice_group::choice_group(
+                "profile-setup-passkey-choice",
+                [ui_text::SETUP_CREATE, ui_text::SETUP_RECOVER],
+                state
+                    .intent_selected()
+                    .then(|| usize::from(state.roaming_key() == RoamingKeyChoice::Existing)),
+                move |index| {
+                    choice_event.send(FormEvent::RoamingKeyChanged(if index == 0 {
+                        RoamingKeyChoice::CreateNew
+                    } else {
+                        RoamingKeyChoice::Existing
+                    }))
+                },
+            ),
+            WizardPage::UsbMethod => super::choice_group::choice_group(
+                "profile-setup-usb-method",
+                [ui_text::SETUP_USB_PASSKEY, ui_text::SETUP_USB_PIV],
+                Some(usize::from(state.using_piv())),
+                move |index| {
+                    on_event.send(FormEvent::UsbMethodSelected(if index == 1 {
+                        UsbKeyMethod::Piv
+                    } else {
+                        UsbKeyMethod::Passkey
+                    }))
+                },
+            ),
+            WizardPage::Source => super::choice_group::choice_group(
+                "profile-setup-location",
+                [ui_text::SETUP_PHONE, ui_text::SETUP_USB],
+                match state.location() {
+                    RoamingKeyLocation::PhoneOrTablet => Some(0),
+                    RoamingKeyLocation::SecurityKey => Some(1),
+                },
+                move |i| {
+                    on_event.send(FormEvent::LocationChanged(if i == 0 {
+                        RoamingKeyLocation::PhoneOrTablet
+                    } else {
+                        RoamingKeyLocation::SecurityKey
+                    }))
+                },
+            ),
+            WizardPage::PhonePreparation => {
+                use windows_reactor::{GridChildExt, GridLength, grid};
+                let rows = ui_text::SETUP_PHONE_INSTRUCTIONS
+                    .into_iter()
+                    .zip(["\u{E702}", "\u{ED14}", "\u{E8EA}"])
+                    .map(|((title, description), glyph)| {
+                        let labels = vstack((
+                            text_block(title).semibold().wrap(),
+                            text_block(description)
+                                .wrap()
+                                .foreground(ThemeRef::SecondaryText),
+                        ))
+                        .spacing(4.0);
+                        Element::from(
+                            grid((
+                                text_block(glyph)
+                                    .font_family("Segoe MDL2 Assets")
+                                    .font_size(22.0)
+                                    .foreground(ThemeRef::AccentText),
+                                border(labels).grid_column(1),
+                            ))
+                            .columns([GridLength::Pixel(40.0), GridLength::STAR]),
+                        )
                     })
-                    .on_selection_changed(move |index| {
-                        format_event.send(FormEvent::SignatureAlgorithmChanged(match index {
-                            0 => SshSignatureAlgorithm::EcdsaSha2NistP256,
-                            1 => SshSignatureAlgorithm::EcdsaSha2NistP384,
-                            _ => SshSignatureAlgorithm::SkEcdsaSha2NistP256,
-                        }))
-                    }),
-                ))
-                .spacing(10.0),
-            )
-            .header(ui_text::PROFILE_SETUP_ADVANCED)
-            .automation_id("profile-setup-advanced-settings")
-            .expanded(advanced_settings)
-            .on_expanding(move |expanded| {
-                if expanded != advanced_settings {
-                    expanded_event.send(FormEvent::AdvancedSettingsToggled);
-                }
-            }),
+                    .collect::<Vec<_>>();
+                vstack(rows).spacing(24.0).into()
+            }
+            WizardPage::Device => {
+                let enabled = state.local_auth();
+                let toggle = ToggleSwitch::new(enabled)
+                    .automation_id("profile-setup-local-auth")
+                    .automation_name(ui_text::SETUP_LOCAL_AUTH)
+                    .on_content(ui_text::SETUP_LOCAL_AUTH)
+                    .off_content(ui_text::SETUP_LOCAL_AUTH)
+                    .on_toggled(move |value| {
+                        if value != enabled {
+                            on_event.send(FormEvent::LocalAuthenticationToggled);
+                        }
+                    });
+                let help = text_block(ui_text::SETUP_AUTH_WINDOWS)
+                    .foreground(ThemeRef::SecondaryText)
+                    .wrap();
+                vstack((toggle, help)).spacing(4.0).into()
+            }
+            _ => Element::Empty,
+        };
+        vstack((
+            text_block(state.guidance())
+                .wrap()
+                .foreground(ThemeRef::SecondaryText),
+            state
+                .question()
+                .map(|question| Element::from(text_block(question).semibold().wrap()))
+                .unwrap_or(Element::Empty),
+            border(page).with_key(format!("{:?}", state.page())),
             cancelled,
             error,
         ))

@@ -71,7 +71,9 @@ impl ProfileSetupInteractionPage {
                 self.waiting.stop();
                 self.pin.cancel_pending();
             }
-            Presentation::Preparing { .. } | Presentation::Cancelling => {
+            Presentation::WaitingForPiv { .. }
+            | Presentation::Preparing { .. }
+            | Presentation::Cancelling => {
                 self.pin.cancel_pending();
                 self.waiting.render(presentation);
                 self.waiting.header.heading.set_label(&presentation.title());
@@ -98,10 +100,9 @@ impl ProfileSetupInteractionPage {
                     .header
                     .heading
                     .set_label(&presentation.stage_title());
-                self.pin
-                    .header
-                    .body
-                    .set_label(&presentation.stage_description());
+                let description = presentation.stage_description();
+                self.pin.header.body.set_label(&description);
+                self.pin.header.body.set_visible(!description.is_empty());
                 self.root.set_visible_child(self.pin.widget());
                 self.pin.focus();
             }
@@ -176,7 +177,7 @@ mod tests {
                             keyringd_fido_client::InteractionId::new(
                                 keyringd_fido_client::OperationId::new(1),
                                 sequence,
-                            )
+                            ).into()
                         };
                         let pin_presentation = |request_id| ProfileSetupInteractionPresentation::SecurityKeyPin {
                             request_id,

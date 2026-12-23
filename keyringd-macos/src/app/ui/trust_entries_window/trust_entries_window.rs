@@ -193,15 +193,15 @@ impl TrustEntriesWindow {
             description: ui_text::TRUST_ENTRIES_SECURE_ENCLAVE_KEY_DESCRIPTION,
             value: state.value(TrustEntryKind::DeviceKey),
         });
-        let passkey_entry = self.entry(TrustEntryViewProps {
-            kind: TrustEntryKind::RoamingKey,
-            description: ui_text::TRUST_ENTRIES_PASSKEY_DESCRIPTION,
-            value: state.value(TrustEntryKind::RoamingKey),
+        let roaming_key_entry = self.entry(TrustEntryViewProps {
+            kind: state.roaming_kind(),
+            description: ui_text::TRUST_ENTRIES_ROAMING_KEY_DESCRIPTION,
+            value: state.value(state.roaming_kind()),
         });
         let copy_both = self.button(
-            TrustEntryKind::DirectKeys.copy_label(),
+            state.direct_kind().copy_label(),
             "trust-entries.copy-direct-keys",
-            TrustEntriesEvent::CopyRequested(TrustEntryKind::DirectKeys),
+            TrustEntriesEvent::CopyRequested(state.direct_kind()),
         );
         let direct_actions = Layout::actions(&[&copy_both], mtm);
         let direct_group = Layout::group(
@@ -209,7 +209,7 @@ impl TrustEntriesWindow {
                 &direct_title,
                 &direct_description,
                 device_entry.view(),
-                passkey_entry.view(),
+                roaming_key_entry.view(),
                 &direct_actions,
             ],
             false,
@@ -251,15 +251,18 @@ impl TrustEntriesWindow {
         Layout::pin(&stack, &self.content, 28.0, 28.0, 20.0, 28.0);
         Layout::width(&stack, 704.0);
         self.entry_views
-            .extend([ca_entry, device_entry, passkey_entry]);
+            .extend([ca_entry, device_entry, roaming_key_entry]);
         Layout::fit_window(&self.content);
     }
     fn entry(&self, props: TrustEntryViewProps) -> TrustEntryView {
         let identifier = match props.kind {
             TrustEntryKind::CertificateAuthority => "trust-entries.copy-ca",
             TrustEntryKind::DeviceKey => "trust-entries.copy-device-key",
-            TrustEntryKind::RoamingKey => "trust-entries.copy-passkey",
-            TrustEntryKind::DirectKeys => "trust-entries.copy-direct-keys",
+            TrustEntryKind::PivKey => "trust-entries.copy-piv",
+            TrustEntryKind::Passkey => "trust-entries.copy-passkey",
+            TrustEntryKind::DeviceAndPiv | TrustEntryKind::DeviceAndPasskey => {
+                "trust-entries.copy-direct-keys"
+            }
         };
         TrustEntryView::render(props, self.events.clone(), identifier, self.mtm)
     }

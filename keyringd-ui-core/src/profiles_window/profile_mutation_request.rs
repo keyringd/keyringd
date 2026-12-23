@@ -10,13 +10,14 @@ pub struct ProfileMutationRequest {
 }
 
 impl ProfileMutationRequest {
-    pub async fn execute<D, F>(
+    pub async fn execute<D, F, P>(
         self,
-        application: Arc<KeyringdApplication<D, F>>,
+        application: Arc<KeyringdApplication<D, F, P>>,
     ) -> ProfilesWindowEvent
     where
         D: DeviceKeyService + 'static,
         F: PasskeyService + 'static,
+        P: keyringd_core::service::PivService + 'static,
     {
         ProfilesWindowEvent::MutationFinished {
             request_id: self.id,
@@ -46,6 +47,7 @@ mod tests {
                         SoftwareDeviceKey::generating(),
                         TestPasskeyService::default(),
                         initial_store.clone(),
+                        keyringd_core::test_support::TestPivService,
                     )
                     .unwrap();
                     let profile = application
@@ -53,8 +55,7 @@ mod tests {
                             &Default::default(),
                             &Default::default(),
                             ProfileSetupRequest::new("Original".into(), RoamingKeyChoice::CreateNew),
-                            |_| {},
-                            keyringd_core::test_support::reject_credential_selection,
+                            keyringd_core::test_support::default_setup_interaction(),
                         )
                         .await
                         .unwrap();
@@ -63,6 +64,7 @@ mod tests {
                         SoftwareDeviceKey::generating(),
                         TestPasskeyService::default(),
                         Arc::new(store),
+                        keyringd_core::test_support::TestPivService,
                     )
                     .unwrap();
                     let request = ProfileMutationRequest {

@@ -86,6 +86,17 @@ fn verify_p384_passkey_signature(public_key: &[u8], signature: &SshSignature, me
     verifier.verify(&signed_data, &signature).unwrap();
 }
 
+fn passkey_setup(
+    choice: RoamingKeyChoice,
+    signature_algorithm: SshSignatureAlgorithm,
+) -> crate::application::RoamingKeySetup {
+    crate::application::RoamingKeySetup::passkey(
+        choice,
+        crate::application::RoamingKeyLocation::default(),
+        signature_algorithm,
+    )
+}
+
 keyringd_testkit::scenario! {
     group "Device Key protection integration" {
         case "Protection changes persist the backend key while preserving the Passkey" {
@@ -102,17 +113,15 @@ use crate::model::device_key::LocalAuthentication;
                     };
                     let store = Arc::new(MemoryProfileRepository::default());
                     let application =
-                        KeyringdApplication::new(device_service, TestPasskeyService::new(), store.clone())
+                        KeyringdApplication::new(device_service, TestPasskeyService::new(), store.clone(), crate::test_support::TestPivService)
                             .unwrap();
-                    let mut request = ProfileSetupRequest::new("Policy".into(), RoamingKeyChoice::CreateNew);
-                    request.device_key_signature_algorithm = SshSignatureAlgorithm::SkEcdsaSha2NistP256;
+                    let request = ProfileSetupRequest::new("Policy".into(), RoamingKeyChoice::CreateNew);
                     let original = application
                         .setup_profile(
                             &Default::default(),
                             &Default::default(),
                             request,
-                            |_| {},
-                            crate::test_support::reject_credential_selection,
+                            crate::test_support::setup_with_device_algorithm(SshSignatureAlgorithm::SkEcdsaSha2NistP256),
                         )
                         .await
                         .unwrap();
@@ -197,17 +206,16 @@ keyringd_testkit::scenario! {
                         device_service.clone(),
                         TestPasskeyService::new(),
                         store.clone(),
+                        crate::test_support::TestPivService,
                     )
                     .unwrap();
-                    let mut request = ProfileSetupRequest::new("Work".into(), RoamingKeyChoice::CreateNew);
-                    request.device_key_signature_algorithm = format.clone();
+                    let request = ProfileSetupRequest::new("Work".into(), RoamingKeyChoice::CreateNew);
                     let profile = application
                         .setup_profile(
                             &Default::default(),
                             &Default::default(),
                             request,
-                            |_| {},
-                            crate::test_support::reject_credential_selection,
+                            crate::test_support::setup_with_device_algorithm(format.clone()),
                         )
                         .await
                         .unwrap();
@@ -312,7 +320,7 @@ keyringd_testkit::scenario! {
                     drop(handler);
                     drop(application);
                     let restored =
-                        KeyringdApplication::new(device_service, TestPasskeyService::new(), store).unwrap();
+                        KeyringdApplication::new(device_service, TestPasskeyService::new(), store, crate::test_support::TestPivService).unwrap();
                     let restored = restored.profiles().remove(0);
                     assert_eq!(restored.device_key().signature_algorithm(), format);
                     assert_eq!(
@@ -330,10 +338,10 @@ keyringd_testkit::scenario! {
         case "New profiles default to ecdsa device signatures and security key passkey signatures" {
             verify "new profiles default to ecdsa device signatures and security key passkey signatures" {
                 let request = ProfileSetupRequest::new("Work".into(), RoamingKeyChoice::CreateNew);
-                assert_eq!(request.device_key_signature_algorithm, SshSignatureAlgorithm::EcdsaSha2NistP256);
+                assert_eq!(crate::application::DeviceKeySetupConfig::default().signature_algorithm, SshSignatureAlgorithm::EcdsaSha2NistP256);
                 assert_eq!(
-                    request.roaming_key_signature_algorithm,
-                    SshSignatureAlgorithm::SkEcdsaSha2NistP256
+                    request.roaming_key,
+                    passkey_setup(RoamingKeyChoice::CreateNew, SshSignatureAlgorithm::SkEcdsaSha2NistP256)
                 );
             }
         }
@@ -342,10 +350,10 @@ keyringd_testkit::scenario! {
 
 keyringd_testkit::scenario! {
     group "SSH signature format integration" {
-        case "Rejects unsupported signature algorithms before contacting authenticator" {
+        case "Rejects unsupported Roaming Key algorithms before contacting authenticator" {
             async: tokio;
             timeout: std::time::Duration::from_secs(10);
-            verify "rejects unsupported signature algorithms before contacting authenticator" {
+            verify "rejects unsupported Roaming Key algorithms before contacting authenticator" {
                 use crate::application::ProfileSetupFailure;
                 use crate::application::{ApplicationError, OperationRejectionReason};
                 use crate::test_support::{MockDeviceKeyService, MockPasskeyService};
@@ -354,30 +362,28 @@ keyringd_testkit::scenario! {
                     MockDeviceKeyService::new(),
                     MockPasskeyService::new(),
                     Arc::new(MemoryProfileRepository::default()),
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
                 for choice in [RoamingKeyChoice::CreateNew, RoamingKeyChoice::Existing] {
-                  for (roaming_key_algorithm, device_algorithm, reason) in [
-                    (SshSignatureAlgorithm::EcdsaSha2NistP256, SshSignatureAlgorithm::EcdsaSha2NistP256, OperationRejectionReason::UnsupportedRoamingKeySignatureAlgorithm),
-                    (SshSignatureAlgorithm::Unsupported("unknown".into()), SshSignatureAlgorithm::EcdsaSha2NistP256, OperationRejectionReason::UnsupportedRoamingKeySignatureAlgorithm),
-                    (SshSignatureAlgorithm::SkEcdsaSha2NistP256, SshSignatureAlgorithm::Unsupported("unknown".into()), OperationRejectionReason::UnsupportedDeviceKeySignatureAlgorithm),
+                  for roaming_key_algorithm in [
+                    SshSignatureAlgorithm::EcdsaSha2NistP256,
+                    SshSignatureAlgorithm::Unsupported("unknown".into()),
                   ] {
                     let mut request = ProfileSetupRequest::new("Work".into(), choice);
-                    request.roaming_key_signature_algorithm = roaming_key_algorithm;
-                    request.device_key_signature_algorithm = device_algorithm;
+                    request.roaming_key = passkey_setup(RoamingKeyChoice::CreateNew, roaming_key_algorithm);
                     assert!(matches!(
                         application
                             .setup_profile(
                                 &Default::default(),
                                 &Default::default(),
                                 request,
-                                |_| {},
-                                crate::test_support::reject_credential_selection,
+                                crate::test_support::default_setup_interaction(),
                             )
                             .await,
                         Err(ProfileSetupFailure::Failed(ApplicationError::OperationRejected(
                                 rejection
-                            ))) if rejection == reason
+                            ))) if rejection == OperationRejectionReason::UnsupportedRoamingKeySignatureAlgorithm
                     ));
                   }
                 }
@@ -396,30 +402,29 @@ keyringd_testkit::scenario! {
                     SoftwareDeviceKey::generating(),
                     TestPasskeyService::new(),
                     Arc::new(MemoryProfileRepository::default()),
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
                 let mut request = ProfileSetupRequest::new("WebAuthn passkey".into(), RoamingKeyChoice::CreateNew);
-                request.roaming_key_signature_algorithm = SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256;
+                request.roaming_key = passkey_setup(RoamingKeyChoice::CreateNew, SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256);
                 let original = application
                     .setup_profile(
                         &Default::default(),
                         &Default::default(),
                         request,
-                        |_| {},
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::default_setup_interaction(),
                     )
                     .await
                     .unwrap();
                 let mut recovery =
                     ProfileSetupRequest::new("Recovered WebAuthn passkey".into(), RoamingKeyChoice::Existing);
-                recovery.roaming_key_signature_algorithm = original.roaming_key().signature_algorithm();
+                recovery.roaming_key = passkey_setup(RoamingKeyChoice::Existing, original.roaming_key().signature_algorithm());
                 let recovered = application
                     .setup_profile(
                         &Default::default(),
                         &Default::default(),
                         recovery,
-                        |_| {},
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::default_setup_interaction(),
                     )
                     .await
                     .unwrap();
@@ -477,12 +482,12 @@ keyringd_testkit::scenario! {
                         let store = Arc::new(MemoryProfileRepository::default());
                         let application = KeyringdApplication::new(
                             SoftwareDeviceKey::generating(), fido, store.clone(),
+                            crate::test_support::TestPivService,
                         ).unwrap();
                         let mut request = ProfileSetupRequest::new("P-384 Passkey".into(), RoamingKeyChoice::CreateNew);
-                        request.roaming_key_signature_algorithm = format.clone();
+                        request.roaming_key = passkey_setup(RoamingKeyChoice::CreateNew, format.clone());
                         let original = application.setup_profile(
-                            &Default::default(), &Default::default(), request, |_| {},
-                            crate::test_support::reject_credential_selection,
+                            &Default::default(), &Default::default(), request, crate::test_support::default_setup_interaction(),
                         ).await.unwrap();
                         assert_eq!(original.roaming_key().signature_algorithm(), format);
                         assert_eq!(original.roaming_key().public_key().len(), 97);
@@ -517,11 +522,10 @@ keyringd_testkit::scenario! {
 
                         let mut recovery = ProfileSetupRequest::new("Recovered P-384 Passkey".into(), RoamingKeyChoice::Existing);
                         if format.is_webauthn_sk_ecdsa() {
-                            recovery.roaming_key_signature_algorithm = SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256;
+                            recovery.roaming_key = passkey_setup(RoamingKeyChoice::Existing, SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256);
                         }
                         let recovered = application.setup_profile(
-                            &Default::default(), &Default::default(), recovery, |_| {},
-                            crate::test_support::reject_credential_selection,
+                            &Default::default(), &Default::default(), recovery, crate::test_support::default_setup_interaction(),
                         ).await.unwrap();
                         assert_eq!(recovered.roaming_key().public_key(), original.roaming_key().public_key());
                         assert_eq!(recovered.roaming_key().signature_algorithm(), format);
@@ -529,6 +533,7 @@ keyringd_testkit::scenario! {
 
                         let restored = KeyringdApplication::new(
                             SoftwareDeviceKey::generating(), TestPasskeyService::new(), store,
+                            crate::test_support::TestPivService,
                         ).unwrap();
                         let saved = restored.profile(original.id()).unwrap();
                         assert_eq!(saved.roaming_key().signature_algorithm(), format);
@@ -625,10 +630,14 @@ use crate::service::DeviceKeyProtectionChange;
                     for replaces_key in [false, true] {
                         let service = if replaces_key { SoftwareDeviceKey::generating() } else { SoftwareDeviceKey::new(11, b"fixed-key") };
                         let fido = Arc::new(TestPasskeyService::new());
-                        let initial = KeyringdApplication::new(service.clone(), fido.clone(), Arc::new(MemoryProfileRepository::default())).unwrap();
-                        let mut request = ProfileSetupRequest::new("Application".into(), RoamingKeyChoice::CreateNew);
-                        request.device_key_signature_algorithm = algorithm.clone();
-                        let mut profile = initial.setup_profile(&Default::default(), &Default::default(), request, |_| {}, crate::test_support::reject_credential_selection).await.unwrap();
+                        let initial = KeyringdApplication::new(service.clone(), fido.clone(), Arc::new(MemoryProfileRepository::default()), crate::test_support::TestPivService).unwrap();
+                        let request = ProfileSetupRequest::new("Application".into(), RoamingKeyChoice::CreateNew);
+                        let mut profile = initial.setup_profile(
+                            &Default::default(),
+                            &Default::default(),
+                            request,
+                            crate::test_support::setup_with_device_algorithm(algorithm.clone()),
+                        ).await.unwrap();
                         let original = profile.device_key();
                         let mut body = original.certificate().body().clone();
                         let SshCertificateBody::SkEcdsa(subject) = &mut body else { unreachable!() };
@@ -644,7 +653,7 @@ use crate::service::DeviceKeyProtectionChange;
                         profile.replace_device_key(key);
                         let id = profile.id().clone();
                         let store = Arc::new(MemoryProfileRepository::with_state(ProfilesDocument { profiles: vec![profile], ..Default::default() }));
-                        let app = KeyringdApplication::new(service, fido.clone(), store.clone()).unwrap();
+                        let app = KeyringdApplication::new(service, fido.clone(), store.clone(), crate::test_support::TestPivService).unwrap();
                         if !replaces_key { fido.set_mode(TestFidoMode::Failure); }
                         app.change_device_key_protection(&Default::default(), &id, DeviceKeyProtectionChange::Enable).await.unwrap();
                         let updated = app.profile(&id).unwrap();

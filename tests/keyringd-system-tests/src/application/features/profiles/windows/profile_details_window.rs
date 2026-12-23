@@ -31,9 +31,10 @@ impl<'a> ProfileDetailsWindow<'a> {
                 &self.window,
                 "SSH authentication signature format (Device Key)",
             )?,
+            roaming_key: self.driver.detail_value(&self.window, "Roaming Key")?,
             ca_signature_algorithm: self
                 .driver
-                .detail_value(&self.window, "SSH CA signature format (Passkey)")?,
+                .detail_value(&self.window, "SSH CA signature format (Roaming Key)")?,
             protection: self
                 .driver
                 .detail_value(&self.window, "Local authentication")?,

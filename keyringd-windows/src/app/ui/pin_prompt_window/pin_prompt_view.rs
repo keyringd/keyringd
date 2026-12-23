@@ -4,10 +4,10 @@ use keyringd_ui_core::pin_prompt_window::{
 use keyringd_ui_core::runtime::UiEventTarget;
 use keyringd_ui_core::text as ui_text;
 use windows_reactor::{
-    BackgroundExt, Element, GridChildExt, GridLength, HorizontalAlignment, InputExt, KeyExt,
-    KeyboardAccelerator, LayoutExt, PaddingExt, PasswordBox, RenderCx, TextStyleExt, ThemeRef,
-    Thickness, Updater, VirtualKey, VirtualKeyModifiers, border, button, component, grid, hstack,
-    scroll_viewer, text_block, vstack,
+    AccessibilityExt, BackgroundExt, Element, GridChildExt, GridLength, HorizontalAlignment,
+    InputExt, KeyExt, KeyboardAccelerator, LayoutExt, PaddingExt, PasswordBox, RenderCx,
+    TextStyleExt, ThemeRef, Thickness, Updater, VirtualKey, VirtualKeyModifiers, border, button,
+    component, grid, hstack, scroll_viewer, text_block, vstack,
 };
 
 /// Owns PIN input and validation independently of its containing native window.
@@ -16,7 +16,7 @@ pub(in crate::app::ui) struct PinPromptView;
 impl PinPromptView {
     pub(in crate::app::ui) fn render(
         kind: &SecurityKeyPinPrompt,
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: keyringd_ui_core::key_operation::KeyInteractionId,
         dismissed: bool,
         completion: UiEventTarget<PinPromptCommand>,
     ) -> Element {
@@ -44,10 +44,11 @@ impl PinPromptView {
                 }
             }
         });
-        let pin_set_state = set_state.clone();
-        let pin_completion = completion.clone();
-        let confirmation_set_state = set_state.clone();
-        let confirmation_completion = completion.clone();
+        let mut content = Self::fields(kind, &state, &set_state, &completion);
+        content.insert(
+            0,
+            text_block(kind.heading()).font_size(24.0).semibold().into(),
+        );
         let submit_set_state = set_state.clone();
         let submit_completion = completion.clone();
         let cancel_set_state = set_state.clone();
@@ -56,55 +57,6 @@ impl PinPromptView {
         let enter_completion = completion.clone();
         let escape_set_state = set_state;
         let escape_completion = completion;
-        let heading = keyringd_ui_core::pin_prompt_window::pin_heading(kind.is_new());
-        let explanation = keyringd_ui_core::pin_prompt_window::pin_explanation(
-            kind.reason(),
-            kind.minimum_length(),
-            kind.attempts_left(),
-        );
-        let mut content: Vec<Element> = vec![
-            text_block(heading).font_size(24.0).semibold().into(),
-            text_block(explanation)
-                .wrap()
-                .foreground(ThemeRef::SecondaryText)
-                .into(),
-            PasswordBox::new()
-                .value(state.pin())
-                .header(ui_text::PIN_PROMPT_PIN_LABEL)
-                .placeholder_text(ui_text::PIN_PROMPT_PIN_LABEL)
-                .on_password_changed(move |pin| {
-                    Self::dispatch(
-                        &pin_set_state,
-                        &pin_completion,
-                        PinPromptEvent::PinChanged(pin),
-                    )
-                })
-                .into(),
-        ];
-        if state.requires_confirmation() {
-            content.push(
-                PasswordBox::new()
-                    .value(state.confirmation())
-                    .header(ui_text::PIN_PROMPT_CONFIRM_PIN_LABEL)
-                    .placeholder_text(ui_text::PIN_PROMPT_CONFIRM_PIN_LABEL)
-                    .on_password_changed(move |confirmation| {
-                        Self::dispatch(
-                            &confirmation_set_state,
-                            &confirmation_completion,
-                            PinPromptEvent::ConfirmationChanged(confirmation),
-                        )
-                    })
-                    .into(),
-            );
-        }
-        if let Some(message) = state.validation_message() {
-            content.push(
-                text_block(message)
-                    .wrap()
-                    .foreground(ThemeRef::SecondaryText)
-                    .into(),
-            );
-        }
         let body = scroll_viewer(
             vstack(content)
                 .spacing(16.0)
@@ -113,7 +65,7 @@ impl PinPromptView {
         .grid_row(0);
         let footer = border(
             hstack((
-                button(ui_text::CONTINUE)
+                button(kind.submit_label())
                     .accent()
                     .min_width(88.0)
                     .enabled(state.can_submit())
@@ -172,7 +124,69 @@ impl PinPromptView {
             .into()
     }
 
-    pub(super) fn dispatch(
+    // The standalone prompt and setup wizard each supply their own frame and actions.
+    pub(in crate::app::ui) fn fields(
+        kind: &SecurityKeyPinPrompt,
+        state: &PinPromptState,
+        set_state: &Updater<PinPromptState>,
+        completion: &UiEventTarget<PinPromptCommand>,
+    ) -> Vec<Element> {
+        let pin_set_state = set_state.clone();
+        let pin_completion = completion.clone();
+        let confirmation_set_state = set_state.clone();
+        let confirmation_completion = completion.clone();
+        let explanation = keyringd_ui_core::pin_prompt_window::pin_explanation(
+            kind.reason(),
+            kind.minimum_length(),
+            kind.attempts_left(),
+        );
+        let mut content: Vec<Element> = vec![
+            text_block(explanation)
+                .automation_id("profile-setup-interaction")
+                .wrap()
+                .foreground(ThemeRef::SecondaryText)
+                .into(),
+            PasswordBox::new()
+                .value(state.pin())
+                .header(kind.field_label())
+                .placeholder_text(kind.field_label())
+                .on_password_changed(move |pin| {
+                    Self::dispatch(
+                        &pin_set_state,
+                        &pin_completion,
+                        PinPromptEvent::PinChanged(pin),
+                    )
+                })
+                .into(),
+        ];
+        if state.requires_confirmation() {
+            content.push(
+                PasswordBox::new()
+                    .value(state.confirmation())
+                    .header(ui_text::PIN_PROMPT_CONFIRM_PIN_LABEL)
+                    .placeholder_text(ui_text::PIN_PROMPT_CONFIRM_PIN_LABEL)
+                    .on_password_changed(move |confirmation| {
+                        Self::dispatch(
+                            &confirmation_set_state,
+                            &confirmation_completion,
+                            PinPromptEvent::ConfirmationChanged(confirmation),
+                        )
+                    })
+                    .into(),
+            );
+        }
+        if let Some(message) = state.validation_message() {
+            content.push(
+                text_block(message)
+                    .wrap()
+                    .foreground(ThemeRef::SecondaryText)
+                    .into(),
+            );
+        }
+        content
+    }
+
+    pub(in crate::app::ui) fn dispatch(
         set_state: &Updater<PinPromptState>,
         completion: &UiEventTarget<PinPromptCommand>,
         event: PinPromptEvent,

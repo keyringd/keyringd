@@ -12,10 +12,11 @@ use std::rc::Rc;
 
 pub(super) struct ProfileSetupPinView {
     widget: gtk4::Widget,
+    continue_pin: gtk4::Button,
     pub(super) cancel: gtk4::Button,
     pub(super) header: PageHeaderView,
     view: Rc<PinPromptView>,
-    request_id: Rc<Cell<Option<keyringd_fido_client::InteractionId>>>,
+    request_id: Rc<Cell<Option<keyringd_ui_core::key_operation::KeyInteractionId>>>,
 }
 
 impl ProfileSetupPinView {
@@ -70,6 +71,7 @@ impl ProfileSetupPinView {
         page.add_bottom_bar(&actions);
         Self {
             widget: page.upcast(),
+            continue_pin,
             cancel,
             header,
             view,
@@ -91,12 +93,11 @@ impl ProfileSetupPinView {
     pub(super) fn render(
         &self,
         prompt: &SecurityKeyPinPrompt,
-        request_id: Option<keyringd_fido_client::InteractionId>,
+        request_id: Option<keyringd_ui_core::key_operation::KeyInteractionId>,
     ) {
         self.widget
-            .update_property(&[gtk4::accessible::Property::Label(
-                keyringd_ui_core::pin_prompt_window::pin_heading(prompt.is_new()),
-            )]);
+            .update_property(&[gtk4::accessible::Property::Label(prompt.heading())]);
+        self.continue_pin.set_label(prompt.submit_label());
         self.view.render(prompt);
         if self.request_id.replace(request_id) != request_id {
             self.view.restart();

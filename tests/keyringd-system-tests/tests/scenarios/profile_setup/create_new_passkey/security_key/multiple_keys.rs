@@ -1,9 +1,7 @@
+use keyringd_system_tests::application::features::profile_setup::CompletionPageDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupStep;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
-use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
-};
 
 use crate::scenario_steps;
 use keyringd_system_tests::application::{ApplicationConfiguration, SystemTestApplication};
@@ -45,19 +43,7 @@ scenario! {
                     "selected-key",
                 )
                 .unwrap();
-                scenario_steps::profile_setup::transport_choices::assert_creation(&mut environment)
-                    .unwrap();
-                environment
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+
                 scenario_steps::profile_setup::security_key::wait_for_selection(&mut environment)
                     .unwrap();
                 scenario_steps::profile_setup::security_key::capture_prompt(
@@ -156,17 +142,7 @@ scenario! {
                     "recovered-selected-key",
                 )
                 .unwrap();
-                environment
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+                scenario_steps::profile_setup::form::create_device_key(&mut environment, false).unwrap();
                 environment
                     .application()
                     .profile_setup_window()

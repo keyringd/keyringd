@@ -1,10 +1,10 @@
+use crate::scenario_steps::profile_setup::form::capture_page;
 use keyringd_system_tests::application::ApplicationConfiguration;
 use keyringd_system_tests::application::SystemTestApplication;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
 use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileFormPageDriver, ProfileSetupInteractionPageDriver,
-    ProfileSetupQrViewDriver,
+    CompletionPageDriver, ProfileFormPageDriver,
 };
 
 use crate::scenario_steps;
@@ -28,7 +28,7 @@ scenario! {
                 .open()
                 .unwrap();
         }
-        when "Enter a name with a space to open advanced settings" {
+        when "Enter a name with surrounding spaces" {
             environment
                 .application()
                 .profile_setup_window()
@@ -42,38 +42,60 @@ scenario! {
                 .application()
                 .capture_screenshot("Profile setup page")
                 .unwrap();
-            environment
-                .application()
-                .profile_setup_window()
-                .wizard()
-                .unwrap()
-                .profile_form_page()
-                .unwrap()
-                .show_advanced_settings()
-                .unwrap();
-            environment
-                .application()
-                .capture_screenshot("Profile advanced settings")
-                .unwrap();
-            scenario_steps::profile_setup::form::submit_creation(&mut environment, " Work ")
-                .unwrap();
+
+            scenario_steps::profile_setup::form::submit(&mut environment).unwrap();
         }
-        then "Shows how to create a new Passkey" {
-            scenario_steps::profile_setup::transport_choices::assert_creation(&mut environment)
-                .unwrap();
+        then "Choose to create a Roaming Key and inspect the default CA options" {
+            capture_page(&mut environment, "Set up your Roaming Key", "Key intent").unwrap();
+            {
+                let mut window = environment.application().profile_setup_window();
+                let mut wizard = window.wizard().unwrap();
+                let mut form = wizard.profile_form_page().unwrap();
+                form.select_new_passkey().unwrap();
+                form.submit().unwrap();
+            }
+            capture_page(&mut environment, "Where do you want to create your Roaming Key?", "Roaming Key location").unwrap();
+            {
+                let mut window = environment.application().profile_setup_window();
+                let mut wizard = window.wizard().unwrap();
+                let mut form = wizard.profile_form_page().unwrap();
+                form.select_location(false).unwrap();
+                form.submit().unwrap();
+                form.select_usb_method(true).unwrap();
+                form.show_ca_settings().unwrap();
+                form.capture_settings("PIV CA advanced settings").unwrap();
+                form.close_settings(false).unwrap();
+            }
+            capture_page(&mut environment, "How do you want to use your security key?", "USB key method").unwrap();
+            {
+                let mut window = environment.application().profile_setup_window();
+                let mut wizard = window.wizard().unwrap();
+                let form = wizard.profile_form_page().unwrap();
+                form.select_usb_method(false).unwrap();
+                form.show_ca_settings().unwrap();
+                form.capture_settings("CA advanced settings").unwrap();
+                form.close_settings(true).unwrap();
+            }
         }
-        when "Select and Approve Security Key" {
-            environment
-                .application()
-                .profile_setup_window()
-                .wizard()
-                .unwrap()
-                .interaction_page()
-                .unwrap()
-                .qr_view()
-                .unwrap()
-                .press_use_security_key()
-                .unwrap();
+        when "Register with the default CA format" {
+            scenario_steps::profile_setup::form::submit(&mut environment).unwrap();
+        }
+        then "Device Key settings follow registration" {
+            capture_page(&mut environment, "Set up your Device Key", "Device Key settings").unwrap();
+            let mut window = environment.application().profile_setup_window();
+            let mut wizard = window.wizard().unwrap();
+            let form = wizard.profile_form_page().unwrap();
+            #[cfg(target_os = "macos")]
+            form.toggle_local_authentication(true).unwrap();
+            form.show_advanced_settings().unwrap();
+            form.capture_settings("Device Key advanced settings").unwrap();
+            form.select_p384_signature_format().unwrap();
+            form.close_settings(false).unwrap();
+            #[cfg(target_os = "macos")]
+            form.toggle_local_authentication(false).unwrap();
+        }
+        when "Create the Device Key with the default format" {
+            scenario_steps::profile_setup::form::create_device_key(&mut environment, false).unwrap();
         }
         then "Profile name and available operations are displayed on the completion screen" {
             let completed = environment
@@ -117,6 +139,9 @@ scenario! {
             let stored = environment.application().stored_profiles().unwrap();
             assert_eq!(stored.len(), 1);
             assert_eq!(stored[0]["displayName"], "Work");
+            assert!(environment.application().agent_identities().unwrap().iter().any(|identity|
+                identity.algorithm == "ecdsa-sha2-nistp256-cert-v01@openssh.com"
+            ), "Cancelling Advanced must retain the default Device Key format");
             environment
                 .application()
                 .capture_screenshot("Created normalized profile")

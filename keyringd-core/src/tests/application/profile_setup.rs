@@ -1,7 +1,6 @@
 use super::fixture::*;
 use crate::application::ProfileSetupFailure;
 use crate::application::ProfileSetupProgress;
-use crate::model::roaming_key::CredentialId;
 use crate::test_support::cancelled_fido;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
@@ -39,6 +38,7 @@ keyringd_testkit::scenario! {
                     crate::test_support::successful_device_keys(),
                     fido,
                     Arc::new(MemoryRepository::default()),
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
             }
@@ -48,8 +48,7 @@ keyringd_testkit::scenario! {
                         &Default::default(),
                         &Default::default(),
                         ProfileSetupRequest::new("Protected".into(), RoamingKeyChoice::CreateNew),
-                        |_| {},
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::default_setup_interaction(),
                     )
                     .await;
             }
@@ -83,15 +82,14 @@ keyringd_testkit::scenario! {
                 let mut keys = MockDeviceKeyService::new();
                 keys.expect_generate_key().never();
                 let store = Arc::new(MemoryRepository::default());
-                let application = KeyringdApplication::new(keys, fido, store.clone()).unwrap();
+                let application = KeyringdApplication::new(keys, fido, store.clone(), crate::test_support::TestPivService).unwrap();
             }
             when "a new profile is requested" {
                 let result = application.setup_profile(
                     &Default::default(),
                     &Default::default(),
                     ProfileSetupRequest::new("Test".into(), RoamingKeyChoice::CreateNew),
-                    |_| {},
-                    crate::test_support::reject_credential_selection,
+                    crate::test_support::default_setup_interaction(),
                 ).await;
             }
             then "setup rejects the authenticator response without provisioning or publishing a profile" {
@@ -145,7 +143,7 @@ keyringd_testkit::scenario! {
                     store.set_save_failure(matches!(operation_error, ApplicationError::ProfileRepository(_)));
                     let fido = Arc::new(TestPasskeyService::new());
                     let application =
-                        KeyringdApplication::new(device_keys, fido.clone(), store.clone()).unwrap();
+                        KeyringdApplication::new(device_keys, fido.clone(), store.clone(), crate::test_support::TestPivService).unwrap();
 
                     let log = tempfile::NamedTempFile::new().unwrap();
                     let subscriber = tracing_subscriber::fmt()
@@ -159,12 +157,15 @@ keyringd_testkit::scenario! {
                             &Default::default(),
                             &cancellation,
                             ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
-                            |step| {
-                                if fail_certificate && step == ProfileSetupProgress::ProvisioningDeviceKey {
-                                    fido.set_mode(TestFidoMode::NoCredentials);
-                                }
-                            },
-                            crate::test_support::reject_credential_selection,
+                            crate::test_support::setup_interaction(
+                                |step| {
+                                    if fail_certificate && step == ProfileSetupProgress::ProvisioningDeviceKey {
+                                        fido.set_mode(TestFidoMode::NoCredentials);
+                                    }
+                                },
+                                crate::test_support::reject_roaming_key_selection,
+                                || async { Ok(Default::default()) },
+                            ),
                         )
                         .with_subscriber(subscriber)
                         .await
@@ -213,7 +214,7 @@ keyringd_testkit::scenario! {
                     crate::test_support::successful_device_keys(),
                     Arc::clone(&fido),
                     persistence.clone(),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
                 let mut progress = Vec::new();
@@ -224,10 +225,13 @@ keyringd_testkit::scenario! {
                         &Default::default(),
                         &Default::default(),
                         ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
-                        |step| {
-                            progress.push(step);
-                        },
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::setup_interaction(
+                            |step| {
+                                progress.push(step);
+                            },
+                            crate::test_support::reject_roaming_key_selection,
+                            || async { Ok(Default::default()) },
+                        ),
                     )
                     .await
                     .unwrap();
@@ -248,8 +252,8 @@ keyringd_testkit::scenario! {
                     ]
                 );
             }
-            then "setup carries the successful transport into the next FIDO operation" {
-                assert_eq!(fido.requested_hints(), [vec![], vec![PublicKeyCredentialHint::security_key()]]);
+            then "setup defaults to Hybrid for registration and certificate issuance" {
+                assert_eq!(fido.requested_hints(), vec![vec![PublicKeyCredentialHint::hybrid()]; 2]);
             }
         }
 
@@ -262,7 +266,7 @@ keyringd_testkit::scenario! {
                     crate::test_support::successful_device_keys(),
                     TestPasskeyService::new(),
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
                 let mut progress = Vec::new();
@@ -273,10 +277,13 @@ keyringd_testkit::scenario! {
                         &Default::default(),
                         &Default::default(),
                         ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::Existing),
-                        |step| {
-                            progress.push(step);
-                        },
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::setup_interaction(
+                            |step| {
+                                progress.push(step);
+                            },
+                            crate::test_support::reject_roaming_key_selection,
+                            || async { Ok(Default::default()) },
+                        ),
                     )
                     .await;
             }
@@ -308,7 +315,7 @@ keyringd_testkit::scenario! {
                     device_keys.clone(),
                     TestPasskeyService::new(),
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
             }
@@ -319,12 +326,15 @@ keyringd_testkit::scenario! {
                         &Default::default(),
                         &cancellation,
                         ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
-                        |step| {
-                            if step == ProfileSetupProgress::ProvisioningDeviceKey {
-                                cancellation.cancel();
-                            }
-                        },
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::setup_interaction(
+                            |step| {
+                                if step == ProfileSetupProgress::ProvisioningDeviceKey {
+                                    cancellation.cancel();
+                                }
+                            },
+                            crate::test_support::reject_roaming_key_selection,
+                            || async { Ok(Default::default()) },
+                        ),
                     )
                     .await;
             }
@@ -349,7 +359,7 @@ keyringd_testkit::scenario! {
                     device_keys.clone(),
                     TestPasskeyService::new(),
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
             }
@@ -360,12 +370,15 @@ keyringd_testkit::scenario! {
                         &Default::default(),
                         &cancellation,
                         ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
-                        |step| {
-                            if step == ProfileSetupProgress::CommittingProfile {
-                                cancellation.cancel();
-                            }
-                        },
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::setup_interaction(
+                            |step| {
+                                if step == ProfileSetupProgress::CommittingProfile {
+                                    cancellation.cancel();
+                                }
+                            },
+                            crate::test_support::reject_roaming_key_selection,
+                            || async { Ok(Default::default()) },
+                        ),
                     )
                     .await;
             }
@@ -414,7 +427,7 @@ keyringd_testkit::scenario! {
                     crate::test_support::successful_device_keys(),
                     service,
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
                 let mut progress = Vec::new();
@@ -425,10 +438,13 @@ keyringd_testkit::scenario! {
                         &Default::default(),
                         &Default::default(),
                         ProfileSetupRequest::new("Recovered".to_owned(), RoamingKeyChoice::Existing),
-                        |step| {
-                            progress.push(step);
-                        },
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::setup_interaction(
+                            |step| {
+                                progress.push(step);
+                            },
+                            crate::test_support::reject_roaming_key_selection,
+                            || async { Ok(Default::default()) },
+                        ),
                     )
                     .await
                     .unwrap();
@@ -457,19 +473,17 @@ keyringd_testkit::scenario! {
             given "two discoverable credentials on the same authenticator" {
                 let fido = Arc::new(TestPasskeyService::new());
                 let (options, parameters) = passkey_make_options(b"first-passkey");
-                let first = fido.make_credential(options,
-parameters).await.unwrap();
+                fido.make_credential(options, parameters).await.unwrap();
                 let (options, parameters) = passkey_make_options(b"second-passkey");
                 let second = fido.make_credential(options,
 parameters).await.unwrap();
                 let selected_id = second.credential().raw_id().to_vec();
-                let unselected_id = first.credential().raw_id().to_vec();
                 let persistence = Arc::new(MemoryRepository::default());
                 let application = KeyringdApplication::new(
                     crate::test_support::successful_device_keys(),
                     Arc::clone(&fido),
                     persistence.clone(),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
                 let mut offered = Vec::new();
@@ -480,20 +494,25 @@ parameters).await.unwrap();
                         &Default::default(),
                         &Default::default(),
                         ProfileSetupRequest::new("Recovered".to_owned(), RoamingKeyChoice::Existing),
-                        |_| {},
-                        |candidates| {
-                            offered = candidates;
-                            std::future::ready(Ok(CredentialId::new(selected_id.clone())))
-                        },
+                        crate::test_support::setup_interaction(
+                            |_| {},
+                            |candidates| {
+                                offered = candidates;
+                                use base64::Engine;
+                                let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&selected_id);
+                                let suffix = format!("(ID {})", &id[..12]);
+                                let index = offered.iter().position(|label| label.ends_with(&suffix)).unwrap();
+                                std::future::ready(Ok(index))
+                            },
+                            || async { Ok(Default::default()) },
+                        ),
                     )
                     .await;
             }
             then "both candidates are distinguishable and the chosen ID is persisted" {
                 assert!(result.is_ok());
                 assert_eq!(offered.len(), 2);
-                assert_ne!(offered[0].label(), offered[1].label());
-                assert!(offered.iter().any(|candidate| candidate.credential_id() == &CredentialId::new(unselected_id.clone())));
-                assert!(offered.iter().any(|candidate| candidate.credential_id() == &CredentialId::new(selected_id.clone())));
+                assert_ne!(offered[0], offered[1]);
                 assert_eq!(
                     expect_passkey(&persistence.snapshot().unwrap().profiles[0]).credential_id().as_bytes(),
                     selected_id
@@ -520,7 +539,7 @@ parameters).await.unwrap();
                     crate::test_support::successful_device_keys(),
                     fido,
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 ).unwrap();
             }
             when "the user cancels the credential picker" {
@@ -528,8 +547,11 @@ parameters).await.unwrap();
                     &Default::default(),
                     &Default::default(),
                     ProfileSetupRequest::new("Cancelled".to_owned(), RoamingKeyChoice::Existing),
-                    |_| {},
-                    |_| std::future::ready(Err(crate::application::ApplicationError::OperationCanceled)),
+                    crate::test_support::setup_interaction(
+                        |_| {},
+                        |_| std::future::ready(Err(crate::application::ApplicationError::OperationCanceled)),
+                        || async { Ok(Default::default()) },
+                    ),
                 ).await;
             }
             then "setup is cancelled without creating a profile" {
@@ -547,7 +569,7 @@ parameters).await.unwrap();
                     crate::test_support::successful_device_keys(),
                     TestPasskeyService::new(),
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
             }
@@ -558,15 +580,13 @@ parameters).await.unwrap();
                         &(),
                         &cancellation,
                         ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
-                        |_| {},
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::default_setup_interaction(),
                     ),
                     application.setup_profile(
                         &(),
                         &cancellation,
                         ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
-                        |_| {},
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::default_setup_interaction(),
                     ),
                 );
             }
@@ -589,7 +609,7 @@ parameters).await.unwrap();
                     crate::test_support::successful_device_keys(),
                     cancelled_fido(),
                     Arc::new(MemoryRepository::default()),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
             }
@@ -599,8 +619,7 @@ parameters).await.unwrap();
                         &Default::default(),
                         &Default::default(),
                         ProfileSetupRequest::new("Work".to_owned(), RoamingKeyChoice::CreateNew),
-                        |_| {},
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::default_setup_interaction(),
                     )
                     .await;
             }
@@ -631,13 +650,13 @@ keyringd_testkit::scenario! {
                     successful_device_keys(),
                     crate::test_support::TestPasskeyService::default(),
                     Arc::new(crate::test_support::MemoryProfileRepository::default()),
+                    crate::test_support::TestPivService,
                 ).unwrap();
                 let profile = app.setup_profile(
                     &Default::default(),
                     &Default::default(),
                     ProfileSetupRequest::new("Certificate test".into(), RoamingKeyChoice::CreateNew),
-                    |_| {},
-                    crate::test_support::reject_credential_selection,
+                    crate::test_support::default_setup_interaction(),
                 ).await.unwrap();
                 let certificate = profile.device_key().certificate();
                 assert_eq!(certificate.public_key(), expected_key);
@@ -671,6 +690,7 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
             successful_device_keys(),
             fido.clone(),
             Arc::new(MemoryRepository::default()),
+            crate::test_support::TestPivService,
         )
         .unwrap();
         let original = application
@@ -678,8 +698,7 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
                 &Default::default(),
                 &Default::default(),
                 ProfileSetupRequest::new("Original".into(), RoamingKeyChoice::CreateNew),
-                |_| {},
-                crate::test_support::reject_credential_selection,
+                crate::test_support::default_setup_interaction(),
             )
             .await
             .unwrap();
@@ -718,6 +737,7 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
             successful_device_keys(),
             recovery_fido,
             Arc::new(MemoryRepository::default()),
+            crate::test_support::TestPivService,
         )
         .unwrap();
         let recovered = recovery_application
@@ -725,8 +745,7 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
                 &Default::default(),
                 &Default::default(),
                 ProfileSetupRequest::new("Recovered".into(), RoamingKeyChoice::Existing),
-                |_| {},
-                crate::test_support::reject_credential_selection,
+                crate::test_support::default_setup_interaction(),
             )
             .await
             .unwrap();
@@ -759,5 +778,137 @@ async fn large_blob_attestation_skips_the_second_recovery_assertion() {
             expect_passkey(&restored).attestation_response(),
             expect_passkey(&recovered).attestation_response()
         );
+    }
+}
+
+keyringd_testkit::scenario! {
+    group "KeyringdApplication::setup_profile" {
+        case "Device configuration waits for the Roaming Key and precedes provisioning" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+            verify "use the supplied algorithm and local authentication during creation and recovery" {
+                let fido = Arc::new(TestPasskeyService::new());
+                for choice in [RoamingKeyChoice::CreateNew, RoamingKeyChoice::Existing] {
+                    let mut keys = MockDeviceKeyService::new();
+                    keys.expect_generate_key().once().return_once(|_, request| {
+                        assert_eq!(request.local_authentication, LocalAuthentication::Required);
+                        Ok(crate::service::DeviceKeyMaterial {
+                            handle: DevicePrivateKeyHandle::new(b"configured".to_vec()),
+                            public_key: crate::test_support::test_device_public_key(request.algorithm),
+                        })
+                    });
+                    let app = KeyringdApplication::new(
+                        keys, fido.clone(), Arc::new(MemoryRepository::default()),
+                        crate::test_support::TestPivService,
+                    ).unwrap();
+                    let profile = app.setup_profile(
+                        &Default::default(),
+                        &Default::default(),
+                        ProfileSetupRequest::new("Work".into(), choice),
+                        crate::test_support::setup_interaction(
+                            |_| {},
+                            crate::test_support::reject_roaming_key_selection,
+                            || async {
+                                assert_eq!(fido.export_credentials().len(), 1);
+                                assert!(app.profiles().is_empty());
+                                Ok(crate::application::DeviceKeySetupConfig {
+                                    signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP256,
+                                    local_authentication: LocalAuthentication::Required,
+                                })
+                            },
+                        ),
+                    ).await.unwrap();
+                    assert_eq!(app.profiles().len(), 1);
+                    assert_eq!(profile.device_key().signature_algorithm(), SshSignatureAlgorithm::SkEcdsaSha2NistP256);
+                    assert_eq!(profile.device_key().local_authentication(), LocalAuthentication::Required);
+                }
+            }
+        }
+
+        case "Cancel while awaiting Device Key settings" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+            verify "drop the pending response without generating a key or publishing a profile" {
+                let keys = TrackingDeviceKeyService::default();
+                let app = KeyringdApplication::new(
+                    keys.clone(), TestPasskeyService::new(), Arc::new(MemoryRepository::default()),
+                    crate::test_support::TestPivService,
+                ).unwrap();
+                let cancellation = tokio_util::sync::CancellationToken::new();
+                let result = app.setup_profile(
+                    &Default::default(),
+                    &cancellation,
+                    ProfileSetupRequest::new("Work".into(), RoamingKeyChoice::CreateNew),
+                    crate::test_support::setup_interaction(
+                        |_| {},
+                        crate::test_support::reject_roaming_key_selection,
+                        || async {
+                            cancellation.cancel();
+                            std::future::pending().await
+                        },
+                    ),
+                ).await;
+                assert!(matches!(result, Err(ProfileSetupFailure::Cancelled)));
+                assert_eq!(keys.generated_count(), 0);
+                assert!(app.profiles().is_empty());
+            }
+        }
+
+        case "Reject invalid Device Key settings after Roaming Key creation" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+            verify "reject the unsupported algorithm before local key generation" {
+                let keys = TrackingDeviceKeyService::default();
+                let fido = Arc::new(TestPasskeyService::new());
+                let app = KeyringdApplication::new(
+                    keys.clone(), fido.clone(), Arc::new(MemoryRepository::default()),
+                    crate::test_support::TestPivService,
+                ).unwrap();
+                let result = app.setup_profile(
+                    &Default::default(),
+                    &Default::default(),
+                    ProfileSetupRequest::new("Work".into(), RoamingKeyChoice::CreateNew),
+                    crate::test_support::setup_with_device_algorithm(SshSignatureAlgorithm::Unsupported("unknown".into())),
+                ).await;
+                assert!(matches!(result, Err(ProfileSetupFailure::Failed(ApplicationError::OperationRejected(
+                    crate::application::OperationRejectionReason::UnsupportedDeviceKeySignatureAlgorithm
+                )))));
+                assert_eq!(fido.export_credentials().len(), 1);
+                assert_eq!(keys.generated_count(), 0);
+                assert!(app.profiles().is_empty());
+            }
+        }
+    }
+}
+
+keyringd_testkit::scenario! {
+    group "KeyringdApplication::setup_profile" {
+        case "Keep the selected transport through registration, recovery and approval" {
+            async: tokio;
+            timeout: std::time::Duration::from_secs(10);
+            verify "send a single route hint even on the first authenticator request" {
+                use crate::application::RoamingKeyLocation;
+                use keyringd_fido::webauthn::PublicKeyCredentialHint;
+                for (location, hint) in [
+                    (RoamingKeyLocation::PhoneOrTablet, PublicKeyCredentialHint::hybrid()),
+                    (RoamingKeyLocation::SecurityKey, PublicKeyCredentialHint::security_key()),
+                ] {
+                    let fido = Arc::new(TestPasskeyService::new());
+                    for choice in [RoamingKeyChoice::CreateNew, RoamingKeyChoice::Existing] {
+                        let app = KeyringdApplication::new(
+                            TrackingDeviceKeyService::default(), fido.clone(), Arc::new(MemoryRepository::default()),
+                            crate::test_support::TestPivService,
+                        ).unwrap();
+                        let mut request = ProfileSetupRequest::new("Work".into(), choice);
+                        request.roaming_key = crate::application::RoamingKeySetup::passkey(choice, location, keyringd_ssh_agent_protocol::SshSignatureAlgorithm::SkEcdsaSha2NistP256);
+                        app.setup_profile(
+                            &Default::default(), &Default::default(), request,
+                            crate::test_support::default_setup_interaction(),
+                        ).await.unwrap();
+                    }
+                    assert_eq!(fido.requested_hints(), vec![vec![hint]; 5]);
+                }
+            }
+        }
     }
 }

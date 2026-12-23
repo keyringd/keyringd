@@ -23,12 +23,18 @@ fn read_string<'a>(bytes: &mut &'a [u8]) -> &'a [u8] {
     value
 }
 
-async fn application_with_profile()
--> Arc<KeyringdApplication<MockDeviceKeyService, TestPasskeyService>> {
+async fn application_with_profile() -> Arc<
+    KeyringdApplication<
+        MockDeviceKeyService,
+        TestPasskeyService,
+        crate::test_support::TestPivService,
+    >,
+> {
     let application = KeyringdApplication::new(
         crate::test_support::successful_device_keys(),
         TestPasskeyService::new(),
         Arc::new(MemoryProfileRepository::default()),
+        crate::test_support::TestPivService,
     )
     .unwrap();
     application
@@ -36,8 +42,7 @@ async fn application_with_profile()
             &Default::default(),
             &Default::default(),
             ProfileSetupRequest::new("Default".to_owned(), RoamingKeyChoice::CreateNew),
-            |_| {},
-            crate::test_support::reject_credential_selection,
+            crate::test_support::default_setup_interaction(),
         )
         .await
         .unwrap();

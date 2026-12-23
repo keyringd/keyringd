@@ -5,16 +5,19 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+pcsc.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
 ecdsa.workspace = true
 p256 = { workspace = true, features = ["ecdsa"] }
 p384 = { workspace = true, features = ["ecdsa"] }
 anyhow.workspace = true
 getrandom.workspace = true
 sha2.workspace = true
-thiserror.workspace = true
 x509-cert.workspace = true
 yubikit.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+aes.workspace = true
 keyringd-testkit = { path = "../tests/keyringd-testkit" }

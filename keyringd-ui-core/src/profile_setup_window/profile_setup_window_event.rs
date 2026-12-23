@@ -1,4 +1,3 @@
-use keyringd_core::application::PasskeyCredentialCandidate;
 use keyringd_core::application::{ProfileSetupFailure, ProfileSetupProgress};
 use keyringd_core::model::Profile;
 use std::sync::Arc;
@@ -11,12 +10,13 @@ pub enum ProfileSetupWindowEvent {
     Input(ProfileSetupEvent),
     KeyOperation(KeyOperationCommand),
     Progressed(ProfileSetupProgress),
-    CredentialSelectionRequested(Vec<PasskeyCredentialCandidate>),
+    RoamingKeySelectionRequested(Vec<String>),
+    DeviceConfigurationRequested,
     SecurityKeyActivationRejected,
     Finished(Arc<Result<Profile, ProfileSetupFailure>>),
     TrustEntriesOpened(Result<(), String>),
     PinRequested {
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: crate::key_operation::KeyInteractionId,
         prompt: crate::pin_prompt_window::SecurityKeyPinPrompt,
     },
 }

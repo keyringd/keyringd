@@ -90,10 +90,7 @@ scenario! {
                 .unwrap();
         }
         when "Start creating a new Passkey" {
-            scenario_steps::profile_setup::form::submit_creation(
-                &mut environment,
-                "hybrid-real-ble-profile",
-            )
+            scenario_steps::profile_setup::form::start(&mut environment, "hybrid-real-ble-profile", false, true)
             .unwrap();
         }
         then "Shows how to create a new Passkey" {

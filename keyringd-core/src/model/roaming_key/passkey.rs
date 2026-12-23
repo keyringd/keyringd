@@ -4,7 +4,7 @@ use keyringd_ssh_agent_protocol::{SshEllipticCurve, SshSignatureAlgorithm};
 use crate::model::roaming_key::CredentialId;
 use keyringd_ssh_agent_protocol::SshPublicKey;
 
-use crate::model::roaming_key::{RoamingKeyError, RoamingKeyPublicKey};
+use crate::model::roaming_key::{PasskeyError, PasskeyPublicKey};
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -62,10 +62,10 @@ impl Passkey {
         credential_id: CredentialId,
         user_handle: Vec<u8>,
         public_key: Vec<u8>,
-    ) -> Result<Self, RoamingKeyError> {
+    ) -> Result<Self, PasskeyError> {
         let curve = Self::curve_for_signature_algorithm(&signature_algorithm)?;
         validate_user_handle(&user_handle)?;
-        RoamingKeyPublicKey::from_sec1(curve, &public_key)?;
+        PasskeyPublicKey::from_sec1(curve, &public_key)?;
         Ok(Self {
             signature_algorithm,
             credential_id,
@@ -81,9 +81,9 @@ impl Passkey {
     pub(crate) fn with_attestation_response(
         mut self,
         attestation_response: super::PasskeyAttestationResponse,
-    ) -> Result<Self, RoamingKeyError> {
+    ) -> Result<Self, PasskeyError> {
         if !attestation_response.matches(&self.credential_id, &self.public_key) {
-            return Err(RoamingKeyError::AttestationMismatch);
+            return Err(PasskeyError::AttestationMismatch);
         }
         self.attestation_response = Some(attestation_response);
         Ok(self)
@@ -100,22 +100,20 @@ impl Passkey {
 
     pub(crate) fn curve_for_signature_algorithm(
         algorithm: &SshSignatureAlgorithm,
-    ) -> Result<SshEllipticCurve, RoamingKeyError> {
+    ) -> Result<SshEllipticCurve, PasskeyError> {
         if algorithm.is_sk_ecdsa() {
             algorithm
                 .curve()
-                .ok_or(RoamingKeyError::UnsupportedSignatureAlgorithm)
+                .ok_or(PasskeyError::UnsupportedSignatureAlgorithm)
         } else {
-            Err(RoamingKeyError::UnsupportedSignatureAlgorithm)
+            Err(PasskeyError::UnsupportedSignatureAlgorithm)
         }
     }
 
     pub(crate) fn cose_algorithm_for_signature_algorithm(
         algorithm: &SshSignatureAlgorithm,
-    ) -> Result<CoseAlgorithmIdentifier, RoamingKeyError> {
-        RoamingKeyPublicKey::cose_algorithm_for_curve(Self::curve_for_signature_algorithm(
-            algorithm,
-        )?)
+    ) -> Result<CoseAlgorithmIdentifier, PasskeyError> {
+        PasskeyPublicKey::cose_algorithm_for_curve(Self::curve_for_signature_algorithm(algorithm)?)
     }
 
     pub(crate) fn uses_webauthn_signature(&self) -> bool {
@@ -136,15 +134,15 @@ impl Passkey {
 
     /// Encode the public key and RP ID in SSH security-key public-key format.
     pub fn to_ssh_public_key(&self) -> SshPublicKey {
-        RoamingKeyPublicKey::from_sec1(self.curve(), &self.public_key)
+        PasskeyPublicKey::from_sec1(self.curve(), &self.public_key)
             .expect("Passkey guarantees a valid ECDSA public key for its signature algorithm")
             .to_ssh_public_key(Self::RP_ID)
     }
 }
 
-fn validate_user_handle(bytes: &[u8]) -> Result<(), RoamingKeyError> {
+fn validate_user_handle(bytes: &[u8]) -> Result<(), PasskeyError> {
     if bytes.len() != Passkey::USER_HANDLE_LEN {
-        Err(RoamingKeyError::InvalidUserHandleLength {
+        Err(PasskeyError::InvalidUserHandleLength {
             expected: Passkey::USER_HANDLE_LEN,
             actual: bytes.len(),
         })
@@ -246,7 +244,7 @@ mod tests {
                     );
                 }
                 then "construction fails with InvalidPublicKey" {
-                    assert!(matches!(result, Err(RoamingKeyError::InvalidPublicKey(_))));
+                    assert!(matches!(result, Err(PasskeyError::InvalidPublicKey(_))));
                 }
             }
 
@@ -268,7 +266,7 @@ mod tests {
                         let allowed = matches!(format, SshSignatureAlgorithm::SkEcdsaSha2NistP256 | SshSignatureAlgorithm::WebAuthnSkEcdsaSha2NistP256);
                         assert_eq!(result.is_ok(), allowed);
                         if let Err(error) = result {
-                            assert!(matches!(error, RoamingKeyError::UnsupportedSignatureAlgorithm));
+                            assert!(matches!(error, PasskeyError::UnsupportedSignatureAlgorithm));
                         }
                         let original = ModelProfileFixture::roaming_key(SshSignatureAlgorithm::SkEcdsaSha2NistP256);
                         let mut encoded = serde_json::to_value(original).unwrap();
@@ -297,7 +295,7 @@ mod tests {
                         assert!(matches!(
                             Passkey::new(format, CredentialId::new(vec![1]), vec![7; 32],
                                 ModelProfileFixture::p256_public_key(7)),
-                            Err(RoamingKeyError::InvalidPublicKey(_)),
+                            Err(PasskeyError::InvalidPublicKey(_)),
                         ));
                     }
                 }
@@ -317,7 +315,7 @@ mod tests {
                         assert_eq!(result.is_ok(), length == 32);
                         if let Err(error) = result {
                             assert!(
-                                matches!(error, RoamingKeyError::InvalidUserHandleLength { expected: 32, actual } if actual == length)
+                                matches!(error, PasskeyError::InvalidUserHandleLength { expected: 32, actual } if actual == length)
                             );
                         }
                         let mut encoded = serde_json::to_value(ModelProfileFixture::roaming_key(

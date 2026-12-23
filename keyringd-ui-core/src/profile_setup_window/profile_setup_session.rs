@@ -1,4 +1,4 @@
-use super::{PasskeyCredentialSelectionInteraction, ProfileSetupWindowEvent};
+use super::{ProfileSetupWindowEvent, RoamingKeySelectionInteraction};
 use crate::{
     ComponentModel,
     key_operation::{
@@ -7,24 +7,21 @@ use crate::{
     pin_prompt_window::PinPromptCommand,
     runtime::{UiEventReceiver, UiEventSender},
 };
-use keyringd_core::application::ActionId;
 use keyringd_core::application::ApplicationError;
-use keyringd_core::application::PasskeyCredentialCandidate;
 use keyringd_core::application::RoamingKeyChoice;
-use keyringd_core::model::roaming_key::CredentialId;
+use keyringd_core::application::{
+    ActionId, DeviceKeySetupConfig, ProfileSetupInteractionHandler, ProfileSetupProgress,
+};
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
 
 /// UI-side interaction and cancellation state for one ongoing profile setup.
 pub struct ProfileSetupSession {
-    operation: ProfileSetupOperation,
+    events: UiEventSender<ProfileSetupWindowEvent>,
+    recovery: Option<RoamingKeySelectionInteraction>,
     cancellation: CancellationToken,
     authentication: Mutex<Authentication>,
-}
-
-enum ProfileSetupOperation {
-    Create,
-    Recover(PasskeyCredentialSelectionInteraction),
+    device_config: Mutex<Option<tokio::sync::oneshot::Sender<DeviceKeySetupConfig>>>,
 }
 
 #[derive(Default)]
@@ -34,7 +31,7 @@ struct Authentication {
 }
 struct PendingPin {
     span: tracing::Span,
-    id: keyringd_fido_client::InteractionId,
+    id: crate::key_operation::KeyInteractionId,
     response: tokio::sync::oneshot::Sender<Option<String>>,
 }
 impl Authentication {
@@ -46,34 +43,26 @@ impl Authentication {
 }
 
 impl ProfileSetupSession {
-    pub async fn setup_profile<D, F>(
-        self: &Arc<Self>,
-        application: &keyringd_core::application::KeyringdApplication<D, F>,
+    pub async fn setup_profile<D, F, P>(
+        &self,
+        application: &keyringd_core::application::KeyringdApplication<D, F, P>,
         context: &D::OperationContext,
         request: keyringd_core::application::ProfileSetupRequest,
-        events: UiEventSender<ProfileSetupWindowEvent>,
     ) -> Result<keyringd_core::model::Profile, keyringd_core::application::ProfileSetupFailure>
     where
         D: keyringd_core::service::DeviceKeyService + 'static,
         F: keyringd_core::service::PasskeyService + 'static,
+        P: keyringd_core::service::PivService + keyringd_core::service::PivSetupService + 'static,
     {
-        let progress_events = events.clone();
-        let progress_session = self.clone();
-        let session = self.clone();
-        application.setup_profile(context, &self.cancellation, request,
-            move |progress| {
-                progress_events.send(progress_session.progressed(progress));
-            },
-            move |candidates| {
-                let events = events.clone();
-                let session = session.clone();
-                async move {
-                    session.select_credential(candidates, move |candidates| {
-                        events.send(crate::profile_setup_window::ProfileSetupWindowEvent::CredentialSelectionRequested(candidates));
-                    }).await
-                }
-            },
-        ).await
+        application
+            .setup_profile(context, &self.cancellation, request, self)
+            .await
+    }
+
+    pub fn answer_device_config(&self, config: DeviceKeySetupConfig) {
+        if let Some(response) = self.device_config.lock().unwrap().take() {
+            let _ = response.send(config);
+        }
     }
 
     pub fn log_failure(failure: &keyringd_core::application::ProfileSetupFailure) {
@@ -89,37 +78,30 @@ impl ProfileSetupSession {
         }
     }
 
-    pub fn new(choice: RoamingKeyChoice, cancellation: CancellationToken) -> Self {
+    pub fn new(
+        choice: RoamingKeyChoice,
+        cancellation: CancellationToken,
+        events: UiEventSender<ProfileSetupWindowEvent>,
+    ) -> Self {
         Self {
+            events,
             cancellation: cancellation.clone(),
+            device_config: Mutex::new(None),
             authentication: Mutex::new(Authentication::default()),
-            operation: match choice {
-                RoamingKeyChoice::CreateNew => ProfileSetupOperation::Create,
-                RoamingKeyChoice::Existing => ProfileSetupOperation::Recover(
-                    PasskeyCredentialSelectionInteraction::new(cancellation),
-                ),
-            },
+            recovery: (choice == RoamingKeyChoice::Existing)
+                .then(|| RoamingKeySelectionInteraction::new(cancellation)),
         }
     }
 
     pub fn cancel(&self) {
         self.cancellation.cancel();
+        self.device_config.lock().unwrap().take();
         self.authentication.lock().unwrap().cancel_pin();
-    }
-
-    pub fn progressed(
-        &self,
-        progress: keyringd_core::application::ProfileSetupProgress,
-    ) -> ProfileSetupWindowEvent {
-        let mut authentication = self.authentication.lock().unwrap();
-        authentication.cancel_pin();
-        *authentication = Authentication::default();
-        crate::profile_setup_window::ProfileSetupWindowEvent::Progressed(progress)
     }
 
     pub fn answer_pin(
         &self,
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: crate::key_operation::KeyInteractionId,
         command: PinPromptCommand,
     ) {
         let mut authentication = self.authentication.lock().unwrap();
@@ -206,37 +188,59 @@ impl ProfileSetupSession {
         coordinator: Arc<KeyOperationCoordinator>,
         flow: ActionId,
         mut receiver: UiEventReceiver<(ActionId, KeyOperationEvent)>,
-        events: UiEventSender<ProfileSetupWindowEvent>,
     ) {
         while let Some((source, event)) = receiver.receive().await {
             let span = coordinator.log_span(source, None, event.interaction_id());
             let _entered = span.enter();
             if let Some(event) = self.authentication_event(&coordinator, flow, source, event) {
-                events.send(event);
+                self.events.send(event);
             }
         }
     }
 
-    pub async fn select_credential(
-        &self,
-        candidates: Vec<PasskeyCredentialCandidate>,
-        publish: impl FnOnce(Vec<PasskeyCredentialCandidate>),
-    ) -> Result<CredentialId, ApplicationError> {
+    pub fn answer_roaming_key_selection(&self, index: usize) {
+        if let Some(recovery) = &self.recovery {
+            recovery.answer_selection(index);
+        }
+    }
+}
+
+impl ProfileSetupInteractionHandler for &ProfileSetupSession {
+    fn report_progress(&mut self, progress: ProfileSetupProgress) {
+        {
+            let mut authentication = self.authentication.lock().unwrap();
+            authentication.cancel_pin();
+            *authentication = Authentication::default();
+        }
+        self.events
+            .send(ProfileSetupWindowEvent::Progressed(progress));
+    }
+
+    async fn select_roaming_key(&mut self, labels: Vec<String>) -> Result<usize, ApplicationError> {
+        let recovery = self.recovery.as_ref().ok_or_else(|| {
+            ApplicationError::InvariantViolation(
+                "Roaming Key selection requires profile recovery".into(),
+            )
+        })?;
         self.authentication.lock().unwrap().cancel_pin();
-        match &self.operation {
-            ProfileSetupOperation::Recover(recovery) => {
-                recovery.select_credential(candidates, publish).await
-            }
-            ProfileSetupOperation::Create => Err(ApplicationError::InvariantViolation(
-                "credential selection requires profile recovery".into(),
-            )),
-        }
+        recovery
+            .select_roaming_key(labels, |labels| {
+                self.events
+                    .send(ProfileSetupWindowEvent::RoamingKeySelectionRequested(
+                        labels,
+                    ));
+            })
+            .await
     }
 
-    pub fn answer_selection(&self, result: Result<CredentialId, ApplicationError>) {
-        if let ProfileSetupOperation::Recover(recovery) = &self.operation {
-            recovery.answer_selection(result);
-        }
+    async fn configure_device_key(&mut self) -> Result<DeviceKeySetupConfig, ApplicationError> {
+        let (send, receive) = tokio::sync::oneshot::channel();
+        *self.device_config.lock().unwrap() = Some(send);
+        self.events
+            .send(ProfileSetupWindowEvent::DeviceConfigurationRequested);
+        receive
+            .await
+            .map_err(|_| ApplicationError::OperationCanceled)
     }
 }
 
@@ -256,15 +260,37 @@ mod tests {
     use keyringd_fido_client::OperationId;
 
     keyringd_testkit::scenario! {
+        group "ProfileSetupSession::configure_device_key" {
+            case "The wizard answers the pending execution or cancels it on close" {
+                async: tokio;
+                timeout: std::time::Duration::from_secs(10);
+                verify "publish a request before accepting the response" {
+                    for cancel in [false,true] {
+                        let (events, mut receiver) = UiEventSender::channel();
+                        let session = ProfileSetupSession::new(RoamingKeyChoice::CreateNew, Default::default(), events);
+                        let mut handler = &session;
+                        let response = handler.configure_device_key();
+                        let respond = async {
+                            assert!(matches!(receiver.receive().await,Some(ProfileSetupWindowEvent::DeviceConfigurationRequested)));
+                            if cancel {session.cancel();} else {session.answer_device_config(Default::default());}
+                        };
+                        let (answer,())=tokio::join!(response,respond);
+                        if cancel {assert!(matches!(answer,Err(ApplicationError::OperationCanceled)));} else {assert!(answer.is_ok());}
+                    }
+                }
+            }
+        }
+    }
+
+    keyringd_testkit::scenario! {
         group "ProfileSetupSession::select_credential" {
             case "Creation never prompts for recovery selection" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "keep the credential selector idle while creating a new Passkey" {
-                    let session = ProfileSetupSession::new(RoamingKeyChoice::CreateNew, CancellationToken::new());
+                    let session = ProfileSetupSession::new(RoamingKeyChoice::CreateNew, CancellationToken::new(), UiEventSender::new(|_| panic!("creation must not prompt for recovery")));
                     assert!(matches!(
-                        session
-                            .select_credential(vec![], |_| panic!("creation must not prompt for recovery"))
+                        (&session).select_roaming_key(vec![])
                             .await,
                         Err(ApplicationError::InvariantViolation(_))
                     ));
@@ -273,13 +299,17 @@ mod tests {
         }
     }
     fn session() -> ProfileSetupSession {
-        ProfileSetupSession::new(RoamingKeyChoice::Existing, CancellationToken::new())
+        ProfileSetupSession::new(
+            RoamingKeyChoice::Existing,
+            CancellationToken::new(),
+            UiEventSender::new(|_| {}),
+        )
     }
     fn request_pin(
         session: &ProfileSetupSession,
         operation: u64,
     ) -> (
-        keyringd_fido_client::InteractionId,
+        crate::key_operation::KeyInteractionId,
         tokio::sync::oneshot::Receiver<Option<String>>,
     ) {
         let (response, receiver) = tokio::sync::oneshot::channel();
@@ -288,7 +318,8 @@ mod tests {
                 request_id: keyringd_fido_client::InteractionId::new(
                     keyringd_fido_client::OperationId::new(operation),
                     1,
-                ),
+                )
+                .into(),
                 prompt: SecurityKeyPinPrompt::Existing {
                     reason: "PIN".into(),
                     attempts_left: Some(3),
@@ -336,7 +367,7 @@ mod tests {
                         let (_, receiver) = request_pin(&session, 1);
                         match boundary {
                             0 => {
-                                session.progressed(
+                                (&session).report_progress(
                                     keyringd_core::application::ProfileSetupProgress::ProvisioningDeviceKey,
                                 );
                             }
@@ -363,7 +394,7 @@ mod tests {
                     let action = coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
                     let action_id = action.id();
                     let cancellation = action.cancellation_token();
-                    let session = ProfileSetupSession::new(RoamingKeyChoice::Existing, cancellation);
+                    let session = ProfileSetupSession::new(RoamingKeyChoice::Existing, cancellation, UiEventSender::new(|_| {}));
                     session.cancel();
                     let (response, receiver) = tokio::sync::oneshot::channel();
                     assert!(
@@ -376,7 +407,7 @@ mod tests {
                                     request_id: keyringd_fido_client::InteractionId::new(
                                         keyringd_fido_client::OperationId::new(1),
                                         2
-                                    ),
+                                    ).into(),
                                     prompt: SecurityKeyPinPrompt::Existing {
                                         reason: String::new(),
                                         attempts_left: None,
@@ -418,13 +449,14 @@ mod tests {
                     let action = coordinator.begin_profile_setup(RoamingKeyChoice::CreateNew);
                     let action_id = action.id();
                     let cancellation = action.cancellation_token();
+                    let (events, mut receiver) = UiEventSender::channel();
                     let session = Arc::new(ProfileSetupSession::new(
                         RoamingKeyChoice::CreateNew,
                         cancellation,
+                        events,
                     ));
                     let (input, key_events) = UiEventSender::channel();
-                    let (events, mut receiver) = UiEventSender::channel();
-                    let request_id = InteractionId::new(OperationId::new(7), 2);
+                    let request_id = InteractionId::new(OperationId::new(7), 2).into();
                     let (response, answer) = tokio::sync::oneshot::channel();
                     input.send((ActionId::new(99), KeyOperationEvent::PromptDismissalRequested));
                     input.send((
@@ -441,7 +473,7 @@ mod tests {
                     drop(input);
                     session
                         .clone()
-                        .receive_authentication(coordinator, action_id, key_events, events)
+                        .receive_authentication(coordinator, action_id, key_events)
                         .await;
                     let Some(ProfileSetupWindowEvent::PinRequested {
                         request_id: delivered,
@@ -458,9 +490,10 @@ mod tests {
                             attempts_left: Some(2),
                         }
                     );
-                    assert!(receiver.receive().await.is_none());
                     session.answer_pin(delivered, PinPromptCommand::Submit("123456".into()));
                     assert_eq!(answer.await.unwrap(), Some("123456".into()));
+                    drop(session);
+                    assert!(receiver.receive().await.is_none());
                 }
             }
         }
@@ -476,7 +509,7 @@ mod tests {
                     use crate::profile_setup_window::{ProfileSetupWindowCommand, ProfileSetupWindowState};
                     use crate::profile_setup_window::ProfileSetupEvent;
                     let session = session();
-                    let mut state = ProfileSetupWindowState::default();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     for sequence in 1..=2 {
@@ -530,7 +563,7 @@ mod tests {
                     use crate::profile_setup_window::{ProfileSetupWindowCommand, ProfileSetupWindowState};
                     use crate::profile_setup_window::ProfileSetupEvent;
                     let session = session();
-                    let mut state = ProfileSetupWindowState::default();
+                    let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     let (response, receiver) = tokio::sync::oneshot::channel();

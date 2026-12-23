@@ -50,7 +50,7 @@ impl AuthenticationPromptCommandHandler {
                 unavailable,
                 ..
             } => {
-                session.show_prompt(prompt_id);
+                session.show_hybrid(prompt_id);
                 session.show_hybrid_availability(prompt_id, unavailable);
                 let Some(operation_id) = operation_id else {
                     return;
@@ -103,7 +103,7 @@ impl AuthenticationPromptCommandHandler {
                 prompt,
                 response,
             } => {
-                session.show_prompt(request_id);
+                session.show_pin(request_id);
                 let runtime = self.runtime.clone();
                 let Some(events) = self.coordinator.event_sender(flow) else {
                     return;
@@ -111,7 +111,7 @@ impl AuthenticationPromptCommandHandler {
                 let log_span = tracing::Span::current();
                 self.dispatcher.dispatch(move || {
                     log_span.in_scope(|| {
-                        if !session.is_active(request_id) {
+                        if !session.is_pin_active(request_id) {
                             events.send(
                                 keyringd_ui_core::key_operation::KeyOperationEvent::PinAnswered {
                                     request_id,

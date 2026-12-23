@@ -20,7 +20,7 @@ use keyringd_ui_core::qr_prompt_window::HybridQrPresentation;
 /// Every prompt uses a vertical layout and the shared QR component.
 pub(crate) struct ProfileSetupInteractionPage {
     root: Retained<NSView>,
-    pin_request: Rc<Cell<Option<keyringd_fido_client::InteractionId>>>,
+    pin_request: Rc<Cell<Option<keyringd_ui_core::key_operation::KeyInteractionId>>>,
     qr_page: Retained<NSStackView>,
     qr_content: Retained<NSView>,
     qr_value: RefCell<Option<String>>,
@@ -77,7 +77,6 @@ impl ProfileSetupInteractionPage {
         Layout::height(&use_security_key, 32.0);
         let qr_content = NSView::new(mtm);
         let qr_instruction = Self::label(13.0, false, mtm);
-        qr_instruction.setAlignment(objc2_app_kit::NSTextAlignment::Center);
         let qr_page = NSStackView::stackViewWithViews(
             &NSArray::<NSView>::from_slice(&[&*qr_instruction, &*qr_content, &*use_security_key]),
             mtm,
@@ -208,11 +207,16 @@ impl ProfileSetupInteractionPage {
         let on_pin = presentation.is_security_key_pin();
         self.qr_page.setHidden(!on_qr);
         self.key_page.setHidden(on_qr);
-        self.title.setHidden(on_pin);
+        let header_only = on_pin || matches!(presentation, Presentation::WaitingForPiv { .. });
+        self.title.setHidden(header_only);
+        self.explanation
+            .setHidden(matches!(presentation, Presentation::WaitingForPiv { .. }));
         self.pin.render(presentation.pin_prompt().as_ref());
         self.spinner.setHidden(on_pin);
         self.pin_submit.setHidden(!on_pin);
-        if on_pin {
+        if let Presentation::SecurityKeyPin { request, .. } = presentation {
+            self.pin_submit
+                .setTitle(&NSString::from_str(request.submit_label()));
             self.pin_submit.setKeyEquivalent(&NSString::from_str("\r"));
         }
         self.use_security_key_target.set_event(match presentation {
@@ -248,9 +252,8 @@ impl ProfileSetupInteractionPage {
                     qr.render(&presentation);
                 }
             }
-            Presentation::SecurityKeyPin { .. } => {
-                self.render_copy(presentation);
-            }
+            Presentation::SecurityKeyPin { .. } => self.render_copy(presentation),
+            Presentation::WaitingForPiv { .. } => unsafe { self.spinner.startAnimation(None) },
             Presentation::WaitingForAuthenticator { .. }
             | Presentation::AuthenticatorPrompt { .. } => {
                 self.render_copy(presentation);
@@ -274,6 +277,7 @@ impl ProfileSetupInteractionPage {
         self.qr_page.setHidden(true);
         self.key_page.setHidden(false);
         self.title.setHidden(false);
+        self.explanation.setHidden(false);
         self.pin.render(None);
         self.spinner.setHidden(false);
         self.title

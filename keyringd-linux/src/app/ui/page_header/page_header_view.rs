@@ -8,15 +8,9 @@ pub(in crate::app::ui) struct PageHeaderView {
 
 impl PageHeaderView {
     pub(in crate::app::ui) fn new() -> Self {
-        let heading = gtk4::Label::builder()
-            .halign(gtk4::Align::Center)
-            .wrap(true)
-            .build();
+        let heading = gtk4::Label::builder().xalign(0.0).wrap(true).build();
         heading.add_css_class("title-1");
-        let body = gtk4::Label::builder()
-            .halign(gtk4::Align::Center)
-            .wrap(true)
-            .build();
+        let body = gtk4::Label::builder().xalign(0.0).wrap(true).build();
         body.add_css_class("dim-label");
         let root = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
         root.set_margin_bottom(16);

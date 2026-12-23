@@ -1,7 +1,13 @@
 use super::fixture::*;
 
 async fn application_with_context_tracking() -> (
-    Arc<KeyringdApplication<TrackingDeviceKeyService, TestPasskeyService>>,
+    Arc<
+        KeyringdApplication<
+            TrackingDeviceKeyService,
+            TestPasskeyService,
+            crate::test_support::TestPivService,
+        >,
+    >,
     TrackingDeviceKeyService,
 ) {
     let device_keys = TrackingDeviceKeyService::default();
@@ -9,6 +15,7 @@ async fn application_with_context_tracking() -> (
         device_keys.clone(),
         TestPasskeyService::new(),
         Arc::new(MemoryRepository::default()),
+        crate::test_support::TestPivService,
     )
     .unwrap();
     (application, device_keys)
@@ -30,8 +37,7 @@ keyringd_testkit::scenario! {
                     .setup_profile(
                         &TrackedDeviceKeyOperationContext::SuppliedByCaller, &Default::default(),
                         ProfileSetupRequest::new("Default".to_owned(), RoamingKeyChoice::CreateNew),
-                        |_| {},
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::default_setup_interaction(),
                     )
                     .await
                     .unwrap();

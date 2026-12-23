@@ -21,8 +21,8 @@ pub enum OperationRejectionReason {
     UnknownProfileInOrder,
     #[error("profile order contains a duplicate profile")]
     DuplicateProfileInOrder,
-    #[error("credential selection is required to recover this Passkey")]
-    PasskeySelectionRequired,
-    #[error("selected credential was not offered by the authenticator")]
-    PasskeySelectionNotOffered,
+    #[error("a Roaming Key must be selected for recovery")]
+    RoamingKeySelectionRequired,
+    #[error("the selected Roaming Key was not offered for recovery")]
+    RoamingKeySelectionNotOffered,
 }

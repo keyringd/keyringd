@@ -14,6 +14,7 @@ keyringd_testkit::scenario! {
                     crate::test_support::successful_device_keys(),
                     TestPasskeyService::new(),
                     store.clone(),
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
 
@@ -50,7 +51,7 @@ keyringd_testkit::scenario! {
                 crate::test_support::successful_device_keys(),
                 TestPasskeyService::new(),
                 persistence.clone(),
-
+                crate::test_support::TestPivService,
             )
             .unwrap();
 
@@ -86,7 +87,7 @@ keyringd_testkit::scenario! {
                     device_keys.clone(),
                     failing_assertion_fido(),
                     store.clone(),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
                 let ca_before = SshCertificateAuthorityTrustEntry::from_profile(&application.profiles()[0]);

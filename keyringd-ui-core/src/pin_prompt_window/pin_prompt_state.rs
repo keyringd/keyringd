@@ -1,16 +1,35 @@
 use super::{PinPromptCommand, PinPromptEvent, SecurityKeyPinPrompt};
 use crate::ComponentModel;
 use keyringd_fido::ctap::Pin;
+use zeroize::Zeroize;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PinMode {
+    ExistingFido { minimum_length: u64 },
+    NewFido { minimum_length: u64 },
+    ExistingPiv,
+    NewPiv,
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub struct PinPromptState {
     pin: String,
     confirmation: String,
-    minimum_length: u64,
-    new_pin: bool,
+    mode: PinMode,
     completed: bool,
 }
 
+impl std::fmt::Debug for PinPromptState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PinPromptState([REDACTED])")
+    }
+}
+impl Drop for PinPromptState {
+    fn drop(&mut self) {
+        self.pin.zeroize();
+        self.confirmation.zeroize();
+    }
+}
 impl Default for PinPromptState {
     fn default() -> Self {
         Self::new(4)
@@ -19,20 +38,27 @@ impl Default for PinPromptState {
 
 impl PinPromptState {
     pub fn new(minimum_length: u64) -> Self {
+        Self::with_mode(PinMode::ExistingFido { minimum_length })
+    }
+
+    fn with_mode(mode: PinMode) -> Self {
         Self {
             pin: String::new(),
             confirmation: String::new(),
-            minimum_length,
-            new_pin: false,
+            mode,
             completed: false,
         }
     }
 
     pub fn for_prompt(prompt: &SecurityKeyPinPrompt) -> Self {
-        Self {
-            new_pin: prompt.is_new(),
-            ..Self::new(prompt.minimum_length().unwrap_or(4))
-        }
+        Self::with_mode(match prompt {
+            SecurityKeyPinPrompt::NewPiv => PinMode::NewPiv,
+            SecurityKeyPinPrompt::Piv { .. } => PinMode::ExistingPiv,
+            SecurityKeyPinPrompt::Existing { .. } => PinMode::ExistingFido { minimum_length: 4 },
+            SecurityKeyPinPrompt::New { minimum_length, .. } => PinMode::NewFido {
+                minimum_length: *minimum_length,
+            },
+        })
     }
 
     pub fn pin(&self) -> &str {
@@ -44,7 +70,7 @@ impl PinPromptState {
     }
 
     pub fn requires_confirmation(&self) -> bool {
-        self.new_pin
+        matches!(self.mode, PinMode::NewPiv | PinMode::NewFido { .. })
     }
 
     pub fn can_submit(&self) -> bool {
@@ -56,16 +82,24 @@ impl PinPromptState {
     }
 
     fn validation(&self) -> (bool, Option<&'static str>) {
-        let valid = Pin::from_text_with_minimum(&self.pin, self.minimum_length).is_ok();
-        let matches = !self.new_pin || self.confirmation == self.pin;
-        let message = if self.new_pin && !self.confirmation.is_empty() && !matches {
-            Some("PINs do not match.")
-        } else if !self.pin.is_empty() && !valid {
-            Some("The PIN does not meet the authenticator's length requirements.")
-        } else {
-            None
+        let error = match self.mode {
+            PinMode::NewPiv => keyringd_piv::NewPivPin::validate(&self.pin)
+                .err()
+                .map(keyringd_core::application::ApplicationError::new_piv_pin_message),
+            PinMode::ExistingPiv => (!(1..=8).contains(&self.pin.len()))
+                .then_some("A PIV PIN can contain at most 8 bytes."),
+            PinMode::NewFido { minimum_length } | PinMode::ExistingFido { minimum_length } => {
+                Pin::from_text_with_minimum(&self.pin, minimum_length)
+                    .is_err()
+                    .then_some("The PIN does not meet the authenticator's length requirements.")
+            }
         };
-        (valid && matches, message)
+        if let Some(message) = error {
+            return (false, (!self.pin.is_empty()).then_some(message));
+        }
+        let matches = !self.requires_confirmation() || self.confirmation == self.pin;
+        let message = (!matches && !self.confirmation.is_empty()).then_some("PINs do not match.");
+        (matches, message)
     }
 }
 
@@ -78,23 +112,29 @@ impl ComponentModel for PinPromptState {
             return None;
         }
         match event {
-            PinPromptEvent::PinChanged(pin) => self.pin = pin,
-            PinPromptEvent::ConfirmationChanged(confirmation) => self.confirmation = confirmation,
+            PinPromptEvent::PinChanged(pin) => {
+                self.pin.zeroize();
+                self.pin = pin;
+            }
+            PinPromptEvent::ConfirmationChanged(confirmation) => {
+                self.confirmation.zeroize();
+                self.confirmation = confirmation;
+            }
             PinPromptEvent::SubmitRequested if self.can_submit() => {
                 self.completed = true;
-                self.confirmation.clear();
+                self.confirmation.zeroize();
                 return Some(PinPromptCommand::Submit(std::mem::take(&mut self.pin)));
             }
             PinPromptEvent::CancelRequested => {
                 self.completed = true;
-                self.pin.clear();
-                self.confirmation.clear();
+                self.pin.zeroize();
+                self.confirmation.zeroize();
                 return Some(PinPromptCommand::Cancel);
             }
             PinPromptEvent::Dismissed => {
                 self.completed = true;
-                self.pin.clear();
-                self.confirmation.clear();
+                self.pin.zeroize();
+                self.confirmation.zeroize();
                 return Some(PinPromptCommand::Dismiss);
             }
             PinPromptEvent::SubmitRequested => {}
@@ -134,6 +174,33 @@ mod tests {
 
     keyringd_testkit::scenario! {
         group "PinPromptState::update" {
+            case "PIV setup requires a confirmed new PIN" {
+                verify "validate both shared credentials and never submit a default" {
+                    let prompt = SecurityKeyPinPrompt::NewPiv;
+                    assert_eq!(prompt.submit_label(), "Set Up PIV");
+                    let mut state = PinPromptState::for_prompt(&prompt);
+                    assert!(state.requires_confirmation());
+                    for invalid in ["", "12345", "123456", "12345678", "123456789", "abcdeé", "a\nbcdef"] {
+                        state.update(PinPromptEvent::PinChanged(invalid.into()));
+                        state.update(PinPromptEvent::ConfirmationChanged(invalid.into()));
+                        assert!(state.update(PinPromptEvent::SubmitRequested).is_none());
+                    }
+                    state.update(PinPromptEvent::PinChanged("234567".into()));
+                    assert!(!state.can_submit());
+                    state.update(PinPromptEvent::ConfirmationChanged("234567".into()));
+                    assert!(matches!(state.update(PinPromptEvent::SubmitRequested), Some(PinPromptCommand::Submit(_))));
+                }
+            }
+            case "PIV PIN length is measured in bytes" {
+                verify "accept at most eight bytes" {
+                    let mut state=PinPromptState::for_prompt(&SecurityKeyPinPrompt::Piv{reason:String::new()});
+                    state.update(PinPromptEvent::PinChanged("12345678".into()));
+                    assert!(state.can_submit());
+                    state.update(PinPromptEvent::PinChanged("1234567é".into()));
+                    assert!(!state.can_submit());
+                    assert!(!format!("{state:?}").contains("1234567"));
+                }
+            }
             case "New pin cannot submit until confirmation matches the current pin" {
                 verify "enable new PIN submission after both fields match" {
                     let mut state = PinPromptState::for_prompt(&SecurityKeyPinPrompt::New {

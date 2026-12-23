@@ -50,17 +50,14 @@ pub fn pin(
         request.minimum_length(),
         request.attempts_left(),
     );
-    (
-        crate::pin_prompt_window::pin_heading(request.is_new()),
-        explanation,
-    )
+    (request.heading(), explanation)
 }
 
 pub fn pin_instruction(
     request: &SecurityKeyPinPrompt,
     context: Option<&AuthenticatorPromptPurpose>,
 ) -> String {
-    if request.is_new() {
+    if request.is_new() || matches!(request, SecurityKeyPinPrompt::Piv { .. }) {
         request.reason().to_owned()
     } else {
         match context {
@@ -123,6 +120,9 @@ pub fn waiting(
 
 fn approval_title(context: Option<&AuthenticatorPromptPurpose>) -> &'static str {
     match context {
+        Some(
+            AuthenticatorPromptPurpose::ApproveWithPiv | AuthenticatorPromptPurpose::CreatePiv,
+        ) => "Touch your YubiKey",
         Some(AuthenticatorPromptPurpose::CreatePasskey) => text::SECURITY_KEY_CREATE_HEADING,
         Some(
             AuthenticatorPromptPurpose::AuthorizeWithNewPasskey
@@ -140,6 +140,9 @@ fn security_key_touch_instruction(
     after_pin: bool,
 ) -> String {
     let instruction = match context {
+        Some(
+            AuthenticatorPromptPurpose::ApproveWithPiv | AuthenticatorPromptPurpose::CreatePiv,
+        ) => return "Touch your YubiKey when it flashes.".into(),
         Some(AuthenticatorPromptPurpose::CreatePasskey) => text::SECURITY_KEY_CREATE_TOUCH,
         Some(AuthenticatorPromptPurpose::AuthorizeWithNewPasskey) => {
             text::SECURITY_KEY_AUTHORIZE_NEW_TOUCH

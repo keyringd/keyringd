@@ -46,21 +46,23 @@ impl ProfileDetailsWindow {
         );
         let details = libadwaita::PreferencesGroup::new();
         let status_row = detail_row(ui_text::PROFILE_DETAILS_STATUS, runtime.state().status());
-        let device_signature_row = detail_row(
-            ui_text::PROFILE_DETAILS_SIGNATURE_FORMAT,
-            runtime.state().device_key_signature_algorithm(),
-        );
+        let roaming_key_row = detail_row(ui_text::ROAMING_KEY, runtime.state().roaming_key());
         let ca_signature_row = detail_row(
             ui_text::PROFILE_DETAILS_CA_SIGNATURE_FORMAT,
             runtime.state().ca_signature_algorithm(),
+        );
+        let device_signature_row = detail_row(
+            ui_text::PROFILE_DETAILS_SIGNATURE_FORMAT,
+            runtime.state().device_key_signature_algorithm(),
         );
         let protection_row = detail_row(
             ui_text::PROFILE_DETAILS_LOCAL_AUTHENTICATION,
             runtime.state().device_key_local_authentication(),
         );
         details.add(&status_row);
-        details.add(&device_signature_row);
+        details.add(&roaming_key_row);
         details.add(&ca_signature_row);
+        details.add(&device_signature_row);
         details.add(&protection_row);
 
         let replace = gtk4::Button::builder()
@@ -146,6 +148,7 @@ impl ProfileDetailsWindow {
                     dialog.set_heading(Some(state.heading()));
                     status_row.set_subtitle(state.status());
                     device_signature_row.set_subtitle(state.device_key_signature_algorithm());
+                    roaming_key_row.set_subtitle(state.roaming_key());
                     ca_signature_row.set_subtitle(state.ca_signature_algorithm());
                     protection_row.set_subtitle(state.device_key_local_authentication());
                 });

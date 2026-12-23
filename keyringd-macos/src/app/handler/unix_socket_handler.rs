@@ -1,6 +1,6 @@
-#[cfg(test)]
-use keyringd_ui_core::key_operation::InteractivePasskeyService;
 use keyringd_ui_core::key_operation::{InteractiveAgentRequestHandler, KeyOperationCoordinator};
+#[cfg(test)]
+use keyringd_ui_core::key_operation::{InteractivePasskeyService, InteractivePivService};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -96,7 +96,7 @@ mod tests {
                     ));
                     #[cfg(feature = "test-support")]
                     let (device_key_service, passkey_service) = (device_key_service.into(), passkey_service.into());
-                    let application = KeyringdApplication::new(device_key_service, passkey_service, profiles)
+                    let application = KeyringdApplication::new(device_key_service, passkey_service, profiles, InteractivePivService::new(interaction.clone()))
                         .unwrap();
                     let server = tokio::spawn(handler.run(application, interaction.clone()));
                     let mut client = tokio::net::UnixStream::from_std(waiting_client).unwrap();

@@ -5,7 +5,7 @@ use keyringd_system_tests::application::features::profile_setup::ProfileSetupWin
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[cfg(unix)]
 use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
+    CompletionPageDriver, ProfileSetupInteractionPageDriver,
 };
 #[cfg(unix)]
 use keyringd_system_tests::authenticator::ApprovalMode;
@@ -65,19 +65,7 @@ scenario! {
                     "mixed-uv-key",
                 )
                 .unwrap();
-                scenario_steps::profile_setup::transport_choices::assert_creation(&mut environment)
-                    .unwrap();
-                environment
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+
                 scenario_steps::profile_setup::security_key::wait_for_selection(&mut environment)
                     .unwrap();
                 environment
@@ -197,19 +185,7 @@ scenario! {
                     "mixed-pin-key",
                 )
                 .unwrap();
-                scenario_steps::profile_setup::transport_choices::assert_creation(&mut environment)
-                    .unwrap();
-                environment
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+
                 scenario_steps::profile_setup::security_key::wait_for_selection(&mut environment)
                     .unwrap();
                 environment

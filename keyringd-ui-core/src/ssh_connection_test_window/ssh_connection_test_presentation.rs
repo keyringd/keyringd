@@ -17,7 +17,7 @@ impl SshConnectionTestPresentation {
     }
 
     pub fn new(report: &SshConnectionTestReport) -> Self {
-        let identity_name = report.identity.display_name();
+        let identity_name = report.identity_name;
         let (heading, body, troubleshooting) = match &report.result {
             SshConnectionTestResult::Connected => (
                 "SSH Connection Succeeded".to_owned(),

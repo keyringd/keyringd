@@ -10,24 +10,30 @@ use crate::test_support::{
 };
 use std::sync::Arc;
 
-async fn application() -> Arc<KeyringdApplication<SoftwareDeviceKey, TestPasskeyService>> {
+async fn application() -> Arc<
+    KeyringdApplication<SoftwareDeviceKey, TestPasskeyService, crate::test_support::TestPivService>,
+> {
     KeyringdApplication::new(
         SoftwareDeviceKey::generating(),
         TestPasskeyService::default(),
         Arc::new(MemoryProfileRepository::default()),
+        crate::test_support::TestPivService,
     )
     .unwrap()
 }
 async fn profile(
-    application: &KeyringdApplication<SoftwareDeviceKey, TestPasskeyService>,
+    application: &KeyringdApplication<
+        SoftwareDeviceKey,
+        TestPasskeyService,
+        crate::test_support::TestPivService,
+    >,
 ) -> Profile {
     application
         .setup_profile(
             &Default::default(),
             &Default::default(),
             ProfileSetupRequest::new("Connection test".into(), RoamingKeyChoice::CreateNew),
-            |_| {},
-            crate::test_support::reject_credential_selection,
+            crate::test_support::default_setup_interaction(),
         )
         .await
         .unwrap()

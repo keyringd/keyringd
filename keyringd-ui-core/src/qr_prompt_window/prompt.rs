@@ -1,12 +1,14 @@
+use super::passkey_setup_prompt::PasskeySetupPrompt;
 use crate::key_operation::AuthenticatorPromptPurpose;
-use crate::profile_setup_window::ProfileSetupStep;
 use crate::text;
 
 pub fn heading(purpose: &AuthenticatorPromptPurpose) -> &'static str {
-    if let Some(step) = ProfileSetupStep::for_purpose(purpose) {
+    if let Some(step) = PasskeySetupPrompt::for_purpose(purpose) {
         return step.heading();
     }
     match purpose {
+        AuthenticatorPromptPurpose::CreatePiv => "Create a PIV key",
+        AuthenticatorPromptPurpose::ApproveWithPiv => "Approve this computer",
         AuthenticatorPromptPurpose::DeviceKeyProtectionChange { .. } => {
             text::QR_PROMPT_PROTECTION_HEADING
         }
@@ -19,10 +21,16 @@ pub fn heading(purpose: &AuthenticatorPromptPurpose) -> &'static str {
 }
 
 pub fn description(purpose: &AuthenticatorPromptPurpose) -> String {
-    if let Some(step) = ProfileSetupStep::for_purpose(purpose) {
+    if let Some(step) = PasskeySetupPrompt::for_purpose(purpose) {
         return step.description().into();
     }
     match purpose {
+        AuthenticatorPromptPurpose::CreatePiv => {
+            "Keep the YubiKey connected until its recovery certificate is saved.".into()
+        }
+        AuthenticatorPromptPurpose::ApproveWithPiv => {
+            "Use your YubiKey to sign this computer’s Device Key certificate.".into()
+        }
         AuthenticatorPromptPurpose::DeviceKeyProtectionChange { profile_name } => format!(
             "Scan this QR code with the phone or tablet that contains the Passkey for “{profile_name}”. The Passkey must authorize the replacement Device Key before it can be used."
         ),
@@ -35,7 +43,7 @@ pub fn description(purpose: &AuthenticatorPromptPurpose) -> String {
 }
 
 pub fn instruction(purpose: &AuthenticatorPromptPurpose) -> &'static str {
-    ProfileSetupStep::for_purpose(purpose).map_or("", ProfileSetupStep::scan_instruction)
+    PasskeySetupPrompt::for_purpose(purpose).map_or("", PasskeySetupPrompt::scan_instruction)
 }
 
 pub fn explanation(purpose: &AuthenticatorPromptPurpose) -> String {

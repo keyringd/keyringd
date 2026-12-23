@@ -1,11 +1,9 @@
 use crate::scenario_steps;
 use keyringd_system_tests::application::ApplicationConfiguration;
 use keyringd_system_tests::application::SystemTestApplication;
+use keyringd_system_tests::application::features::profile_setup::CompletionPageDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
-use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
-};
 use keyringd_system_tests::application::features::qr_prompt_window::QrPromptWindowDriver;
 use keyringd_system_tests::authenticator::ApprovalMode;
 use keyringd_system_tests::environment::NativeSystemTestEnvironment;
@@ -37,17 +35,7 @@ scenario! {
                 key.authenticator().set_approval_mode(ApprovalMode::Manual).unwrap();
                 scenario_steps::profile_setup::form::submit_creation(&mut environment, "ssh-pin")
                     .unwrap();
-                environment
-                    .application()
-                    .profile_setup_window()
-                    .wizard()
-                    .unwrap()
-                    .interaction_page()
-                    .unwrap()
-                    .qr_view()
-                    .unwrap()
-                    .press_use_security_key()
-                    .unwrap();
+
                 for next in [
                     keyringd_system_tests::application::features::profile_setup::ProfileSetupStep::AuthorizeNewDevice,
                     keyringd_system_tests::application::features::profile_setup::ProfileSetupStep::Completed,

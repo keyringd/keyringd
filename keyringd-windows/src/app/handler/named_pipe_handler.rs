@@ -14,27 +14,29 @@ use crate::system::agent_pipe_name;
 pub struct NamedPipeHandler;
 
 impl NamedPipeHandler {
-    pub async fn run<D, F>(
-        agent: Arc<KeyringdApplication<D, F>>,
+    pub async fn run<D, F, P>(
+        agent: Arc<KeyringdApplication<D, F, P>>,
         device_key_context: D::OperationContext,
         coordinator: Arc<KeyOperationCoordinator>,
     ) -> std::io::Result<()>
     where
         D: DeviceKeyService + 'static,
         F: PasskeyService + 'static,
+        P: keyringd_core::service::PivService + 'static,
     {
         Self::run_at(agent_pipe_name()?, agent, device_key_context, coordinator).await
     }
 
-    pub async fn run_at<D, F>(
+    pub async fn run_at<D, F, P>(
         pipe_name: String,
-        agent: Arc<KeyringdApplication<D, F>>,
+        agent: Arc<KeyringdApplication<D, F, P>>,
         device_key_context: D::OperationContext,
         coordinator: Arc<KeyOperationCoordinator>,
     ) -> std::io::Result<()>
     where
         D: DeviceKeyService + 'static,
         F: PasskeyService + 'static,
+        P: keyringd_core::service::PivService + 'static,
     {
         Self::run_at_with_remote_hybrid_advertisements(
             pipe_name,
@@ -46,9 +48,9 @@ impl NamedPipeHandler {
         .await
     }
 
-    pub async fn run_at_with_remote_hybrid_advertisements<D, F>(
+    pub async fn run_at_with_remote_hybrid_advertisements<D, F, P>(
         pipe_name: String,
-        agent: Arc<KeyringdApplication<D, F>>,
+        agent: Arc<KeyringdApplication<D, F, P>>,
         device_key_context: D::OperationContext,
         coordinator: Arc<KeyOperationCoordinator>,
         relay: Option<HybridAdvertisementRelay>,
@@ -56,6 +58,7 @@ impl NamedPipeHandler {
     where
         D: DeviceKeyService + 'static,
         F: PasskeyService + 'static,
+        P: keyringd_core::service::PivService + 'static,
     {
         tracing::info!(pipe = pipe_name, "listening on Windows named pipe");
         let listener = WindowsNamedPipeListener::new(pipe_name);

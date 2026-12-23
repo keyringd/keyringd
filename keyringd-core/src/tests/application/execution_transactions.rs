@@ -18,7 +18,7 @@ keyringd_testkit::scenario! {
                     device_keys.clone(),
                     TestPasskeyService::new(),
                     store.clone(),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
             }
@@ -28,8 +28,7 @@ keyringd_testkit::scenario! {
                         &Default::default(),
                         &Default::default(),
                         ProfileSetupRequest::new("Default".to_owned(), RoamingKeyChoice::CreateNew),
-                        |_| {},
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::default_setup_interaction(),
                     )
                     .await;
             }
@@ -63,7 +62,7 @@ keyringd_testkit::scenario! {
                 device_keys.clone(),
                 failing_assertion_fido(),
                 store,
-
+                crate::test_support::TestPivService,
             )
             .unwrap();
         }
@@ -73,8 +72,7 @@ keyringd_testkit::scenario! {
                     &Default::default(),
                     &Default::default(),
                     ProfileSetupRequest::new("Default".to_owned(), RoamingKeyChoice::CreateNew),
-                    |_| {},
-                    crate::test_support::reject_credential_selection,
+                    crate::test_support::default_setup_interaction(),
                 )
                 .await;
 
@@ -264,7 +262,7 @@ keyringd_testkit::scenario! {
                     device_keys.clone(),
                     crate::test_support::cancelled_fido(),
                     store.clone(),
-
+                    crate::test_support::TestPivService,
                 )
                 .unwrap();
                 let original = store.snapshot().unwrap().profiles[0].device_key().handle().clone();

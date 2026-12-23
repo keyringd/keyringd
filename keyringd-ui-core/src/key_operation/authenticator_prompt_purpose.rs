@@ -2,6 +2,8 @@
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AuthenticatorPromptPurpose {
     CreatePasskey,
+    CreatePiv,
+    ApproveWithPiv,
     AuthorizeWithNewPasskey,
     FindExistingPasskey,
     RecoverPasskeyPublicKey,
@@ -12,30 +14,6 @@ pub enum AuthenticatorPromptPurpose {
 }
 
 impl AuthenticatorPromptPurpose {
-    pub fn for_profile_setup(
-        progress: keyringd_core::application::ProfileSetupProgress,
-        roaming_key: keyringd_core::application::RoamingKeyChoice,
-    ) -> Option<Self> {
-        use keyringd_core::application::{ProfileSetupProgress, RoamingKeyChoice};
-        match (roaming_key, progress) {
-            (RoamingKeyChoice::CreateNew, ProfileSetupProgress::CreatingPasskey) => {
-                Some(Self::CreatePasskey)
-            }
-            (RoamingKeyChoice::CreateNew, ProfileSetupProgress::ProvisioningDeviceKey) => {
-                Some(Self::AuthorizeWithNewPasskey)
-            }
-            (RoamingKeyChoice::Existing, ProfileSetupProgress::DiscoveringPasskey) => {
-                Some(Self::FindExistingPasskey)
-            }
-            (RoamingKeyChoice::Existing, ProfileSetupProgress::RecoveringPasskeyPublicKey) => {
-                Some(Self::RecoverPasskeyPublicKey)
-            }
-            (RoamingKeyChoice::Existing, ProfileSetupProgress::ProvisioningDeviceKey) => {
-                Some(Self::AuthorizeWithExistingPasskey)
-            }
-            _ => None,
-        }
-    }
     pub fn allows_security_key_choice(&self) -> bool {
         matches!(
             self,

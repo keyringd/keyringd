@@ -170,10 +170,7 @@ scenario! {
                 .profile_setup_window()
                 .open()
                 .unwrap();
-            scenario_steps::profile_setup::form::submit_creation(
-                &mut environment,
-                "source-phone-pc",
-            )
+            scenario_steps::profile_setup::form::start(&mut environment, "source-phone-pc", false, true)
             .unwrap();
             scenario_steps::profile_setup::transport_choices::assert_creation(&mut environment)
                 .unwrap();
@@ -233,10 +230,7 @@ scenario! {
                 .profile_setup_window()
                 .open()
                 .unwrap();
-            scenario_steps::profile_setup::form::submit_recovery(
-                &mut environment,
-                "recovered-phone-pc",
-            )
+            scenario_steps::profile_setup::form::start(&mut environment, "recovered-phone-pc", true, true)
             .unwrap();
         }
         then "Shows how to find existing Passkey" {

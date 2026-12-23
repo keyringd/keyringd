@@ -11,11 +11,18 @@ use super::SoftwareDeviceKey;
 pub async fn completed_application(
     seed: u8,
     handle: &'static [u8],
-) -> Arc<KeyringdApplication<SoftwareDeviceKey, TestPasskeyService>> {
+) -> Arc<
+    KeyringdApplication<
+        SoftwareDeviceKey,
+        TestPasskeyService,
+        keyringd_core::test_support::TestPivService,
+    >,
+> {
     let application = KeyringdApplication::new(
         SoftwareDeviceKey::new(seed, handle),
         TestPasskeyService::new(),
         Arc::new(MemoryProfileRepository::default()),
+        keyringd_core::test_support::TestPivService,
     )
     .unwrap();
     application
@@ -23,8 +30,7 @@ pub async fn completed_application(
             &Default::default(),
             &Default::default(),
             ProfileSetupRequest::new("Default".to_owned(), RoamingKeyChoice::CreateNew),
-            |_| {},
-            keyringd_core::test_support::reject_credential_selection,
+            keyringd_core::test_support::default_setup_interaction(),
         )
         .await
         .unwrap();
