@@ -2,7 +2,7 @@
 pub enum ProfileSetupScreen {
     Form,
     PasskeyNotFound,
-    Credentials,
+    RoamingKeySelection,
     Interaction,
     Completed,
     Cancelling,

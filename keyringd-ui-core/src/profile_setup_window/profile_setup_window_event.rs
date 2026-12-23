@@ -1,4 +1,3 @@
-use keyringd_core::application::PasskeyCredentialCandidate;
 use keyringd_core::application::{ProfileSetupFailure, ProfileSetupProgress};
 use keyringd_core::model::Profile;
 use std::sync::Arc;
@@ -11,8 +10,7 @@ pub enum ProfileSetupWindowEvent {
     Input(ProfileSetupEvent),
     KeyOperation(KeyOperationCommand),
     Progressed(ProfileSetupProgress),
-    CredentialSelectionRequested(Vec<PasskeyCredentialCandidate>),
-    PivKeySelectionRequested(Vec<String>),
+    RoamingKeySelectionRequested(Vec<String>),
     DeviceConfigurationRequested,
     SecurityKeyActivationRejected,
     Finished(Arc<Result<Profile, ProfileSetupFailure>>),

@@ -1,7 +1,6 @@
 use super::fixture::*;
 use crate::application::ProfileSetupFailure;
 use crate::application::ProfileSetupProgress;
-use crate::model::roaming_key::CredentialId;
 use crate::test_support::cancelled_fido;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 
@@ -164,7 +163,7 @@ keyringd_testkit::scenario! {
                                         fido.set_mode(TestFidoMode::NoCredentials);
                                     }
                                 },
-                                crate::test_support::reject_credential_selection,
+                                crate::test_support::reject_roaming_key_selection,
                                 || async { Ok(Default::default()) },
                             ),
                         )
@@ -230,7 +229,7 @@ keyringd_testkit::scenario! {
                             |step| {
                                 progress.push(step);
                             },
-                            crate::test_support::reject_credential_selection,
+                            crate::test_support::reject_roaming_key_selection,
                             || async { Ok(Default::default()) },
                         ),
                     )
@@ -282,7 +281,7 @@ keyringd_testkit::scenario! {
                             |step| {
                                 progress.push(step);
                             },
-                            crate::test_support::reject_credential_selection,
+                            crate::test_support::reject_roaming_key_selection,
                             || async { Ok(Default::default()) },
                         ),
                     )
@@ -333,7 +332,7 @@ keyringd_testkit::scenario! {
                                     cancellation.cancel();
                                 }
                             },
-                            crate::test_support::reject_credential_selection,
+                            crate::test_support::reject_roaming_key_selection,
                             || async { Ok(Default::default()) },
                         ),
                     )
@@ -377,7 +376,7 @@ keyringd_testkit::scenario! {
                                     cancellation.cancel();
                                 }
                             },
-                            crate::test_support::reject_credential_selection,
+                            crate::test_support::reject_roaming_key_selection,
                             || async { Ok(Default::default()) },
                         ),
                     )
@@ -443,7 +442,7 @@ keyringd_testkit::scenario! {
                             |step| {
                                 progress.push(step);
                             },
-                            crate::test_support::reject_credential_selection,
+                            crate::test_support::reject_roaming_key_selection,
                             || async { Ok(Default::default()) },
                         ),
                     )
@@ -474,13 +473,11 @@ keyringd_testkit::scenario! {
             given "two discoverable credentials on the same authenticator" {
                 let fido = Arc::new(TestPasskeyService::new());
                 let (options, parameters) = passkey_make_options(b"first-passkey");
-                let first = fido.make_credential(options,
-parameters).await.unwrap();
+                fido.make_credential(options, parameters).await.unwrap();
                 let (options, parameters) = passkey_make_options(b"second-passkey");
                 let second = fido.make_credential(options,
 parameters).await.unwrap();
                 let selected_id = second.credential().raw_id().to_vec();
-                let unselected_id = first.credential().raw_id().to_vec();
                 let persistence = Arc::new(MemoryRepository::default());
                 let application = KeyringdApplication::new(
                     crate::test_support::successful_device_keys(),
@@ -501,7 +498,11 @@ parameters).await.unwrap();
                             |_| {},
                             |candidates| {
                                 offered = candidates;
-                                std::future::ready(Ok(CredentialId::new(selected_id.clone())))
+                                use base64::Engine;
+                                let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&selected_id);
+                                let suffix = format!("(ID {})", &id[..12]);
+                                let index = offered.iter().position(|label| label.ends_with(&suffix)).unwrap();
+                                std::future::ready(Ok(index))
                             },
                             || async { Ok(Default::default()) },
                         ),
@@ -511,9 +512,7 @@ parameters).await.unwrap();
             then "both candidates are distinguishable and the chosen ID is persisted" {
                 assert!(result.is_ok());
                 assert_eq!(offered.len(), 2);
-                assert_ne!(offered[0].label(), offered[1].label());
-                assert!(offered.iter().any(|candidate| candidate.credential_id() == &CredentialId::new(unselected_id.clone())));
-                assert!(offered.iter().any(|candidate| candidate.credential_id() == &CredentialId::new(selected_id.clone())));
+                assert_ne!(offered[0], offered[1]);
                 assert_eq!(
                     expect_passkey(&persistence.snapshot().unwrap().profiles[0]).credential_id().as_bytes(),
                     selected_id
@@ -808,7 +807,7 @@ keyringd_testkit::scenario! {
                         ProfileSetupRequest::new("Work".into(), choice),
                         crate::test_support::setup_interaction(
                             |_| {},
-                            crate::test_support::reject_credential_selection,
+                            crate::test_support::reject_roaming_key_selection,
                             || async {
                                 assert_eq!(fido.export_credentials().len(), 1);
                                 assert!(app.profiles().is_empty());
@@ -842,7 +841,7 @@ keyringd_testkit::scenario! {
                     ProfileSetupRequest::new("Work".into(), RoamingKeyChoice::CreateNew),
                     crate::test_support::setup_interaction(
                         |_| {},
-                        crate::test_support::reject_credential_selection,
+                        crate::test_support::reject_roaming_key_selection,
                         || async {
                             cancellation.cancel();
                             std::future::pending().await

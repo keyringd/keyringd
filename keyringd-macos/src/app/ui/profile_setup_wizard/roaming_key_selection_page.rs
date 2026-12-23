@@ -18,14 +18,14 @@ struct CandidateRow {
     _target: Retained<ProfileSetupActionTarget>,
 }
 
-pub(crate) struct PasskeySelectionPage {
+pub(crate) struct RoamingKeySelectionPage {
     container: Retained<NSScrollView>,
     list_height: Retained<NSLayoutConstraint>,
     events: UiEventTarget<ProfileSetupEvent>,
     rows: RefCell<Vec<CandidateRow>>,
 }
 
-impl PasskeySelectionPage {
+impl RoamingKeySelectionPage {
     pub(crate) fn new(
         parent: &NSView,
         events: UiEventTarget<ProfileSetupEvent>,
@@ -74,7 +74,7 @@ impl PasskeySelectionPage {
                     let (button, target) = ProfileSetupControls::radio(
                         candidate.as_str(),
                         &format!("profile-setup.credential.{index}"),
-                        ProfileSetupEvent::CredentialChoiceChanged(index),
+                        ProfileSetupEvent::RoamingKeyChoiceChanged(index),
                         self.events.clone(),
                         mtm,
                     );

@@ -4,7 +4,6 @@ use gtk4::glib::object::Cast;
 use gtk4::prelude::GtkWindowExt;
 use keyringd_core::application::ProfileSetupRequest;
 use keyringd_core::application::{ActionId, ApplicationError, ProfileSetupFailure};
-use keyringd_core::model::roaming_key::CredentialId;
 use keyringd_ui_core::key_operation::KeyOperationCoordinator;
 use keyringd_ui_core::profile_setup_window::{
     ProfileSetupSession, ProfileSetupWindowCommand, ProfileSetupWindowEvent,
@@ -69,9 +68,9 @@ impl ProfileSetupWindowCommandHandler {
                     on_event.send(ProfileSetupWindowEvent::SecurityKeyActivationRejected);
                 }
             }
-            ProfileSetupWindowCommand::SelectPivKey(index) => {
+            ProfileSetupWindowCommand::SelectRoamingKey(index) => {
                 if let Some(session) = self.session.borrow().upgrade() {
-                    session.answer_piv_key(index);
+                    session.answer_roaming_key_selection(index);
                 }
             }
             ProfileSetupWindowCommand::ConfigureDeviceKey(config) => {
@@ -79,7 +78,6 @@ impl ProfileSetupWindowCommandHandler {
                     session.answer_device_config(config);
                 }
             }
-            ProfileSetupWindowCommand::SelectCredential(result) => self.answer_selection(result),
             ProfileSetupWindowCommand::CancelOperation => {
                 self.cancel();
             }
@@ -112,11 +110,6 @@ impl ProfileSetupWindowCommandHandler {
             ProfileSetupWindowCommand::OperationSettled {
                 close_window: false,
             } => self.finish(),
-        }
-    }
-    fn answer_selection(&self, result: Result<CredentialId, ApplicationError>) {
-        if let Some(session) = self.session.borrow().upgrade() {
-            session.answer_selection(result);
         }
     }
 

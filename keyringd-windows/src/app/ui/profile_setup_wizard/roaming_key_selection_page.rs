@@ -4,15 +4,16 @@ use keyringd_ui_core::profile_setup_window::RoamingKeySelection;
 use keyringd_ui_core::{profile_setup_window::ProfileSetupEvent, runtime::UiEventTarget};
 use windows_reactor::{AccessibilityExt, vstack};
 
-pub(super) struct PasskeySelectionPage;
+pub(super) struct RoamingKeySelectionPage;
 
-impl PasskeySelectionPage {
+impl RoamingKeySelectionPage {
     pub(super) fn render(
-        selection: RoamingKeySelection,
+        selection: &RoamingKeySelection,
+        description: &'static str,
         events: UiEventTarget<ProfileSetupEvent>,
     ) -> Element {
         vstack((
-            text_block(selection.description()).wrap(),
+            text_block(description).wrap(),
             super::choice_group::choice_group(
                 "profile-setup-passkey-candidates",
                 selection
@@ -20,7 +21,7 @@ impl PasskeySelectionPage {
                     .iter()
                     .map(|candidate| (candidate.as_str(), "")),
                 Some(selection.selected_index()),
-                move |index| events.send(ProfileSetupEvent::CredentialChoiceChanged(index)),
+                move |index| events.send(ProfileSetupEvent::RoamingKeyChoiceChanged(index)),
             ),
         ))
         .spacing(12.0)

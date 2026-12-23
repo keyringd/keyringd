@@ -1,13 +1,11 @@
 use keyringd_core::model::ProfileId;
-use keyringd_core::model::roaming_key::CredentialId;
 
 use keyringd_core::application::ProfileSetupRequest;
 
 /// Commands emitted by the profile setup wizard reducer.
 pub enum ProfileSetupWindowCommand {
     Start(ProfileSetupRequest),
-    SelectCredential(Result<CredentialId, keyringd_core::application::ApplicationError>),
-    SelectPivKey(usize),
+    SelectRoamingKey(usize),
     ConfigureDeviceKey(keyringd_core::application::DeviceKeySetupConfig),
     CancelOperation,
     CloseWindow,

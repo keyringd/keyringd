@@ -107,21 +107,15 @@ impl ProfileSetupWindowCommandHandler {
                 });
                 None
             }
-            ProfileSetupWindowCommand::SelectPivKey(index) => {
+            ProfileSetupWindowCommand::SelectRoamingKey(index) => {
                 if let Some(session) = self.session.get_cloned() {
-                    session.answer_piv_key(index);
+                    session.answer_roaming_key_selection(index);
                 }
                 None
             }
             ProfileSetupWindowCommand::ConfigureDeviceKey(config) => {
                 if let Some(session) = self.session.get_cloned() {
                     session.answer_device_config(config);
-                }
-                None
-            }
-            ProfileSetupWindowCommand::SelectCredential(result) => {
-                if let Some(session) = self.session.get_cloned() {
-                    session.answer_selection(result);
                 }
                 None
             }

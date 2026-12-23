@@ -108,19 +108,14 @@ impl ProfileSetupWindowCommandHandler {
                     });
                 });
             }
-            ProfileSetupWindowCommand::SelectPivKey(index) => {
+            ProfileSetupWindowCommand::SelectRoamingKey(index) => {
                 if let Some(session) = self.session.lock().unwrap().upgrade() {
-                    session.answer_piv_key(index);
+                    session.answer_roaming_key_selection(index);
                 }
             }
             ProfileSetupWindowCommand::ConfigureDeviceKey(config) => {
                 if let Some(session) = self.session.lock().unwrap().upgrade() {
                     session.answer_device_config(config);
-                }
-            }
-            ProfileSetupWindowCommand::SelectCredential(result) => {
-                if let Some(session) = self.session.lock().unwrap().upgrade() {
-                    session.answer_selection(result);
                 }
             }
             ProfileSetupWindowCommand::UseUsb(operation_id) => {

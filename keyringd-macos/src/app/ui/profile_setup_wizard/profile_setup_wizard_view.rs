@@ -16,7 +16,7 @@ use crate::app::ui::Layout;
 use crate::app::ui::profile_setup_interaction::ProfileSetupInteractionPage;
 use crate::app::ui::profile_setup_wizard::ProfileFormView;
 use crate::app::ui::profile_setup_wizard::{
-    PasskeyNotFoundPage, PasskeySelectionPage, ProfileSetupControls,
+    PasskeyNotFoundPage, ProfileSetupControls, RoamingKeySelectionPage,
 };
 
 /// Owns one visible page, its shared heading and its navigation actions.
@@ -24,7 +24,7 @@ pub(crate) struct ProfileSetupWizardView {
     body_minimum_height: Retained<objc2_app_kit::NSLayoutConstraint>,
     steps: SetupProgress,
     form: ProfileFormView,
-    selection: PasskeySelectionPage,
+    selection: RoamingKeySelectionPage,
     heading: Retained<NSTextField>,
     heading_top: Retained<NSLayoutConstraint>,
     intro: Retained<NSTextField>,
@@ -35,7 +35,7 @@ pub(crate) struct ProfileSetupWizardView {
     not_found: PasskeyNotFoundPage,
     back: Retained<NSButton>,
     not_found_continue: Retained<NSButton>,
-    credential_continue: Retained<NSButton>,
+    selection_continue: Retained<NSButton>,
     done_button: Retained<NSButton>,
     _targets: Vec<Retained<ProfileSetupActionTarget>>,
 }
@@ -115,10 +115,10 @@ impl ProfileSetupWizardView {
             "profile-setup.not-found-continue",
             ProfileSetupEvent::PasskeyNotFoundChoiceConfirmed,
         );
-        let credential_continue = button(
+        let selection_continue = button(
             ui_text::CONTINUE,
             "profile-setup.credential-continue",
-            ProfileSetupEvent::CredentialSelectionConfirmed,
+            ProfileSetupEvent::RoamingKeySelectionConfirmed,
         );
         let trust_entries = button(
             ui_text::TRUST_ENTRIES_MENU_ACTION,
@@ -166,7 +166,7 @@ impl ProfileSetupWizardView {
                 &cancel,
                 &submit,
                 &not_found_continue,
-                &credential_continue,
+                &selection_continue,
                 &trust_entries,
                 &done_button,
             ],
@@ -218,7 +218,7 @@ impl ProfileSetupWizardView {
 
         let not_found = PasskeyNotFoundPage::new(&body, events.clone(), mtm);
 
-        let selection = PasskeySelectionPage::new(&body, events.clone(), mtm);
+        let selection = RoamingKeySelectionPage::new(&body, events.clone(), mtm);
         let interaction = ProfileSetupInteractionPage::new(&body, events, mtm);
         actions.insertArrangedSubview_atIndex(interaction.pin_submit(), 1);
         Self {
@@ -236,7 +236,7 @@ impl ProfileSetupWizardView {
             not_found,
             back,
             not_found_continue,
-            credential_continue,
+            selection_continue,
             done_button,
             _targets: targets,
         }
@@ -274,7 +274,7 @@ impl ProfileSetupWizardView {
             .setHidden(screen != ProfileSetupScreen::PasskeyNotFound);
         self.selection
             .view()
-            .setHidden(screen != ProfileSetupScreen::Credentials);
+            .setHidden(screen != ProfileSetupScreen::RoamingKeySelection);
         self.interaction.render(&presentation);
 
         self.hide_actions();
@@ -311,17 +311,15 @@ impl ProfileSetupWizardView {
                 self.not_found_continue
                     .setKeyEquivalent(&NSString::from_str("\r"));
             }
-            ProfileSetupScreen::Credentials => {
-                if let Some(selection) = state.credential_selection() {
-                    self.header(selection.heading(), selection.description());
-                    self.credential_continue
-                        .setTitle(&NSString::from_str(selection.confirm_label()));
+            ProfileSetupScreen::RoamingKeySelection => {
+                if let Some(selection) = state.roaming_key_selection() {
+                    self.header(state.selection_heading(), state.selection_description());
                     self.selection.render(selection);
                 }
                 self.cancel.setHidden(false);
                 self.cancel.setKeyEquivalent(&NSString::from_str("\u{1b}"));
-                self.credential_continue.setHidden(false);
-                self.credential_continue
+                self.selection_continue.setHidden(false);
+                self.selection_continue
                     .setKeyEquivalent(&NSString::from_str("\r"));
             }
             ProfileSetupScreen::Interaction => {
@@ -362,7 +360,7 @@ impl ProfileSetupWizardView {
             &self.cancel,
             &self.back,
             &self.not_found_continue,
-            &self.credential_continue,
+            &self.selection_continue,
             &self.trust_entries,
             &self.done_button,
         ] {

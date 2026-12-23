@@ -1,4 +1,4 @@
-use super::{PasskeyCredentialSelectionInteraction, ProfileSetupWindowEvent};
+use super::{ProfileSetupWindowEvent, RoamingKeySelectionInteraction};
 use crate::{
     ComponentModel,
     key_operation::{
@@ -8,28 +8,20 @@ use crate::{
     runtime::{UiEventReceiver, UiEventSender},
 };
 use keyringd_core::application::ApplicationError;
-use keyringd_core::application::PasskeyCredentialCandidate;
 use keyringd_core::application::RoamingKeyChoice;
 use keyringd_core::application::{
     ActionId, DeviceKeySetupConfig, ProfileSetupInteractionHandler, ProfileSetupProgress,
 };
-use keyringd_core::model::roaming_key::CredentialId;
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
 
 /// UI-side interaction and cancellation state for one ongoing profile setup.
 pub struct ProfileSetupSession {
     events: UiEventSender<ProfileSetupWindowEvent>,
-    operation: ProfileSetupOperation,
+    recovery: Option<RoamingKeySelectionInteraction>,
     cancellation: CancellationToken,
     authentication: Mutex<Authentication>,
-    piv_key_selection: Mutex<Option<tokio::sync::oneshot::Sender<usize>>>,
     device_config: Mutex<Option<tokio::sync::oneshot::Sender<DeviceKeySetupConfig>>>,
-}
-
-enum ProfileSetupOperation {
-    Create,
-    Recover(PasskeyCredentialSelectionInteraction),
 }
 
 #[derive(Default)]
@@ -67,11 +59,6 @@ impl ProfileSetupSession {
             .await
     }
 
-    pub fn answer_piv_key(&self, index: usize) {
-        if let Some(send) = self.piv_key_selection.lock().unwrap().take() {
-            let _ = send.send(index);
-        }
-    }
     pub fn answer_device_config(&self, config: DeviceKeySetupConfig) {
         if let Some(response) = self.device_config.lock().unwrap().take() {
             let _ = response.send(config);
@@ -100,21 +87,15 @@ impl ProfileSetupSession {
             events,
             cancellation: cancellation.clone(),
             device_config: Mutex::new(None),
-            piv_key_selection: Mutex::new(None),
             authentication: Mutex::new(Authentication::default()),
-            operation: match choice {
-                RoamingKeyChoice::CreateNew => ProfileSetupOperation::Create,
-                RoamingKeyChoice::Existing => ProfileSetupOperation::Recover(
-                    PasskeyCredentialSelectionInteraction::new(cancellation),
-                ),
-            },
+            recovery: (choice == RoamingKeyChoice::Existing)
+                .then(|| RoamingKeySelectionInteraction::new(cancellation)),
         }
     }
 
     pub fn cancel(&self) {
         self.cancellation.cancel();
         self.device_config.lock().unwrap().take();
-        self.piv_key_selection.lock().unwrap().take();
         self.authentication.lock().unwrap().cancel_pin();
     }
 
@@ -217,9 +198,9 @@ impl ProfileSetupSession {
         }
     }
 
-    pub fn answer_selection(&self, result: Result<CredentialId, ApplicationError>) {
-        if let ProfileSetupOperation::Recover(recovery) = &self.operation {
-            recovery.answer_selection(result);
+    pub fn answer_roaming_key_selection(&self, index: usize) {
+        if let Some(recovery) = &self.recovery {
+            recovery.answer_selection(index);
         }
     }
 }
@@ -235,36 +216,21 @@ impl ProfileSetupInteractionHandler for &ProfileSetupSession {
             .send(ProfileSetupWindowEvent::Progressed(progress));
     }
 
-    async fn select_credential(
-        &mut self,
-        candidates: Vec<PasskeyCredentialCandidate>,
-    ) -> Result<CredentialId, ApplicationError> {
+    async fn select_roaming_key(&mut self, labels: Vec<String>) -> Result<usize, ApplicationError> {
+        let recovery = self.recovery.as_ref().ok_or_else(|| {
+            ApplicationError::InvariantViolation(
+                "Roaming Key selection requires profile recovery".into(),
+            )
+        })?;
         self.authentication.lock().unwrap().cancel_pin();
-        match &self.operation {
-            ProfileSetupOperation::Recover(recovery) => {
-                recovery
-                    .select_credential(candidates, |candidates| {
-                        self.events
-                            .send(ProfileSetupWindowEvent::CredentialSelectionRequested(
-                                candidates,
-                            ));
-                    })
-                    .await
-            }
-            ProfileSetupOperation::Create => Err(ApplicationError::InvariantViolation(
-                "credential selection requires profile recovery".into(),
-            )),
-        }
-    }
-
-    async fn select_piv_key(&mut self, labels: Vec<String>) -> Result<usize, ApplicationError> {
-        let (send, receive) = tokio::sync::oneshot::channel();
-        *self.piv_key_selection.lock().unwrap() = Some(send);
-        self.events
-            .send(ProfileSetupWindowEvent::PivKeySelectionRequested(labels));
-        receive
+        recovery
+            .select_roaming_key(labels, |labels| {
+                self.events
+                    .send(ProfileSetupWindowEvent::RoamingKeySelectionRequested(
+                        labels,
+                    ));
+            })
             .await
-            .map_err(|_| ApplicationError::OperationCanceled)
     }
 
     async fn configure_device_key(&mut self) -> Result<DeviceKeySetupConfig, ApplicationError> {
@@ -324,7 +290,7 @@ mod tests {
                 verify "keep the credential selector idle while creating a new Passkey" {
                     let session = ProfileSetupSession::new(RoamingKeyChoice::CreateNew, CancellationToken::new(), UiEventSender::new(|_| panic!("creation must not prompt for recovery")));
                     assert!(matches!(
-                        (&session).select_credential(vec![])
+                        (&session).select_roaming_key(vec![])
                             .await,
                         Err(ApplicationError::InvariantViolation(_))
                     ));
