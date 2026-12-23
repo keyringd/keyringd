@@ -133,7 +133,7 @@ scenario! {
             scenario_steps::profile_setup::form::assert_content(
                 &mut environment,
                 "missing-phone-passkey",
-                false,
+                "Create a Passkey",
             )
             .unwrap();
             assert!(

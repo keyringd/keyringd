@@ -8,7 +8,7 @@ use keyringd_system_tests::environment::SystemTestEnvironment;
 pub fn back_to_form(
     environment: &mut impl SystemTestEnvironment,
     name: &str,
-    existing: bool,
+    title: &str,
 ) -> Result<()> {
     environment
         .application()
@@ -16,7 +16,7 @@ pub fn back_to_form(
         .wizard()?
         .back()?;
     super::form::assert_message(environment, "Setup cancelled. You can try again.")?;
-    super::form::assert_content(environment, name, existing)
+    super::form::assert_content(environment, name, title)
 }
 
 pub fn cancel(environment: &mut impl SystemTestEnvironment) -> Result<()> {

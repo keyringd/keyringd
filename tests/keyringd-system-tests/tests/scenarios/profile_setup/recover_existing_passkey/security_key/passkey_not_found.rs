@@ -111,7 +111,7 @@ scenario! {
                 scenario_steps::profile_setup::form::assert_content(
                     &mut environment,
                     "missing-passkey",
-                    true,
+                    "Which type of key did you use?",
                 )
                 .unwrap();
                 environment.application().capture_screenshot("Recovery location").unwrap();
