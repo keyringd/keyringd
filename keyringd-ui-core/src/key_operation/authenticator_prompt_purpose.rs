@@ -14,43 +14,6 @@ pub enum AuthenticatorPromptPurpose {
 }
 
 impl AuthenticatorPromptPurpose {
-    pub fn for_profile_setup(
-        progress: keyringd_core::application::ProfileSetupProgress,
-        roaming_key: keyringd_core::application::RoamingKeyChoice,
-        method: crate::profile_setup_window::UsbKeyMethod,
-    ) -> Option<Self> {
-        use keyringd_core::application::{ProfileSetupProgress, RoamingKeyChoice};
-        if method == crate::profile_setup_window::UsbKeyMethod::Piv {
-            return match progress {
-                ProfileSetupProgress::Starting if roaming_key == RoamingKeyChoice::CreateNew => {
-                    Some(Self::CreatePiv)
-                }
-                ProfileSetupProgress::WaitingForPiv { .. } | ProfileSetupProgress::CreatingPiv => {
-                    Some(Self::CreatePiv)
-                }
-                ProfileSetupProgress::ProvisioningDeviceKey => Some(Self::ApproveWithPiv),
-                _ => None,
-            };
-        }
-        match (roaming_key, progress) {
-            (RoamingKeyChoice::CreateNew, ProfileSetupProgress::CreatingPasskey) => {
-                Some(Self::CreatePasskey)
-            }
-            (RoamingKeyChoice::CreateNew, ProfileSetupProgress::ProvisioningDeviceKey) => {
-                Some(Self::AuthorizeWithNewPasskey)
-            }
-            (RoamingKeyChoice::Existing, ProfileSetupProgress::DiscoveringPasskey) => {
-                Some(Self::FindExistingPasskey)
-            }
-            (RoamingKeyChoice::Existing, ProfileSetupProgress::RecoveringPasskeyPublicKey) => {
-                Some(Self::RecoverPasskeyPublicKey)
-            }
-            (RoamingKeyChoice::Existing, ProfileSetupProgress::ProvisioningDeviceKey) => {
-                Some(Self::AuthorizeWithExistingPasskey)
-            }
-            _ => None,
-        }
-    }
     pub fn allows_security_key_choice(&self) -> bool {
         matches!(
             self,

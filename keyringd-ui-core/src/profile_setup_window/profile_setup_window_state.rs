@@ -297,17 +297,52 @@ impl ProfileSetupWindowState {
         }
     }
 
+    fn prompt_purpose(
+        progress: ProfileSetupProgress,
+        roaming_key: RoamingKeyChoice,
+        method: UsbKeyMethod,
+    ) -> Option<AuthenticatorPromptPurpose> {
+        if method == UsbKeyMethod::Piv {
+            return match progress {
+                ProfileSetupProgress::Starting if roaming_key == RoamingKeyChoice::CreateNew => {
+                    Some(AuthenticatorPromptPurpose::CreatePiv)
+                }
+                ProfileSetupProgress::WaitingForPiv { .. } | ProfileSetupProgress::CreatingPiv => {
+                    Some(AuthenticatorPromptPurpose::CreatePiv)
+                }
+                ProfileSetupProgress::ProvisioningDeviceKey => {
+                    Some(AuthenticatorPromptPurpose::ApproveWithPiv)
+                }
+                _ => None,
+            };
+        }
+        match (roaming_key, progress) {
+            (RoamingKeyChoice::CreateNew, ProfileSetupProgress::CreatingPasskey) => {
+                Some(AuthenticatorPromptPurpose::CreatePasskey)
+            }
+            (RoamingKeyChoice::CreateNew, ProfileSetupProgress::ProvisioningDeviceKey) => {
+                Some(AuthenticatorPromptPurpose::AuthorizeWithNewPasskey)
+            }
+            (RoamingKeyChoice::Existing, ProfileSetupProgress::DiscoveringPasskey) => {
+                Some(AuthenticatorPromptPurpose::FindExistingPasskey)
+            }
+            (RoamingKeyChoice::Existing, ProfileSetupProgress::RecoveringPasskeyPublicKey) => {
+                Some(AuthenticatorPromptPurpose::RecoverPasskeyPublicKey)
+            }
+            (RoamingKeyChoice::Existing, ProfileSetupProgress::ProvisioningDeviceKey) => {
+                Some(AuthenticatorPromptPurpose::AuthorizeWithExistingPasskey)
+            }
+            _ => None,
+        }
+    }
+
     pub fn operation_purpose(&self) -> Option<AuthenticatorPromptPurpose> {
         match self {
             Self::Running {
                 progress,
                 roaming_key,
                 ..
-            } => AuthenticatorPromptPurpose::for_profile_setup(
-                *progress,
-                *roaming_key,
-                self.usb_method(),
-            ),
+            } => Self::prompt_purpose(*progress, *roaming_key, self.usb_method()),
             Self::Editing { .. } | Self::Completed { .. } => None,
         }
     }
@@ -1118,11 +1153,7 @@ impl ProfileSetupWindowState {
                             AuthenticatorPromptPurpose::FindExistingPasskey
                         }
                     },
-                    _ => AuthenticatorPromptPurpose::for_profile_setup(
-                        *progress,
-                        *roaming_key,
-                        UsbKeyMethod::Passkey,
-                    )?,
+                    _ => Self::prompt_purpose(*progress, *roaming_key, UsbKeyMethod::Passkey)?,
                 };
                 *prompt = ProfileSetupPrompt::Hybrid(HybridPrompt {
                     operation_id: prompt_id.operation_id(),
