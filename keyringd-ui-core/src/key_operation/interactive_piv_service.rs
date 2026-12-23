@@ -85,26 +85,33 @@ mod tests {
             case "A blocking PIV worker prompts through the initiating action" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
-                verify "deliver the PIN prompt and stop waiting when setup is cancelled" {
-                    let (handler, _standalone) = KeyOperationCoordinator::channel();
-                    let mut action = handler.begin_profile_setup(RoamingKeyChoice::Existing);
-                    let id = action.id();
-                    let cancel = action.cancellation_token();
-                    let mut events = action.take_events();
-                    let service = InteractivePivService::new(handler);
-                    let interaction = keyringd_piv::InteractionId::new(keyringd_piv::OperationId::new(7), 1);
-                    let request = keyringd_piv::PinInteraction::new(interaction, false);
-                    let worker = tokio::spawn(action.run(async move {
-                        ExecutionId::generate().scope(service.run(move |service| service.handler.request_pin(request))).await
-                    }));
-                    let Some((recipient, KeyOperationEvent::PinRequested { request_id, prompt, response })) =
-                        events.receive().await else { panic!("expected a PIV PIN prompt") };
-                    assert_eq!(recipient, id);
-                    assert_eq!(request_id, interaction.into());
-                    assert!(matches!(prompt, SecurityKeyPinPrompt::Piv { .. }));
-                    cancel.cancel();
-                    assert!(matches!(worker.await.unwrap(), Err(PivError::Cancelled)));
-                    drop(response);
+                verify "distinguish setup cancellation from a dropped PIN response" {
+                    for cancelled in [true, false] {
+                        let (handler, _standalone) = KeyOperationCoordinator::channel();
+                        let mut action = handler.begin_profile_setup(RoamingKeyChoice::Existing);
+                        let id = action.id();
+                        let cancel = action.cancellation_token();
+                        let mut events = action.take_events();
+                        let service = InteractivePivService::new(handler);
+                        let interaction = keyringd_piv::InteractionId::new(keyringd_piv::OperationId::new(7), 1);
+                        let request = keyringd_piv::PinInteraction::new(interaction, false);
+                        let worker = tokio::spawn(action.run(async move {
+                            ExecutionId::generate().scope(service.run(move |service| service.handler.request_pin(request))).await
+                        }));
+                        let Some((recipient, KeyOperationEvent::PinRequested { request_id, prompt, response })) =
+                            events.receive().await else { panic!("expected a PIV PIN prompt") };
+                        assert_eq!(recipient, id);
+                        assert_eq!(request_id, interaction.into());
+                        assert!(matches!(prompt, SecurityKeyPinPrompt::Piv { .. }));
+                        if cancelled {
+                            cancel.cancel();
+                            assert!(matches!(worker.await.unwrap(), Err(PivError::Cancelled)));
+                            drop(response);
+                        } else {
+                            drop(response);
+                            assert!(matches!(worker.await.unwrap(), Err(PivError::Backend(_))));
+                        }
+                    }
                 }
             }
         }

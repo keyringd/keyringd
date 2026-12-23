@@ -3,7 +3,7 @@ use super::PivService;
 use crate::application::ApplicationError;
 use crate::model::roaming_key::RoamingKey;
 use crate::signing::fido::PasskeyAssertionProvider;
-use keyringd_fido_client::{FidoClientError, FidoOperationTarget};
+use keyringd_fido_client::FidoOperationTarget;
 use keyringd_ssh_agent_protocol::SshSignature;
 use std::future::Future;
 use tokio_util::sync::CancellationToken;
@@ -71,22 +71,21 @@ impl<F: PasskeyService, P: PivService> RoamingKeyService<F, P> {
     }
 
     /// Cancels while queued. Once started, the backend owns cancellation and cleanup.
-    pub(crate) async fn run_with_cancellable_wait<'a, T, E, Fut>(
+    pub(crate) async fn run_with_cancellable_wait<'a, T, Fut>(
         &'a self,
         cancellation: &CancellationToken,
         operation: impl FnOnce(&'a Self) -> Fut + Send,
-    ) -> Result<T, E>
+    ) -> Result<T, ApplicationError>
     where
-        E: From<FidoClientError>,
-        Fut: Future<Output = Result<T, E>> + Send,
+        Fut: Future<Output = Result<T, ApplicationError>> + Send,
     {
         let _turn = tokio::select! {
             biased;
-            _ = cancellation.cancelled() => return Err(FidoClientError::Cancelled.into()),
+            _ = cancellation.cancelled() => return Err(ApplicationError::OperationCanceled),
             turn = self.queue.lock() => turn,
         };
         if cancellation.is_cancelled() {
-            return Err(FidoClientError::Cancelled.into());
+            return Err(ApplicationError::OperationCanceled);
         }
         operation(self).await
     }
@@ -111,7 +110,7 @@ mod tests {
                     let (finish, finished) = tokio::sync::oneshot::channel();
                     let first = service.run_with_cancellable_wait(&active_cancellation, |_| async {
                         finished.await.unwrap();
-                        Ok::<_, FidoClientError>(())
+                        Ok(())
                     });
                     tokio::pin!(first);
                     assert!(poll!(first.as_mut()).is_pending());
@@ -120,17 +119,17 @@ mod tests {
                     let entered = AtomicBool::new(false);
                     let queued = service.run_with_cancellable_wait(&queued_cancellation, |_| async {
                         entered.store(true, Ordering::SeqCst);
-                        Ok::<_, FidoClientError>(())
+                        Ok(())
                     });
                     tokio::pin!(queued);
                     assert!(poll!(queued.as_mut()).is_pending());
                     queued_cancellation.cancel();
-                    assert!(matches!(queued.await, Err(FidoClientError::Cancelled)));
+                    assert!(matches!(queued.await, Err(ApplicationError::OperationCanceled)));
                     assert!(!entered.load(Ordering::SeqCst));
 
                     active_cancellation.cancel();
                     assert!(poll!(first.as_mut()).is_pending());
-                    let next = service.run(|_| async { Ok::<_, FidoClientError>(()) });
+                    let next = service.run(|_| async { Ok::<_, ApplicationError>(()) });
                     tokio::pin!(next);
                     assert!(poll!(next.as_mut()).is_pending());
                     finish.send(()).unwrap();

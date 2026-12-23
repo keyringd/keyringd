@@ -1,10 +1,12 @@
+use std::io;
+
 use crate::text;
 use keyringd_core::application::ActionId;
 use keyringd_piv::{NewPivPin, PivError, PivInteractionHandler, PivPin};
 use zeroize::Zeroizing;
 
 use crate::pin_prompt_window::SecurityKeyPinPrompt;
-use crate::runtime::{UiEventSendError, UiEventSender};
+use crate::runtime::UiEventSender;
 
 use super::KeyOperationEvent;
 use crate::key_operation::Action;
@@ -49,17 +51,18 @@ impl KeyOperationCoordinator {
         id: keyringd_piv::InteractionId,
         prompt: SecurityKeyPinPrompt,
     ) -> Result<Zeroizing<String>, PivError> {
-        let action = ActionId::current().ok_or(PivError::Cancelled)?;
-        let cancellation = self
-            .actions
-            .cancellation(action)
-            .ok_or(PivError::Cancelled)?;
+        let inactive = || PivError::Backend(Self::inactive_action().into());
+        let action_id = ActionId::current().ok_or_else(inactive)?;
+        let cancellation = self.actions.cancellation(action_id).ok_or_else(inactive)?;
         tokio::runtime::Handle::current().block_on(async {
             tokio::select! {
                 biased;
                 _ = cancellation.cancelled() => Err(PivError::Cancelled),
-                result = self.request_session_pin(action, id, prompt) => {
-                    result.ok().flatten().map(Zeroizing::new).ok_or(PivError::Cancelled)
+                result = self.request_pin_input(action_id, id, prompt) => {
+                    result
+                        .map_err(|error| PivError::Backend(error.into()))?
+                        .map(Zeroizing::new)
+                        .ok_or(PivError::Cancelled)
                 }
             }
         })
@@ -236,7 +239,7 @@ impl FidoInteractionHandler for KeyOperationCoordinator {
                 .try_with(std::sync::Arc::clone)
                 .ok();
             if matches!(event, OperationStatus::OperationStarted { .. }) {
-                let action_id = ActionId::current().ok_or_else(handler_inactive_error)?;
+                let action_id = ActionId::current().ok_or_else(Self::inactive_fido_handler)?;
                 self.fido_operations.register(operation_id, action_id);
                 if let Some(flow) = &app_operation {
                     *flow.active.lock().expect("the FIDO operation mutex should be unpoisoned because its critical sections should not panic") = Some(operation_id);
@@ -246,7 +249,7 @@ impl FidoInteractionHandler for KeyOperationCoordinator {
             let action_id = self
                 .fido_operations
                 .action_id(operation_id)
-                .ok_or_else(handler_inactive_error)?;
+                .ok_or_else(Self::inactive_fido_handler)?;
             let session_id = action_id;
             match event {
                 OperationStatus::OperationStarted { .. } => unreachable!(),
@@ -287,16 +290,18 @@ impl FidoInteractionHandler for KeyOperationCoordinator {
                     );
                 }
                 OperationStatus::TransportSelected { transport, .. } => {
-                    self.event_sender(session_id)
-                        .ok_or_else(handler_inactive_error)?
-                        .try_send(KeyOperationEvent::OperationStarted { transport })
-                        .map_err(handler_channel_error)?;
+                    self.send_event(
+                        session_id,
+                        KeyOperationEvent::OperationStarted { transport },
+                    )
+                    .map_err(FidoInteractionHandlerError::new)?;
                 }
                 OperationStatus::HybridTransportUnavailable { reason, .. } => {
-                    self.event_sender(session_id)
-                        .ok_or_else(handler_inactive_error)?
-                        .try_send(KeyOperationEvent::HybridTransportUnavailable { reason })
-                        .map_err(handler_channel_error)?;
+                    self.send_event(
+                        session_id,
+                        KeyOperationEvent::HybridTransportUnavailable { reason },
+                    )
+                    .map_err(FidoInteractionHandlerError::new)?;
                 }
                 OperationStatus::BackendFinished { .. } => unreachable!(),
             }
@@ -315,10 +320,10 @@ impl FidoInteractionHandler for KeyOperationCoordinator {
             let action_id = self
                 .fido_operations
                 .action_id(request.id().operation_id())
-                .ok_or_else(handler_inactive_error)?;
+                .ok_or_else(Self::inactive_fido_handler)?;
             let reason = text::PIN_PROMPT_PIN_REASON;
             let pin = self
-                .request_session_pin(
+                .request_pin_input(
                     action_id,
                     request.id(),
                     SecurityKeyPinPrompt::Existing {
@@ -326,7 +331,8 @@ impl FidoInteractionHandler for KeyOperationCoordinator {
                         attempts_left: request.attempts_remaining(),
                     },
                 )
-                .await?
+                .await
+                .map_err(FidoInteractionHandlerError::new)?
                 .map(|value| Pin::from_text(&value))
                 .transpose()
                 .map_err(FidoInteractionHandlerError::new)?;
@@ -345,14 +351,14 @@ impl FidoInteractionHandler for KeyOperationCoordinator {
             let action_id = self
                 .fido_operations
                 .action_id(request.id().operation_id())
-                .ok_or_else(handler_inactive_error)?;
+                .ok_or_else(Self::inactive_fido_handler)?;
             let minimum_length = request.minimum_length();
             let reason = crate::pin_prompt_window::new_pin_reason(
                 minimum_length,
                 request.rejected_by_authenticator(),
             );
             let pin = self
-                .request_session_pin(
+                .request_pin_input(
                     action_id,
                     request.id(),
                     SecurityKeyPinPrompt::New {
@@ -360,7 +366,8 @@ impl FidoInteractionHandler for KeyOperationCoordinator {
                         minimum_length,
                     },
                 )
-                .await?
+                .await
+                .map_err(FidoInteractionHandlerError::new)?
                 .map(|value| Pin::from_text_with_minimum(&value, minimum_length))
                 .transpose()
                 .map_err(FidoInteractionHandlerError::new)?;
@@ -369,28 +376,32 @@ impl FidoInteractionHandler for KeyOperationCoordinator {
     }
 }
 
-fn handler_channel_error(_error: UiEventSendError) -> FidoInteractionHandlerError {
-    FidoInteractionHandlerError::new(std::io::Error::new(
-        std::io::ErrorKind::BrokenPipe,
-        "key operation UI event channel closed",
-    ))
-}
-
-fn handler_inactive_error() -> FidoInteractionHandlerError {
-    FidoInteractionHandlerError::new(std::io::Error::new(
-        std::io::ErrorKind::NotConnected,
-        "key operation UI session is inactive",
-    ))
-}
-
-fn handler_cancelled_error() -> FidoInteractionHandlerError {
-    FidoInteractionHandlerError::new(std::io::Error::new(
-        std::io::ErrorKind::Interrupted,
-        "key operation UI was cancelled",
-    ))
-}
-
 impl KeyOperationCoordinator {
+    fn send_event(&self, action_id: ActionId, event: KeyOperationEvent) -> io::Result<()> {
+        self.event_sender(action_id)
+            .ok_or_else(Self::inactive_action)?
+            .try_send(event)
+            .map_err(|error| io::Error::new(io::ErrorKind::BrokenPipe, error))
+    }
+
+    fn inactive_action() -> io::Error {
+        io::Error::new(
+            io::ErrorKind::NotConnected,
+            "key operation UI session is inactive",
+        )
+    }
+
+    fn inactive_fido_handler() -> FidoInteractionHandlerError {
+        FidoInteractionHandlerError::new(Self::inactive_action())
+    }
+
+    fn cancelled_fido_handler() -> FidoInteractionHandlerError {
+        FidoInteractionHandlerError::new(io::Error::new(
+            io::ErrorKind::Interrupted,
+            "key operation UI was cancelled",
+        ))
+    }
+
     #[cfg(feature = "test-support")]
     pub async fn present_test_hybrid_qr(
         &self,
@@ -400,7 +411,7 @@ impl KeyOperationCoordinator {
         let action_id = self
             .fido_operations
             .action_id(operation_id)
-            .ok_or_else(handler_inactive_error)?;
+            .ok_or_else(Self::inactive_fido_handler)?;
         let activation = super::fido_operation_context::CURRENT_FIDO_OPERATION
             .try_with(|flow| flow.usb.clone())
             .unwrap_or_else(|_| tokio::sync::watch::channel(false).0);
@@ -434,7 +445,7 @@ impl KeyOperationCoordinator {
         interaction_id
             .scope(async {
                 let operation = self.actions.dispatch_context(session_id)
-                    .ok_or_else(handler_inactive_error)?.operation;
+                    .ok_or_else(Self::inactive_fido_handler)?.operation;
                 let prompt_id = interaction_id;
                 self.fido_operations
                     .set_usb_activation(interaction_id.operation_id(), usb_activation);
@@ -442,19 +453,20 @@ impl KeyOperationCoordinator {
                     .set_prompt(interaction_id.operation_id(), prompt_id);
                 let context = operation.authenticator_prompt_purpose();
                 let (presented, receiver) = tokio::sync::oneshot::channel();
-                self.event_sender(session_id)
-                    .ok_or_else(handler_inactive_error)?
-                    .try_send(KeyOperationEvent::HybridQrRequested {
+                self.send_event(
+                    session_id,
+                    KeyOperationEvent::HybridQrRequested {
                         prompt_id,
                         value: qr_code.to_owned(),
                         context,
                         security_key_available,
                         presented,
-                    })
-                    .map_err(handler_channel_error)?;
+                    },
+                )
+                .map_err(FidoInteractionHandlerError::new)?;
                 tokio::select! {
                     biased;
-                    _ = self.wait_for_session_cancellation(session_id) => return Err(handler_cancelled_error()),
+                    _ = self.wait_for_session_cancellation(session_id) => return Err(Self::cancelled_fido_handler()),
                     result = receiver => result.map_err(FidoInteractionHandlerError::new)?,
                 }
                 Ok(())
@@ -511,22 +523,24 @@ impl KeyOperationCoordinator {
         }
     }
 
-    pub async fn request_session_pin(
+    async fn request_pin_input(
         &self,
-        session_id: ActionId,
+        action_id: ActionId,
         request_id: impl Into<super::KeyInteractionId>,
         prompt: SecurityKeyPinPrompt,
-    ) -> Result<Option<String>, FidoInteractionHandlerError> {
+    ) -> io::Result<Option<String>> {
         let (response, receiver) = tokio::sync::oneshot::channel();
-        self.event_sender(session_id)
-            .ok_or_else(handler_inactive_error)?
-            .try_send(KeyOperationEvent::PinRequested {
+        self.send_event(
+            action_id,
+            KeyOperationEvent::PinRequested {
                 request_id: request_id.into(),
                 prompt,
                 response,
-            })
-            .map_err(handler_channel_error)?;
-        receiver.await.map_err(FidoInteractionHandlerError::new)
+            },
+        )?;
+        receiver
+            .await
+            .map_err(|error| io::Error::new(io::ErrorKind::BrokenPipe, error))
     }
 }
 
@@ -802,7 +816,7 @@ mod tests {
     }
 
     keyringd_testkit::scenario! {
-        group "KeyOperationCoordinator::request_session_pin" {
+        group "KeyOperationCoordinator::request_pin_input" {
             case "Deliver parallel prompts by Action ID" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
@@ -821,7 +835,7 @@ mod tests {
                     let first_interaction = std::sync::Arc::clone(&interaction);
                     let first_prompt = tokio::spawn(async move {
                         first_interaction
-                            .request_session_pin(
+                            .request_pin_input(
                                 first_id,
                                 keyringd_fido_client::InteractionId::new(
                                     keyringd_fido_client::OperationId::new(1),
@@ -837,7 +851,7 @@ mod tests {
                     let second_interaction = std::sync::Arc::clone(&interaction);
                     let second_prompt = tokio::spawn(async move {
                         second_interaction
-                            .request_session_pin(
+                            .request_pin_input(
                                 second_id,
                                 keyringd_fido_client::InteractionId::new(
                                     keyringd_fido_client::OperationId::new(2),
@@ -1050,7 +1064,7 @@ mod tests {
         use keyringd_fido_client::OperationId;
 
         keyringd_testkit::scenario! {
-            group "KeyOperationCoordinator::request_session_pin" {
+            group "KeyOperationCoordinator::request_pin_input" {
                 case "Pin input and user cancellation remain successful responses" {
                     async: tokio;
                     timeout: std::time::Duration::from_secs(60);
@@ -1075,7 +1089,7 @@ mod tests {
                                         }
                                     };
                                     handle
-                                        .request_session_pin(
+                                        .request_pin_input(
                                             id,
                                             InteractionId::new(OperationId::new(1), 1),
                                             prompt,
@@ -1097,11 +1111,11 @@ mod tests {
         }
 
         keyringd_testkit::scenario! {
-            group "KeyOperationCoordinator::request_session_pin" {
+            group "KeyOperationCoordinator::request_pin_input" {
                 case "Disconnected pin request channel is an error" {
                     async: tokio;
                     timeout: std::time::Duration::from_secs(60);
-                    verify "return a handler error if the PIN request cannot be delivered" {
+                    verify "report a broken pipe if the PIN request cannot be delivered" {
                         let (handle, _standalone) = KeyOperationCoordinator::channel();
                         let mut action = handle.begin_profile_setup(RoamingKeyChoice::Existing);
                         let id = action.id();
@@ -1110,7 +1124,7 @@ mod tests {
                         drop(events);
                         assert!(
                             handle
-                                .request_session_pin(
+                                .request_pin_input(
                                     id,
                                     InteractionId::new(OperationId::new(1), 1),
                                     SecurityKeyPinPrompt::Existing {
@@ -1119,41 +1133,8 @@ mod tests {
                                     },
                                 )
                                 .await
-                                .is_err()
+                                .is_err_and(|error| error.kind() == io::ErrorKind::BrokenPipe)
                         );
-                    }
-                }
-            }
-        }
-
-        keyringd_testkit::scenario! {
-            group "KeyOperationCoordinator::request_session_pin" {
-                case "Dropped pin response is an error instead of cancellation" {
-                    async: tokio;
-                    timeout: std::time::Duration::from_secs(60);
-                    verify "return a handler error if the response sender disappears without replying" {
-                        let (handle, _standalone) = KeyOperationCoordinator::channel();
-                        let mut action = handle.begin_profile_setup(RoamingKeyChoice::Existing);
-                        let id = action.id();
-                        let mut events = action.take_events();
-                        let _cancellation = action.cancellation_token();
-                        let task = tokio::spawn(async move {
-                            handle
-                                .request_session_pin(
-                                    id,
-                                    InteractionId::new(OperationId::new(1), 1),
-                                    SecurityKeyPinPrompt::Existing {
-                                        reason: "PIN".into(),
-                                        attempts_left: None,
-                                    },
-                                )
-                                .await
-                        });
-                        let KeyOperationEvent::PinRequested { response, .. } = events.receive().await.unwrap().1 else {
-                            panic!("expected a PIN request");
-                        };
-                        drop(response);
-                        assert!(task.await.unwrap().is_err());
                     }
                 }
             }
