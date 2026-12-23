@@ -127,7 +127,7 @@ impl PivSetupService for InteractivePivService {
                 return Err(PivError::Unavailable);
             }
             for device in devices {
-                candidates.extend(device.use_session(|session| session.recovery_candidates())?);
+                candidates.extend(device.use_session(|session| session.list_keys())?);
             }
             Ok(candidates)
         })
@@ -150,7 +150,7 @@ impl PivSetupService for InteractivePivService {
             };
             PivDevice::use_for_creation(serial, |session| {
                 check()?;
-                session.create_for_profile(
+                session.create_key(
                     algorithm,
                     |request| service.request_pin_input(request),
                     check,
