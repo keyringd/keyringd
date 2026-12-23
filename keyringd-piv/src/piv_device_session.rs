@@ -72,11 +72,7 @@ impl PivDeviceSession {
     }
 
     /// List Keyringd public keys without a PIN or management key.
-    pub fn list_keys(&mut self) -> Result<Vec<PivPublicKey>, PivError> {
-        Ok(self.scan()?.into_iter().map(|(_, key, _)| key).collect())
-    }
-
-    pub fn recovery_candidates(&mut self) -> Result<Vec<(PivPublicKey, SystemTime)>, PivError> {
+    pub fn list_keys(&mut self) -> Result<Vec<(PivPublicKey, SystemTime)>, PivError> {
         Ok(self
             .scan()?
             .into_iter()
@@ -84,28 +80,14 @@ impl PivDeviceSession {
             .collect())
     }
 
-    /// Create a key in an empty retired key management slot with the owner's permission.
-    /// Requires a PIN-protected management key.
-    pub fn create_key(
-        &mut self,
-        algorithm: PivKeyAlgorithm,
-        prompt_pin: impl FnOnce() -> Result<PivPin, PivError>,
-    ) -> Result<PivPublicKey, PivError> {
-        let pin = prompt_pin()?;
-        self.piv.verify_pin(&pin)?;
-        PivCredentials::new(&mut self.piv).authenticate_stored_management_key()?;
-        let slot = self.empty_slot().ok_or(PivError::NoEmptySlot)?;
-        self.generate(algorithm, slot, pin)
-    }
-
     /// Offer first-use setup only for factory credentials and with the owner's consent.
-    pub fn create_for_profile(
+    pub fn create_key(
         &mut self,
         algorithm: PivKeyAlgorithm,
         prompt: impl Fn(crate::PivPrompt) -> Result<Zeroizing<String>, PivError>,
         check: impl Fn() -> Result<(), PivError>,
     ) -> Result<PivPublicKey, PivError> {
-        let slot = self.empty_slot().ok_or(PivError::NoEmptySlot)?;
+        let slot = self.find_empty_slot()?;
         let serial = self.serial()?;
         let pin =
             PivCredentials::new(&mut self.piv).authorize_key_creation(serial, prompt, &check)?;
@@ -211,18 +193,39 @@ impl PivDeviceSession {
         (0x82..=0x95).filter_map(Slot::from_u8)
     }
 
-    fn empty_slot(&mut self) -> Option<Slot> {
-        Self::retired_slots().find(|&slot| {
-            Self::absent(self.piv.get_slot_metadata(slot), Sw::ReferenceDataNotFound)
-                && Self::absent(
-                    self.piv.get_object(ObjectId::from_slot(slot)),
-                    Sw::FileNotFound,
-                )
-        })
+    fn find_empty_slot(&mut self) -> Result<Slot, PivError> {
+        let mut failure = None;
+        for slot in Self::retired_slots() {
+            match self.slot_is_empty(slot) {
+                Ok(true) => return Ok(slot),
+                Ok(false) => {}
+                // A slot may be inaccessible while another is usable.
+                Err(error) => failure = Some(error),
+            }
+        }
+        Err(failure.unwrap_or(PivError::NoEmptySlot))
     }
 
-    fn absent<T>(result: Result<T, YubiKitError>, expected: Sw) -> bool {
-        matches!(result, Err(YubiKitError::Connection(SmartCardError::Apdu { sw, data })) if sw == expected as u16 && data.is_empty())
+    fn slot_is_empty(&mut self, slot: Slot) -> Result<bool, PivError> {
+        if !Self::is_absent(self.piv.get_slot_metadata(slot), Sw::ReferenceDataNotFound)? {
+            return Ok(false);
+        }
+        Self::is_absent(
+            self.piv.get_object(ObjectId::from_slot(slot)),
+            Sw::FileNotFound,
+        )
+    }
+
+    fn is_absent<T>(result: Result<T, YubiKitError>, expected: Sw) -> Result<bool, PivError> {
+        match result {
+            Ok(_) => Ok(false),
+            Err(YubiKitError::Connection(SmartCardError::Apdu { sw, data }))
+                if sw == expected as u16 && data.is_empty() =>
+            {
+                Ok(true)
+            }
+            Err(error) => Err(error.into()),
+        }
     }
 
     fn slot_spki(&mut self, slot: Slot) -> anyhow::Result<Vec<u8>> {
@@ -391,13 +394,13 @@ mod tests {
             }
         }
 
-        group "empty_slot" {
+        group "find_empty_slot" {
             case "Skips unreadable slots and orphaned certificates" {
                 verify "require both absence responses before selecting a retired slot" {
                     let mut session = Card::session(true);
-                    assert_eq!(session.empty_slot(), Some(Slot::Retired4));
+                    assert_eq!(session.find_empty_slot().unwrap(), Slot::Retired4);
                     let mut session = Card::session(false);
-                    assert_eq!(session.empty_slot(), None);
+                    assert!(matches!(session.find_empty_slot(), Err(PivError::Backend(_))));
                     assert_eq!(PivDeviceSession::retired_slots().count(), 20);
                 }
             }

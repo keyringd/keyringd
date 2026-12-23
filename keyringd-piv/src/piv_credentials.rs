@@ -20,14 +20,6 @@ impl<'a, C: SmartCardConnection> PivCredentials<'a, C> {
         Self { session }
     }
 
-    pub(super) fn authenticate_stored_management_key(&mut self) -> Result<(), PivError> {
-        let key = self.stored_management_key(self.session.management_key_type())?;
-        self.session
-            .authenticate(&key)
-            .map_err(|_| PivError::Management)?;
-        Ok(())
-    }
-
     /// Called only during profile creation, with exclusive access to the selected card.
     pub(super) fn authorize_key_creation(
         &mut self,

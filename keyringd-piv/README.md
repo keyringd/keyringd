@@ -26,7 +26,7 @@ exactly one YubiKey. Neither listing devices nor listing keys requires a PIN.
 use anyhow::{Result, ensure};
 use keyringd_piv::{PivDevice, PivPublicKey};
 
-fn list_keys_on_single_device() -> Result<(PivDevice, Vec<PivPublicKey>)> {
+fn list_keys_on_single_device() -> Result<(PivDevice, Vec<(PivPublicKey, std::time::SystemTime)>)> {
     let mut devices = PivDevice::list_devices()?;
     ensure!(devices.len() == 1, "Connect exactly one YubiKey");
     let yubikey = devices.remove(0);
@@ -35,7 +35,7 @@ fn list_keys_on_single_device() -> Result<(PivDevice, Vec<PivPublicKey>)> {
 }
 ```
 
-`list_keys()` returns only Keyringd keys. It checks each slot’s self-signed
+`list_keys()` returns Keyringd public keys paired with their creation times. It checks each slot’s self-signed
 X.509 certificate, metadata and key policies.
 For recovery, compare the selected public key with the CA trusted
 by the SSH server. Store the public key bytes from `key.as_bytes()` and
@@ -74,21 +74,21 @@ The crate selects a slot only if both its private key and certificate are
 absent. Choose `EccP256` or `EccP384` according to the server's requirements.
 
 ```rust,no_run
-use keyringd_piv::{PivDevice, PivError, PivKeyAlgorithm, PivPin, PivPublicKey};
+use keyringd_piv::{PivDevice, PivError, PivKeyAlgorithm, PivPrompt, PivPublicKey};
 
 fn create_key(
     yubikey: &PivDevice,
-    prompt_pin: impl FnOnce() -> Result<PivPin, PivError>,
+    prompt: impl Fn(PivPrompt) -> Result<zeroize::Zeroizing<String>, PivError>,
 ) -> Result<PivPublicKey, PivError> {
     yubikey.use_session(|session| {
-        session.create_key(PivKeyAlgorithm::EccP256, prompt_pin)
+        session.create_key(PivKeyAlgorithm::EccP256, prompt, || Ok(()))
     })
 }
 ```
 
-`create_key` requires a PIN-protected management key. The profile wizard uses
-`create_for_profile` to offer initial setup when all credentials are at their
-factory defaults. A separately managed key cannot be entered or overwritten.
+`create_key` requests explicit consent for initial setup when all credentials
+are at their factory defaults. Return `PivError::Cancelled` to decline or
+to cancel from the last callback before generation. A separately managed key cannot be entered or overwritten.
 Listing keys and signing do not require management authentication.
 If communication fails during generation or certificate storage, inspect
 the reported slot before retrying. A key without its certificate occupies
