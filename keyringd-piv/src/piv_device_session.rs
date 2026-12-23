@@ -1,4 +1,5 @@
 use crate::keyringd_certificate_profile::KeyringdCertificateProfile;
+use crate::operation_context::OperationContext;
 use crate::piv_credential_manager::PivCredentialManager;
 use crate::{PivError, PivInteractionHandler, PivKeyAlgorithm, PivPublicKey, PivSignature};
 use anyhow::ensure;
@@ -86,12 +87,14 @@ impl PivDeviceSession {
         handler: &dyn PivInteractionHandler,
         check: impl Fn() -> Result<(), PivError>,
     ) -> Result<PivPublicKey, PivError> {
-        let slot = self.find_empty_slot()?;
-        let serial = self.serial()?;
-        let pin = PivCredentialManager::new(&mut self.piv)
-            .authorize_key_creation(serial, handler, &check)?;
-        check()?;
-        self.generate(algorithm, slot, pin)
+        OperationContext::run(handler, |context| {
+            let slot = self.find_empty_slot()?;
+            let serial = self.serial()?;
+            let pin = PivCredentialManager::new(&mut self.piv)
+                .authorize_key_creation(serial, context, &check)?;
+            check()?;
+            self.generate(algorithm, slot, pin)
+        })
     }
 
     fn generate(
@@ -120,12 +123,23 @@ impl PivDeviceSession {
     }
 
     /// Decode the signature returned by the device. The caller must verify it.
-    /// A missing key returns an error before the PIN callback runs.
+    /// A missing key returns an error before requesting a PIN.
     pub fn sign(
         &mut self,
         key: &PivPublicKey,
         message: &[u8],
         handler: &dyn PivInteractionHandler,
+    ) -> Result<PivSignature, PivError> {
+        OperationContext::run(handler, |context| {
+            self.sign_in_operation(key, message, context)
+        })
+    }
+
+    pub(super) fn sign_in_operation(
+        &mut self,
+        key: &PivPublicKey,
+        message: &[u8],
+        context: &mut OperationContext<'_>,
     ) -> Result<PivSignature, PivError> {
         let (slot, _, _) = self
             .scan()?
@@ -139,7 +153,7 @@ impl PivDeviceSession {
             PivKeyAlgorithm::EccP256 => (KeyType::EccP256, Sha256::digest(message).to_vec()),
             PivKeyAlgorithm::EccP384 => (KeyType::EccP384, Sha384::digest(message).to_vec()),
         };
-        self.piv.verify_pin(&handler.request_pin(false)?)?;
+        self.piv.verify_pin(&context.request_pin(false)?)?;
         let der = self.piv.sign(slot, kind, &digest)?;
         PivSignature::from_der(key.algorithm(), &der).map_err(PivError::InvalidSignature)
     }
@@ -316,10 +330,13 @@ mod tests {
     struct NoPrompt;
 
     impl PivInteractionHandler for NoPrompt {
-        fn request_pin(&self, _: bool) -> Result<PivPin, PivError> {
+        fn request_pin(&self, _: crate::PinInteraction) -> Result<PivPin, PivError> {
             panic!("unexpected PIN prompt")
         }
-        fn request_new_pin(&self) -> Result<crate::NewPivPin, PivError> {
+        fn request_new_pin(
+            &self,
+            _: crate::NewPinInteraction,
+        ) -> Result<crate::NewPivPin, PivError> {
             panic!("unexpected PIN setup")
         }
     }

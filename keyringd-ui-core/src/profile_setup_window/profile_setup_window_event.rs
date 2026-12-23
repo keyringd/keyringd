@@ -18,7 +18,7 @@ pub enum ProfileSetupWindowEvent {
     Finished(Arc<Result<Profile, ProfileSetupFailure>>),
     TrustEntriesOpened(Result<(), String>),
     PinRequested {
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: crate::key_operation::KeyInteractionId,
         prompt: crate::pin_prompt_window::SecurityKeyPinPrompt,
     },
 }

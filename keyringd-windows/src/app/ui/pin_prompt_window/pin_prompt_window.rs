@@ -16,7 +16,7 @@ pub(crate) struct PinPromptWindow {
     window_handle: Rc<Cell<usize>>,
     runtime: tokio::runtime::Handle,
     session: AuthenticationPromptWindows,
-    request_id: keyringd_fido_client::InteractionId,
+    request_id: keyringd_ui_core::key_operation::KeyInteractionId,
     events: keyringd_ui_core::runtime::UiEventSender<
         keyringd_ui_core::key_operation::KeyOperationEvent,
     >,
@@ -28,7 +28,7 @@ impl PinPromptWindow {
         response: tokio::sync::oneshot::Sender<Option<String>>,
         runtime: tokio::runtime::Handle,
         session: AuthenticationPromptWindows,
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: keyringd_ui_core::key_operation::KeyInteractionId,
         events: keyringd_ui_core::runtime::UiEventSender<
             keyringd_ui_core::key_operation::KeyOperationEvent,
         >,
@@ -97,7 +97,7 @@ impl PinPromptWindow {
         PinPromptView::render(
             prompt,
             request_id,
-            !session_state.is_active(request_id),
+            !session_state.is_pin_active(request_id),
             completion,
         )
     }
@@ -105,7 +105,7 @@ impl PinPromptWindow {
     fn complete(
         response: &RefCell<Option<tokio::sync::oneshot::Sender<Option<String>>>>,
         window_handle: &Cell<usize>,
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: keyringd_ui_core::key_operation::KeyInteractionId,
         events: &keyringd_ui_core::runtime::UiEventSender<
             keyringd_ui_core::key_operation::KeyOperationEvent,
         >,
@@ -125,7 +125,7 @@ impl PinPromptWindow {
     }
     fn respond(
         response: &RefCell<Option<tokio::sync::oneshot::Sender<Option<String>>>>,
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: keyringd_ui_core::key_operation::KeyInteractionId,
         events: &keyringd_ui_core::runtime::UiEventSender<
             keyringd_ui_core::key_operation::KeyOperationEvent,
         >,
@@ -155,7 +155,10 @@ mod tests {
     use std::rc::Rc;
     use windows_reactor::RenderCx;
 
-    fn complete_answer(event: KeyOperationEvent, expected: InteractionId) {
+    fn complete_answer(
+        event: KeyOperationEvent,
+        expected: keyringd_ui_core::key_operation::KeyInteractionId,
+    ) {
         let KeyOperationEvent::PinAnswered {
             request_id,
             value,
@@ -175,7 +178,7 @@ mod tests {
                     let mut cx = RenderCx::new(Rc::new(|| {}));
                     let (_, updater) = cx.use_reducer(PinPromptState::new(4));
                     let (sender, mut receiver) = tokio::sync::oneshot::channel();
-                    let request_id = InteractionId::new(OperationId::new(1), 1);
+                    let request_id = InteractionId::new(OperationId::new(1), 1).into();
                     let response = Rc::new(RefCell::new(Some(sender)));
                     let (events, mut key_events) = tokio::sync::mpsc::unbounded_channel();
                     let events = UiEventSender::from_tokio(events);
@@ -214,7 +217,7 @@ mod tests {
                     let mut cx = RenderCx::new(Rc::new(|| {}));
                     let (_, updater) = cx.use_reducer(PinPromptState::for_prompt(&prompt));
                     let (sender, mut receiver) = tokio::sync::oneshot::channel();
-                    let request_id = InteractionId::new(OperationId::new(1), 1);
+                    let request_id = InteractionId::new(OperationId::new(1), 1).into();
                     let response = Rc::new(RefCell::new(Some(sender)));
                     let (events, mut key_events) = tokio::sync::mpsc::unbounded_channel();
                     let events = UiEventSender::from_tokio(events);

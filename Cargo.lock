@@ -2587,6 +2587,7 @@ dependencies = [
  "pcsc",
  "sha2",
  "thiserror",
+ "tracing",
  "x509-cert",
  "yubikit",
  "zeroize",

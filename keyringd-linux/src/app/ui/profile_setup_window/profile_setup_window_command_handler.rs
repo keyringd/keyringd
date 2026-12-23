@@ -135,7 +135,7 @@ impl ProfileSetupWindowCommandHandler {
     }
     fn answer_pin(
         &self,
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: keyringd_ui_core::key_operation::KeyInteractionId,
         command: keyringd_ui_core::pin_prompt_window::PinPromptCommand,
     ) {
         if let Some(session) = self.session.borrow().upgrade() {

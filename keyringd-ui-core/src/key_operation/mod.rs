@@ -20,6 +20,9 @@ pub use action_route::ActionRoute;
 mod action_registry;
 pub use action_registry::ActionRegistry;
 
+mod key_interaction_id;
+pub use key_interaction_id::KeyInteractionId;
+
 mod key_operation_event;
 pub use key_operation_event::KeyOperationEvent;
 mod key_operation_command;

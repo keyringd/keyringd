@@ -26,5 +26,15 @@ mod new_piv_pin_error;
 mod piv_credential_manager;
 pub use new_piv_pin::NewPivPin;
 pub use new_piv_pin_error::NewPivPinError;
+mod interaction_id;
+mod new_pin_interaction;
+mod operation_context;
+mod operation_id;
+mod pin_interaction;
+pub use interaction_id::InteractionId;
+pub use new_pin_interaction::NewPinInteraction;
+pub use operation_id::OperationId;
+pub use pin_interaction::PinInteraction;
+
 mod piv_interaction_handler;
 pub use piv_interaction_handler::PivInteractionHandler;

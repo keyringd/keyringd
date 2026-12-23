@@ -4,6 +4,7 @@ use crate::pin_prompt_window::SecurityKeyPinPrompt;
 use crate::security_key_window::AuthenticatorPromptStage;
 use crate::text;
 use keyringd_fido::AuthenticatorTransport;
+#[cfg(test)]
 use keyringd_fido_client::InteractionId;
 #[cfg(test)]
 use keyringd_fido_client::OperationId;
@@ -26,7 +27,7 @@ pub enum ProfileSetupInteractionPresentation {
     },
     HybridQr(HybridPrompt),
     SecurityKeyPin {
-        request_id: InteractionId,
+        request_id: crate::key_operation::KeyInteractionId,
         request: SecurityKeyPinPrompt,
         purpose: Option<AuthenticatorPromptPurpose>,
         status: &'static str,
@@ -53,7 +54,7 @@ impl ProfileSetupInteractionPresentation {
         matches!(self, Self::SecurityKeyPin { .. })
     }
 
-    pub fn pin_request_id(&self) -> Option<InteractionId> {
+    pub fn pin_request_id(&self) -> Option<crate::key_operation::KeyInteractionId> {
         match self {
             Self::SecurityKeyPin { request_id, .. } => Some(*request_id),
             _ => None,
@@ -182,7 +183,7 @@ mod tests {
         purpose: AuthenticatorPromptPurpose,
     ) -> ProfileSetupInteractionPresentation {
         ProfileSetupInteractionPresentation::SecurityKeyPin {
-            request_id: InteractionId::new(OperationId::new(1), 1),
+            request_id: InteractionId::new(OperationId::new(1), 1).into(),
             request: request.clone(),
             purpose: Some(purpose),
             status: "",

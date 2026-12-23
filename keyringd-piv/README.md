@@ -90,6 +90,11 @@ fn create_key(
 }
 ```
 
+Each call to `create_key` or `sign` has one `OperationId`, even when signing
+searches multiple devices. Both `PinInteraction` and `NewPinInteraction` expose
+an `InteractionId` via `id()`. Use the full ID to match a response to its prompt.
+The sequence starts at one for each operation.
+
 Implement `PivInteractionHandler::request_pin` to return an existing `PivPin`.
 When all shared credentials are at their factory defaults, `create_key` calls
 `request_new_pin` instead. Explain the changes to the PIN, PUK and management

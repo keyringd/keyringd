@@ -39,12 +39,12 @@ pub enum KeyOperationEvent {
     },
     PromptDismissalRequested,
     PinRequested {
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: crate::key_operation::KeyInteractionId,
         prompt: SecurityKeyPinPrompt,
         response: tokio::sync::oneshot::Sender<Option<String>>,
     },
     PinAnswered {
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: crate::key_operation::KeyInteractionId,
         value: Option<String>,
         response: tokio::sync::oneshot::Sender<Option<String>>,
     },
@@ -73,7 +73,7 @@ pub enum KeyOperationEvent {
 }
 
 impl KeyOperationEvent {
-    pub fn interaction_id(&self) -> Option<InteractionId> {
+    pub fn interaction_id(&self) -> Option<super::KeyInteractionId> {
         match self {
             Self::PinRequested { request_id, .. } | Self::PinAnswered { request_id, .. } => {
                 Some(*request_id)
@@ -81,7 +81,7 @@ impl KeyOperationEvent {
             Self::HybridQrRequested { prompt_id, .. }
             | Self::HybridQrDismissed { prompt_id, .. }
             | Self::HybridQrCancelled { prompt_id }
-            | Self::HybridQrUseSecurityKeyRequested { prompt_id } => Some(*prompt_id),
+            | Self::HybridQrUseSecurityKeyRequested { prompt_id } => Some((*prompt_id).into()),
             _ => None,
         }
     }
@@ -126,7 +126,7 @@ mod tests {
                                 request_id: keyringd_fido_client::InteractionId::new(
                                     keyringd_fido_client::OperationId::new(1),
                                     2,
-                                ),
+                                ).into(),
                                 prompt: SecurityKeyPinPrompt::Existing {
                                     reason: "test".into(),
                                     attempts_left: None,
@@ -137,7 +137,7 @@ mod tests {
                                 request_id: keyringd_fido_client::InteractionId::new(
                                     keyringd_fido_client::OperationId::new(1),
                                     2,
-                                ),
+                                ).into(),
                                 value: Some("old PIN".into()),
                                 response,
                             },

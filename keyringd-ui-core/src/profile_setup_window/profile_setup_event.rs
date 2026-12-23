@@ -21,7 +21,7 @@ pub enum ProfileSetupEvent {
     CredentialChoiceChanged(usize),
     CredentialSelectionConfirmed,
     PinCompleted {
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: crate::key_operation::KeyInteractionId,
         command: crate::pin_prompt_window::PinPromptCommand,
     },
     UseSecurityKeyRequested(keyringd_fido_client::OperationId),
