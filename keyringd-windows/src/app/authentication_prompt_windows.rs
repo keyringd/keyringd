@@ -1,4 +1,5 @@
 use keyringd_fido_client::HybridTransportUnavailableReason;
+use keyringd_ui_core::key_operation::KeyInteractionId;
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]
@@ -24,8 +25,16 @@ impl AuthenticationPromptWindows {
         }
     }
 
-    pub(crate) fn show_prompt(&self, prompt_id: keyringd_fido_client::InteractionId) {
-        self.state.send_replace(AuthenticationPromptStatus::Active {
+    pub(crate) fn show_pin(&self, id: KeyInteractionId) {
+        self.state.send_replace(AuthenticationPromptStatus::Pin(id));
+    }
+
+    pub(crate) fn is_pin_active(&self, id: KeyInteractionId) -> bool {
+        self.state.borrow().is_pin_active(id)
+    }
+
+    pub(crate) fn show_hybrid(&self, prompt_id: keyringd_fido_client::InteractionId) {
+        self.state.send_replace(AuthenticationPromptStatus::Hybrid {
             prompt_id,
             hybrid_unavailable: None,
         });
@@ -37,7 +46,7 @@ impl AuthenticationPromptWindows {
 
     pub(crate) fn hybrid_unavailable(&self, reason: HybridTransportUnavailableReason) {
         let current = *self.state.borrow();
-        if let AuthenticationPromptStatus::Active { prompt_id, .. } = current {
+        if let AuthenticationPromptStatus::Hybrid { prompt_id, .. } = current {
             self.show_hybrid_availability(prompt_id, Some(reason));
         }
     }
@@ -51,7 +60,7 @@ impl AuthenticationPromptWindows {
             if !current.is_active(prompt_id) {
                 return false;
             }
-            *current = AuthenticationPromptStatus::Active {
+            *current = AuthenticationPromptStatus::Hybrid {
                 prompt_id,
                 hybrid_unavailable,
             };
@@ -109,18 +118,23 @@ impl AuthenticationPromptWindows {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::app) enum AuthenticationPromptStatus {
-    Active {
+    Hybrid {
         prompt_id: keyringd_fido_client::InteractionId,
         hybrid_unavailable: Option<HybridTransportUnavailableReason>,
     },
+    Pin(KeyInteractionId),
     Dismissed,
 }
 
 impl AuthenticationPromptStatus {
+    pub(crate) fn is_pin_active(self, id: KeyInteractionId) -> bool {
+        self == Self::Pin(id)
+    }
+
     pub(crate) fn is_active(self, expected_prompt_id: keyringd_fido_client::InteractionId) -> bool {
         matches!(
             self,
-            Self::Active { prompt_id, .. } if prompt_id == expected_prompt_id
+            Self::Hybrid { prompt_id, .. } if prompt_id == expected_prompt_id
         )
     }
 
@@ -129,7 +143,7 @@ impl AuthenticationPromptStatus {
         expected_prompt_id: keyringd_fido_client::InteractionId,
     ) -> Option<HybridTransportUnavailableReason> {
         match self {
-            Self::Active {
+            Self::Hybrid {
                 prompt_id,
                 hybrid_unavailable,
             } if prompt_id == expected_prompt_id => hybrid_unavailable,
@@ -153,9 +167,9 @@ mod tests {
                 timeout: std::time::Duration::from_secs(60);
                 verify "supersede the previous request and acknowledge only the QR being closed" {
                     let windows = AuthenticationPromptWindows::new();
-                    windows.show_prompt(id(1));
+                    windows.show_hybrid(id(1));
                     windows.qr_opened(id(1));
-                    windows.show_prompt(id(2));
+                    windows.show_hybrid(id(2));
                     windows.qr_opened(id(2));
                     assert!(!windows.is_active(id(1)));
                     assert!(windows.is_active(id(2)));
@@ -180,7 +194,7 @@ mod tests {
                 timeout: std::time::Duration::from_secs(60);
                 verify "acknowledge closure of a missing QR and invalidate the active PIN prompt" {
                     let windows = AuthenticationPromptWindows::new();
-                    windows.show_prompt(id(2));
+                    windows.show_hybrid(id(2));
                     let (acknowledged, receiver) = tokio::sync::oneshot::channel();
                     windows.dismiss_hybrid(id(2), acknowledged);
                     receiver.await.unwrap();
@@ -197,9 +211,9 @@ mod tests {
                 timeout: std::time::Duration::from_secs(60);
                 verify "acknowledge dismissal of the older QR without clearing the newer PIN request" {
                     let windows = AuthenticationPromptWindows::new();
-                    windows.show_prompt(id(1));
+                    windows.show_hybrid(id(1));
                     windows.qr_opened(id(1));
-                    windows.show_prompt(id(2));
+                    windows.show_hybrid(id(2));
                     let (acknowledged, receiver) = tokio::sync::oneshot::channel();
                     windows.dismiss_hybrid(id(1), acknowledged);
                     assert!(windows.is_active(id(2)));
@@ -216,8 +230,8 @@ mod tests {
             case "Stale availability cannot modify current request" {
                 verify "ignore availability updates carrying a superseded request ID" {
                     let windows = AuthenticationPromptWindows::new();
-                    windows.show_prompt(id(1));
-                    windows.show_prompt(id(2));
+                    windows.show_hybrid(id(1));
+                    windows.show_hybrid(id(2));
                     windows.show_hybrid_availability(
                         id(1),
                         Some(HybridTransportUnavailableReason::BluetoothDisabled),

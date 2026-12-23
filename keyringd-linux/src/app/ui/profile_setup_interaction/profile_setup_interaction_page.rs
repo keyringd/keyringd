@@ -177,7 +177,7 @@ mod tests {
                             keyringd_fido_client::InteractionId::new(
                                 keyringd_fido_client::OperationId::new(1),
                                 sequence,
-                            )
+                            ).into()
                         };
                         let pin_presentation = |request_id| ProfileSetupInteractionPresentation::SecurityKeyPin {
                             request_id,

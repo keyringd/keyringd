@@ -16,7 +16,7 @@ pub(in crate::app::ui) struct PinPromptView;
 impl PinPromptView {
     pub(in crate::app::ui) fn render(
         kind: &SecurityKeyPinPrompt,
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: keyringd_ui_core::key_operation::KeyInteractionId,
         dismissed: bool,
         completion: UiEventTarget<PinPromptCommand>,
     ) -> Element {

@@ -39,7 +39,7 @@ struct Authentication {
 }
 struct PendingPin {
     span: tracing::Span,
-    id: keyringd_fido_client::InteractionId,
+    id: crate::key_operation::KeyInteractionId,
     response: tokio::sync::oneshot::Sender<Option<String>>,
 }
 impl Authentication {
@@ -120,7 +120,7 @@ impl ProfileSetupSession {
 
     pub fn answer_pin(
         &self,
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: crate::key_operation::KeyInteractionId,
         command: PinPromptCommand,
     ) {
         let mut authentication = self.authentication.lock().unwrap();
@@ -343,7 +343,7 @@ mod tests {
         session: &ProfileSetupSession,
         operation: u64,
     ) -> (
-        keyringd_fido_client::InteractionId,
+        crate::key_operation::KeyInteractionId,
         tokio::sync::oneshot::Receiver<Option<String>>,
     ) {
         let (response, receiver) = tokio::sync::oneshot::channel();
@@ -352,7 +352,8 @@ mod tests {
                 request_id: keyringd_fido_client::InteractionId::new(
                     keyringd_fido_client::OperationId::new(operation),
                     1,
-                ),
+                )
+                .into(),
                 prompt: SecurityKeyPinPrompt::Existing {
                     reason: "PIN".into(),
                     attempts_left: Some(3),
@@ -440,7 +441,7 @@ mod tests {
                                     request_id: keyringd_fido_client::InteractionId::new(
                                         keyringd_fido_client::OperationId::new(1),
                                         2
-                                    ),
+                                    ).into(),
                                     prompt: SecurityKeyPinPrompt::Existing {
                                         reason: String::new(),
                                         attempts_left: None,
@@ -489,7 +490,7 @@ mod tests {
                         events,
                     ));
                     let (input, key_events) = UiEventSender::channel();
-                    let request_id = InteractionId::new(OperationId::new(7), 2);
+                    let request_id = InteractionId::new(OperationId::new(7), 2).into();
                     let (response, answer) = tokio::sync::oneshot::channel();
                     input.send((ActionId::new(99), KeyOperationEvent::PromptDismissalRequested));
                     input.send((

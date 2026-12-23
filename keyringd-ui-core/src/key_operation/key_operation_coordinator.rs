@@ -1,7 +1,6 @@
 use crate::text;
 use keyringd_core::application::ActionId;
 use keyringd_piv::{NewPivPin, PivError, PivInteractionHandler, PivPin};
-use std::sync::atomic::{AtomicU64, Ordering};
 use zeroize::Zeroizing;
 
 use crate::pin_prompt_window::SecurityKeyPinPrompt;
@@ -24,18 +23,22 @@ pub struct KeyOperationCoordinator {
 }
 
 impl PivInteractionHandler for KeyOperationCoordinator {
-    fn request_pin(&self, warn_about_factory_defaults: bool) -> Result<PivPin, PivError> {
+    fn request_pin(&self, request: keyringd_piv::PinInteraction) -> Result<PivPin, PivError> {
         let mut reason =
             String::from("Enter the PIV PIN for your YubiKey, then touch it when it flashes.");
-        if warn_about_factory_defaults {
+        if request.warn_about_factory_defaults() {
             reason.push_str(" Some PIV credentials still use factory defaults. You can change them in Yubico Authenticator.");
         }
-        let input = self.request_piv_pin_input(SecurityKeyPinPrompt::Piv { reason })?;
+        let input =
+            self.request_piv_pin_input(request.id(), SecurityKeyPinPrompt::Piv { reason })?;
         Ok(PivPin::new(&input)?)
     }
 
-    fn request_new_pin(&self) -> Result<NewPivPin, PivError> {
-        let input = self.request_piv_pin_input(SecurityKeyPinPrompt::NewPiv)?;
+    fn request_new_pin(
+        &self,
+        request: keyringd_piv::NewPinInteraction,
+    ) -> Result<NewPivPin, PivError> {
+        let input = self.request_piv_pin_input(request.id(), SecurityKeyPinPrompt::NewPiv)?;
         Ok(NewPivPin::new(&input)?)
     }
 }
@@ -43,6 +46,7 @@ impl PivInteractionHandler for KeyOperationCoordinator {
 impl KeyOperationCoordinator {
     fn request_piv_pin_input(
         &self,
+        id: keyringd_piv::InteractionId,
         prompt: SecurityKeyPinPrompt,
     ) -> Result<Zeroizing<String>, PivError> {
         let action = ActionId::current().ok_or(PivError::Cancelled)?;
@@ -50,11 +54,6 @@ impl KeyOperationCoordinator {
             .actions
             .cancellation(action)
             .ok_or(PivError::Cancelled)?;
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        let id = InteractionId::new(
-            OperationId::new(u64::MAX),
-            NEXT.fetch_add(1, Ordering::Relaxed),
-        );
         tokio::runtime::Handle::current().block_on(async {
             tokio::select! {
                 biased;
@@ -71,9 +70,17 @@ impl KeyOperationCoordinator {
         &self,
         id: ActionId,
         operation_id: Option<OperationId>,
-        interaction_id: Option<keyringd_fido_client::InteractionId>,
+        interaction_id: Option<super::KeyInteractionId>,
     ) -> tracing::Span {
         let execution = self.actions.span(id).unwrap_or_else(|| id.span());
+        let interaction_id = match interaction_id {
+            Some(super::KeyInteractionId::Piv(id)) => {
+                let operation = execution.in_scope(|| id.operation_id().span());
+                return operation.in_scope(|| id.span());
+            }
+            Some(super::KeyInteractionId::Fido(id)) => Some(id),
+            None => None,
+        };
         let operation_id = interaction_id
             .map(|id| id.operation_id())
             .or(operation_id)
@@ -507,14 +514,14 @@ impl KeyOperationCoordinator {
     pub async fn request_session_pin(
         &self,
         session_id: ActionId,
-        request_id: InteractionId,
+        request_id: impl Into<super::KeyInteractionId>,
         prompt: SecurityKeyPinPrompt,
     ) -> Result<Option<String>, FidoInteractionHandlerError> {
         let (response, receiver) = tokio::sync::oneshot::channel();
         self.event_sender(session_id)
             .ok_or_else(handler_inactive_error)?
             .try_send(KeyOperationEvent::PinRequested {
-                request_id,
+                request_id: request_id.into(),
                 prompt,
                 response,
             })

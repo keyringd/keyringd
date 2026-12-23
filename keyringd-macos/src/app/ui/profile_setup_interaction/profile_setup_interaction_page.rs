@@ -20,7 +20,7 @@ use keyringd_ui_core::qr_prompt_window::HybridQrPresentation;
 /// Every prompt uses a vertical layout and the shared QR component.
 pub(crate) struct ProfileSetupInteractionPage {
     root: Retained<NSView>,
-    pin_request: Rc<Cell<Option<keyringd_fido_client::InteractionId>>>,
+    pin_request: Rc<Cell<Option<keyringd_ui_core::key_operation::KeyInteractionId>>>,
     qr_page: Retained<NSStackView>,
     qr_content: Retained<NSView>,
     qr_value: RefCell<Option<String>>,

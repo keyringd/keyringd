@@ -17,7 +17,7 @@ pub enum ProfileSetupWindowCommand {
         close_window: bool,
     },
     RespondPin {
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: crate::key_operation::KeyInteractionId,
         command: crate::pin_prompt_window::PinPromptCommand,
     },
     Acknowledge(tokio::sync::oneshot::Sender<()>),

@@ -17,7 +17,7 @@ impl PinPromptWindow {
         application: &libadwaita::Application,
         parent: Option<&gtk4::Window>,
         prompt: &SecurityKeyPinPrompt,
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: keyringd_ui_core::key_operation::KeyInteractionId,
         response: tokio::sync::oneshot::Sender<Option<String>>,
         events: UiEventSender<keyringd_ui_core::key_operation::KeyOperationEvent>,
     ) -> Self {
@@ -121,7 +121,7 @@ mod tests {
                             keyringd_fido_client::InteractionId::new(
                                 keyringd_fido_client::OperationId::new(1),
                                 2,
-                            ),
+                            ).into(),
                             response,
                             UiEventSender::from_tokio(sender),
                         );
@@ -169,7 +169,7 @@ mod tests {
                             keyringd_fido_client::InteractionId::new(
                                 keyringd_fido_client::OperationId::new(2),
                                 2,
-                            ),
+                            ).into(),
                             response,
                             UiEventSender::from_tokio(sender),
                         );

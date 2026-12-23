@@ -35,7 +35,7 @@ pub enum KeyOperationCommand {
     },
     CloseOperationStatus,
     RequestPin {
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: crate::key_operation::KeyInteractionId,
         prompt: SecurityKeyPinPrompt,
         response: tokio::sync::oneshot::Sender<Option<String>>,
     },
@@ -68,10 +68,10 @@ pub enum KeyOperationCommand {
 }
 
 impl KeyOperationCommand {
-    pub fn interaction_id(&self) -> Option<keyringd_fido_client::InteractionId> {
+    pub fn interaction_id(&self) -> Option<super::KeyInteractionId> {
         match self {
             Self::PresentHybridQr { prompt_id, .. } | Self::DismissHybridQr { prompt_id, .. } => {
-                Some(*prompt_id)
+                Some((*prompt_id).into())
             }
             Self::RequestPin { request_id, .. } => Some(*request_id),
             _ => None,

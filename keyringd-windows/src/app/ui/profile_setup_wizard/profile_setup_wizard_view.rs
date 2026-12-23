@@ -277,7 +277,7 @@ impl ProfileSetupWizardView {
         cx: &mut RenderCx,
         state: &ProfileSetupWindowState,
         prompt: &SecurityKeyPinPrompt,
-        request_id: keyringd_fido_client::InteractionId,
+        request_id: keyringd_ui_core::key_operation::KeyInteractionId,
         events: UiEventTarget<ProfileSetupEvent>,
     ) -> Element {
         let completion = events
@@ -453,7 +453,7 @@ mod tests {
                     ] {
                         let mut cx = RenderCx::new(Rc::new(|| {}));
                         let page = ProfileSetupWizardView::pin_page(
-                            &mut cx, &state, &prompt, InteractionId::new(OperationId::new(1), 1),
+                            &mut cx, &state, &prompt, InteractionId::new(OperationId::new(1), 1).into(),
                             UiEventTarget::new(|_| {}),
                         );
                         let Element::Grid(frame) = page else { panic!("missing wizard frame") };

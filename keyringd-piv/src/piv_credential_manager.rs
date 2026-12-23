@@ -1,4 +1,5 @@
-use crate::{NewPivPin, PivError, PivInteractionHandler};
+use crate::operation_context::OperationContext;
+use crate::{NewPivPin, PivError};
 use yubikit::{
     piv::{ManagementKey, PivPin, PivSession, TouchPolicy},
     smartcard::SmartCardConnection,
@@ -25,18 +26,18 @@ impl<'a, C: SmartCardConnection> PivCredentialManager<'a, C> {
     pub(super) fn authorize_key_creation(
         &mut self,
         serial: u32,
-        handler: &dyn PivInteractionHandler,
+        context: &mut OperationContext<'_>,
         check: impl Fn() -> Result<(), PivError>,
     ) -> Result<PivPin, PivError> {
         let state = PivCredentialState::read(self.session)?;
         if state.has_all_factory_defaults() {
-            let pin = handler.request_new_pin()?;
+            let pin = context.request_new_pin()?;
             check()?;
             self.ensure_unchanged(serial, &state)?;
             self.initialize(&state, &pin, check)?;
             Ok(pin.into_pin())
         } else {
-            let pin = handler.request_pin(state.has_any_factory_default())?;
+            let pin = context.request_pin(state.has_any_factory_default())?;
             check()?;
             self.ensure_unchanged(serial, &state)?;
             self.session.verify_pin(&pin)?;

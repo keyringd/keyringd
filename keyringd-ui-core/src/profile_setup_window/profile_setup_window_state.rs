@@ -23,7 +23,6 @@ use crate::pin_prompt_window::PinPromptCommand;
 use crate::security_key_window::AuthenticatorPromptStage;
 use keyringd_core::application::ApplicationError;
 use keyringd_fido::AuthenticatorTransport;
-use keyringd_fido_client::InteractionId;
 
 /// Owns the setup window's form, running interaction, and completion state.
 #[derive(Clone)]
@@ -609,7 +608,7 @@ impl ProfileSetupWindowState {
         )
     }
 
-    pub fn pin_request_id(&self) -> Option<InteractionId> {
+    pub fn pin_request_id(&self) -> Option<crate::key_operation::KeyInteractionId> {
         match self {
             Self::Running {
                 prompt: ProfileSetupPrompt::Pin { request_id, .. },
@@ -1425,7 +1424,7 @@ mod tests {
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     state.update(ProfileSetupWindowEvent::Progressed(ProfileSetupProgress::CreatingPasskey));
                     state.update(key(KeyOperationCommand::PresentHybridQr {
-                        prompt_id: request_id(1),
+                        prompt_id: interaction_id(1),
                         presented: tokio::sync::oneshot::channel().0,
                         replace_active: false,
                         value: "FIDO:/test".into(),
@@ -1455,7 +1454,7 @@ mod tests {
                     state.update(ProfileSetupWindowEvent::Progressed(
                         ProfileSetupProgress::CreatingPasskey,
                     ));
-                    state.update(key(KeyOperationCommand::PresentHybridQr { prompt_id: request_id(1), presented: tokio::sync::oneshot::channel().0, replace_active: false,
+                    state.update(key(KeyOperationCommand::PresentHybridQr { prompt_id: interaction_id(1), presented: tokio::sync::oneshot::channel().0, replace_active: false,
                             value: "FIDO:/test".into(),
                             context: None,
                             unavailable: None,
@@ -1631,7 +1630,7 @@ mod tests {
                     let mut state = ProfileSetupWindowState::source_form();
                     state.update(ProfileSetupEvent::NameChanged("Work".to_owned()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
-                    state.update(key(KeyOperationCommand::PresentHybridQr { prompt_id: request_id(1), presented: tokio::sync::oneshot::channel().0, replace_active: false,
+                    state.update(key(KeyOperationCommand::PresentHybridQr { prompt_id: interaction_id(1), presented: tokio::sync::oneshot::channel().0, replace_active: false,
                             value: "FIDO:/test".to_owned(),
                             context: None,
                             unavailable: None,
@@ -1679,7 +1678,7 @@ mod tests {
                     state.update(ProfileSetupWindowEvent::Progressed(
                         ProfileSetupProgress::ProvisioningDeviceKey,
                     ));
-                    state.update(key(KeyOperationCommand::PresentHybridQr { prompt_id: request_id(1), presented: tokio::sync::oneshot::channel().0, replace_active: false,
+                    state.update(key(KeyOperationCommand::PresentHybridQr { prompt_id: interaction_id(1), presented: tokio::sync::oneshot::channel().0, replace_active: false,
                             value: "FIDO:/later".to_owned(),
                             context: None,
                             unavailable: None,
@@ -1979,7 +1978,7 @@ mod tests {
                 }
                 when "Get a Hybrid QR Display Notification" {
                     state.update(key(KeyOperationCommand::UpdateOperation { transport: AuthenticatorTransport::hybrid() }));
-                    state.update(key(KeyOperationCommand::PresentHybridQr { prompt_id: request_id(1), presented: tokio::sync::oneshot::channel().0, replace_active: false,
+                    state.update(key(KeyOperationCommand::PresentHybridQr { prompt_id: interaction_id(1), presented: tokio::sync::oneshot::channel().0, replace_active: false,
                             value: "FIDO:/test".to_owned(),
                             context: None,
                             unavailable: None,
@@ -2020,7 +2019,7 @@ mod tests {
                         ProfileSetupPrompt::SecurityKeyActivationPending { .. }
                     ));
                     state.update(key(KeyOperationCommand::DismissHybridQr {
-                        prompt_id: request_id(1),
+                        prompt_id: interaction_id(1),
                         acknowledged: tokio::sync::oneshot::channel().0,
                     }));
                     state.update(key(KeyOperationCommand::UpdateOperation {
@@ -2050,7 +2049,11 @@ mod tests {
         }
     }
 
-    fn request_id(sequence: u64) -> keyringd_fido_client::InteractionId {
+    fn request_id(sequence: u64) -> crate::key_operation::KeyInteractionId {
+        interaction_id(sequence).into()
+    }
+
+    fn interaction_id(sequence: u64) -> keyringd_fido_client::InteractionId {
         keyringd_fido_client::InteractionId::new(OperationId::new(1), sequence)
     }
 
@@ -2071,7 +2074,7 @@ mod tests {
     fn finished() -> ProfileSetupWindowEvent {
         ProfileSetupWindowEvent::Finished(Arc::new(Err(ProfileSetupFailure::Cancelled)))
     }
-    fn pin(request_id: keyringd_fido_client::InteractionId) -> ProfileSetupWindowEvent {
+    fn pin(request_id: crate::key_operation::KeyInteractionId) -> ProfileSetupWindowEvent {
         ProfileSetupWindowEvent::PinRequested {
             request_id,
             prompt: SecurityKeyPinPrompt::Existing {
@@ -2080,7 +2083,7 @@ mod tests {
             },
         }
     }
-    fn submit(request_id: keyringd_fido_client::InteractionId) -> ProfileSetupWindowEvent {
+    fn submit(request_id: crate::key_operation::KeyInteractionId) -> ProfileSetupWindowEvent {
         ProfileSetupEvent::PinCompleted {
             request_id,
             command: PinPromptCommand::Submit("1234".into()),
@@ -2216,7 +2219,7 @@ mod tests {
                         ProfileSetupProgress::ProvisioningDeviceKey,
                     ));
                     state.update(key(KeyOperationCommand::PresentHybridQr {
-                        prompt_id: request_id(2),
+                        prompt_id: interaction_id(2),
                         value: "FIDO:/certificate".into(),
                         context: None,
                         security_key_available: false,
@@ -2235,7 +2238,7 @@ mod tests {
                     let mut state = running();
                     let (presented, shown) = tokio::sync::oneshot::channel();
                     let command = state.update(key(KeyOperationCommand::PresentHybridQr {
-                        prompt_id: request_id(1),
+                        prompt_id: interaction_id(1),
                         value: "FIDO:/test".into(),
                         context: None,
                         security_key_available: true,
@@ -2270,7 +2273,7 @@ mod tests {
                     let (acknowledged, closed) = tokio::sync::oneshot::channel();
                     let Some(ProfileSetupWindowCommand::Acknowledge(acknowledged)) =
                         state.update(key(KeyOperationCommand::DismissHybridQr {
-                            prompt_id: request_id(1),
+                            prompt_id: interaction_id(1),
                             acknowledged,
                         }))
                     else {
@@ -2294,7 +2297,7 @@ mod tests {
                     let mut state = running();
                     let (presented, _) = tokio::sync::oneshot::channel();
                     state.update(key(KeyOperationCommand::PresentHybridQr {
-                        prompt_id: request_id(1),
+                        prompt_id: interaction_id(1),
                         value: "FIDO:/test".into(),
                         context: None,
                         security_key_available: true,
@@ -2334,7 +2337,7 @@ mod tests {
                     let mut state = running();
                     let (presented, _) = tokio::sync::oneshot::channel();
                     state.update(key(KeyOperationCommand::PresentHybridQr {
-                        prompt_id: request_id(1),
+                        prompt_id: interaction_id(1),
                         value: "FIDO:/test".into(),
                         context: None,
                         security_key_available: true,

@@ -92,12 +92,15 @@ mod tests {
                     let cancel = action.cancellation_token();
                     let mut events = action.take_events();
                     let service = InteractivePivService::new(handler);
+                    let interaction = keyringd_piv::InteractionId::new(keyringd_piv::OperationId::new(7), 1);
+                    let request = keyringd_piv::PinInteraction::new(interaction, false);
                     let worker = tokio::spawn(action.run(async move {
-                        ExecutionId::generate().scope(service.run(|service| service.handler.request_pin(false))).await
+                        ExecutionId::generate().scope(service.run(move |service| service.handler.request_pin(request))).await
                     }));
-                    let Some((recipient, KeyOperationEvent::PinRequested { prompt, response, .. })) =
+                    let Some((recipient, KeyOperationEvent::PinRequested { request_id, prompt, response })) =
                         events.receive().await else { panic!("expected a PIV PIN prompt") };
                     assert_eq!(recipient, id);
+                    assert_eq!(request_id, interaction.into());
                     assert!(matches!(prompt, SecurityKeyPinPrompt::Piv { .. }));
                     cancel.cancel();
                     assert!(matches!(worker.await.unwrap(), Err(PivError::Cancelled)));

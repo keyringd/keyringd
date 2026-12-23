@@ -1,3 +1,4 @@
+use crate::operation_context::OperationContext;
 use crate::{
     PivDeviceAvailability, PivDeviceSession, PivError, PivInteractionHandler, PivPublicKey,
     PivSignature, PivWaitReason,
@@ -141,13 +142,15 @@ impl PivDevice {
         data: &[u8],
         handler: &dyn PivInteractionHandler,
     ) -> Result<PivSignature, PivError> {
-        for device in Self::connected_devices()? {
-            match device.use_session(|session| session.sign(key, data, handler)) {
-                Err(PivError::KeyNotFound) => continue,
-                result => return result,
+        OperationContext::run(handler, |context| {
+            for device in Self::connected_devices()? {
+                match device.use_session(|session| session.sign_in_operation(key, data, context)) {
+                    Err(PivError::KeyNotFound) => continue,
+                    result => return result,
+                }
             }
-        }
-        Err(PivError::KeyNotFound)
+            Err(PivError::KeyNotFound)
+        })
     }
 
     pub fn use_for_creation<T>(
