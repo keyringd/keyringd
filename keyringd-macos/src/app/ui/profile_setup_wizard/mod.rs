@@ -18,8 +18,8 @@ use profile_setup_controls::ProfileSetupControls;
 mod passkey_not_found_page;
 use passkey_not_found_page::PasskeyNotFoundPage;
 
-mod passkey_selection_page;
-use passkey_selection_page::PasskeySelectionPage;
+mod roaming_key_selection_page;
+use roaming_key_selection_page::RoamingKeySelectionPage;
 
 mod profile_form_view;
 pub(crate) use profile_form_view::ProfileFormView;

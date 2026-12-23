@@ -44,8 +44,8 @@ impl ProfileSetupWizardView {
             )
             .with_key(format!("profile-pin-{request_id:?}"));
         }
-        let primary_event = if state.credential_selection().is_some() {
-            ProfileSetupEvent::CredentialSelectionConfirmed
+        let primary_event = if state.roaming_key_selection().is_some() {
+            ProfileSetupEvent::RoamingKeySelectionConfirmed
         } else if state.completed_id().is_some() {
             ProfileSetupEvent::Dismissed
         } else if matches!(
@@ -93,15 +93,16 @@ impl ProfileSetupWizardView {
                 .horizontal_alignment(HorizontalAlignment::Right)
                 .into(),
             )
-        } else if let Some(selection) = state.credential_selection() {
+        } else if let Some(selection) = state.roaming_key_selection() {
             let continue_events = enter_events.clone();
 
             let cancel_events = enter_events.clone();
 
             Self::layout(
-                selection.heading(),
-                crate::app::ui::profile_setup_wizard::PasskeySelectionPage::render(
-                    selection.clone(),
+                state.selection_heading(),
+                crate::app::ui::profile_setup_wizard::RoamingKeySelectionPage::render(
+                    selection,
+                    state.selection_description(),
                     events.clone(),
                 ),
                 hstack((
@@ -110,12 +111,12 @@ impl ProfileSetupWizardView {
                         action_button(ui_text::BACK)
                             .on_click(move || back_events.send(ProfileSetupEvent::BackRequested))
                     },
-                    action_button(selection.confirm_label())
+                    action_button(keyringd_ui_core::text::CONTINUE)
                         .automation_id("profile-setup-select-passkey")
                         .accent()
                         .enabled(!selection.labels().is_empty())
                         .on_click(move || {
-                            continue_events.send(ProfileSetupEvent::CredentialSelectionConfirmed)
+                            continue_events.send(ProfileSetupEvent::RoamingKeySelectionConfirmed)
                         }),
                     action_button(ui_text::CANCEL)
                         .automation_id("profile-setup-cancel")

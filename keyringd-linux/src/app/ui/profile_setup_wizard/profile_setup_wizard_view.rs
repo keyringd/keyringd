@@ -1,6 +1,6 @@
 use super::setup_progress::SetupProgress;
 use super::signature_window::SignatureWindow;
-use super::{CompletionPage, PasskeyNotFoundPage, PasskeySelectionPage, ProfileFormPage};
+use super::{CompletionPage, PasskeyNotFoundPage, ProfileFormPage, RoamingKeySelectionPage};
 use crate::app::ui::profile_setup_interaction::ProfileSetupInteractionPage;
 use gtk4::glib::object::{Cast, ObjectExt};
 use gtk4::prelude::BoxExt;
@@ -28,7 +28,7 @@ pub(in crate::app::ui) struct ProfileSetupWizardView {
     completion: CompletionPage,
     stack: gtk4::Stack,
     not_found: PasskeyNotFoundPage,
-    selection: PasskeySelectionPage,
+    selection: RoamingKeySelectionPage,
     interaction: ProfileSetupInteractionPage,
     rendering: Rc<Cell<bool>>,
 }
@@ -37,7 +37,7 @@ impl ProfileSetupWizardView {
     pub(in crate::app::ui) fn new(events: UiEventTarget<ProfileSetupEvent>) -> Self {
         let form = ProfileFormPage::render();
         let completion = CompletionPage::render();
-        let selection = PasskeySelectionPage::new(events.clone());
+        let selection = RoamingKeySelectionPage::new(events.clone());
         let not_found = PasskeyNotFoundPage::render(events.clone());
         let interaction = ProfileSetupInteractionPage::new(events.clone());
         let stack = Self::page_stack();
@@ -144,7 +144,7 @@ impl ProfileSetupWizardView {
             ),
             (
                 &selection.continue_button,
-                ProfileSetupEvent::CredentialSelectionConfirmed,
+                ProfileSetupEvent::RoamingKeySelectionConfirmed,
             ),
             (&selection.cancel, ProfileSetupEvent::Dismissed),
             (
@@ -256,15 +256,18 @@ impl ProfileSetupWizardView {
         self.interaction.render(&presentation);
         if matches!(
             state.screen(),
-            keyringd_ui_core::profile_setup_window::ProfileSetupScreen::Credentials
-        ) && let Some(selection) = state.credential_selection()
+            keyringd_ui_core::profile_setup_window::ProfileSetupScreen::RoamingKeySelection
+        ) && let Some(selection) = state.roaming_key_selection()
         {
             self.selection.render(selection);
-            self.selection.header.heading.set_label(selection.heading());
+            self.selection
+                .header
+                .heading
+                .set_label(state.selection_heading());
             self.selection
                 .header
                 .body
-                .set_label(selection.description());
+                .set_label(state.selection_description());
             self.show_page(self.selection.widget());
         } else if !presentation.is_hidden() {
             self.show_page(self.interaction.widget().upcast_ref());

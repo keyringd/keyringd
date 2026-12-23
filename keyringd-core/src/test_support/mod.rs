@@ -1,7 +1,5 @@
 mod run_test_execution;
 pub use run_test_execution::run_test_execution;
-mod credential_selection;
-pub use credential_selection::reject_credential_selection;
 mod memory_profile_repository;
 #[cfg(test)]
 mod mock_device_key_service;
@@ -72,5 +70,6 @@ pub(crate) use model_profile_fixture::ModelProfileFixture;
 
 mod test_profile_setup_interaction_handler;
 pub use test_profile_setup_interaction_handler::{
-    default_setup_interaction, setup_interaction, setup_with_device_algorithm,
+    default_setup_interaction, reject_roaming_key_selection, setup_interaction,
+    setup_with_device_algorithm,
 };

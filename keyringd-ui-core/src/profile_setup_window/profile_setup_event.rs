@@ -18,8 +18,8 @@ pub enum ProfileSetupEvent {
     BackRequested,
     PasskeyNotFoundChoiceChanged(PasskeyNotFoundChoice),
     PasskeyNotFoundChoiceConfirmed,
-    CredentialChoiceChanged(usize),
-    CredentialSelectionConfirmed,
+    RoamingKeyChoiceChanged(usize),
+    RoamingKeySelectionConfirmed,
     PinCompleted {
         request_id: crate::key_operation::KeyInteractionId,
         command: crate::pin_prompt_window::PinPromptCommand,

@@ -9,20 +9,17 @@ use p256::ecdsa::signature::Signer;
 use p256::elliptic_curve::sec1::ToSec1Point;
 
 use crate::application::{
-    DeviceKeySetupConfig, PasskeyCredentialCandidate, ProfileSetupFailure,
-    ProfileSetupInteractionHandler, ProfileSetupProgress, RoamingKeySetup,
+    DeviceKeySetupConfig, ProfileSetupFailure, ProfileSetupInteractionHandler,
+    ProfileSetupProgress, RoamingKeySetup,
 };
 use crate::service::PivSetupService;
 struct Choose(usize);
 impl ProfileSetupInteractionHandler for Choose {
     fn report_progress(&mut self, _: ProfileSetupProgress) {}
-    async fn select_credential(
+    async fn select_roaming_key(
         &mut self,
-        _: Vec<PasskeyCredentialCandidate>,
-    ) -> Result<crate::model::roaming_key::CredentialId, ApplicationError> {
-        panic!("unexpected Passkey")
-    }
-    async fn select_piv_key(&mut self, options: Vec<String>) -> Result<usize, ApplicationError> {
+        options: Vec<String>,
+    ) -> Result<usize, ApplicationError> {
         assert!(!options.is_empty());
         Ok(self.0)
     }

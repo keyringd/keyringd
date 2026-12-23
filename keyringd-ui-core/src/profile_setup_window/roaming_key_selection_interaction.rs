@@ -1,17 +1,15 @@
 use keyringd_core::application::ApplicationError;
-use keyringd_core::application::PasskeyCredentialCandidate;
-use keyringd_core::model::roaming_key::CredentialId;
 use std::sync::Mutex;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-/// Publishes Passkey candidates and waits for the selected credential or cancellation.
-pub(super) struct PasskeyCredentialSelectionInteraction {
+/// Publishes recovery labels and waits for the selected credential or cancellation.
+pub(super) struct RoamingKeySelectionInteraction {
     cancellation: CancellationToken,
-    response: Mutex<Option<oneshot::Sender<Result<CredentialId, ApplicationError>>>>,
+    response: Mutex<Option<oneshot::Sender<usize>>>,
 }
 
-impl PasskeyCredentialSelectionInteraction {
+impl RoamingKeySelectionInteraction {
     pub(super) fn new(cancellation: CancellationToken) -> Self {
         Self {
             cancellation,
@@ -19,11 +17,11 @@ impl PasskeyCredentialSelectionInteraction {
         }
     }
 
-    pub(super) async fn select_credential(
+    pub(super) async fn select_roaming_key(
         &self,
-        candidates: Vec<PasskeyCredentialCandidate>,
-        publish: impl FnOnce(Vec<PasskeyCredentialCandidate>),
-    ) -> Result<CredentialId, ApplicationError> {
+        labels: Vec<String>,
+        publish: impl FnOnce(Vec<String>),
+    ) -> Result<usize, ApplicationError> {
         if self.cancellation.is_cancelled() {
             return Err(ApplicationError::OperationCanceled);
         }
@@ -35,24 +33,24 @@ impl PasskeyCredentialSelectionInteraction {
                 .is_some_and(|response| !response.is_closed())
             {
                 return Err(ApplicationError::InvariantViolation(
-                    "credential selection is already pending".into(),
+                    "Roaming Key selection is already pending".into(),
                 ));
             }
             *response = Some(sender);
         }
-        publish(candidates);
+        publish(labels);
         let result = tokio::select! {
             biased;
             _ = self.cancellation.cancelled() => Err(ApplicationError::OperationCanceled),
-            result = receiver => result.map_err(|error| ApplicationError::InvariantViolation(error.into()))?,
+            result = receiver => result.map_err(|error| ApplicationError::InvariantViolation(error.into())),
         };
         self.response.lock().unwrap().take();
         result
     }
 
-    pub(super) fn answer_selection(&self, result: Result<CredentialId, ApplicationError>) {
+    pub(super) fn answer_selection(&self, index: usize) {
         if let Some(response) = self.response.lock().unwrap().take() {
-            let _ = response.send(result);
+            let _ = response.send(index);
         }
     }
 }
@@ -63,16 +61,16 @@ mod tests {
     use futures_util::poll;
 
     keyringd_testkit::scenario! {
-        group "PasskeyCredentialSelectionInteraction::select_credential" {
-            case "Response is bound before candidates are published" {
+        group "RoamingKeySelectionInteraction::select_roaming_key" {
+            case "Response is bound before labels are published" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "let the first published candidate event receive an immediate reply" {
-                    let interaction = PasskeyCredentialSelectionInteraction::new(CancellationToken::new());
-                    let id = CredentialId::new(vec![1, 2, 3]);
+                    let interaction = RoamingKeySelectionInteraction::new(CancellationToken::new());
+                    let id = 1;
                     let chosen = interaction
-                        .select_credential(vec![], |_| {
-                            interaction.answer_selection(Ok(id.clone()));
+                        .select_roaming_key(vec![], |_| {
+                            interaction.answer_selection(id);
                         })
                         .await
                         .unwrap();
@@ -84,14 +82,14 @@ mod tests {
     }
 
     keyringd_testkit::scenario! {
-        group "PasskeyCredentialSelectionInteraction::select_credential" {
+        group "RoamingKeySelectionInteraction::select_roaming_key" {
             case "Cancellation finishes selection without a window response" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "resolve the pending credential request when its cancellation token fires" {
                     let cancellation = CancellationToken::new();
-                    let interaction = PasskeyCredentialSelectionInteraction::new(cancellation.clone());
-                    let mut selection = Box::pin(interaction.select_credential(vec![], |_| {}));
+                    let interaction = RoamingKeySelectionInteraction::new(cancellation.clone());
+                    let mut selection = Box::pin(interaction.select_roaming_key(vec![], |_| {}));
                     assert!(poll!(selection.as_mut()).is_pending());
                     cancellation.cancel();
                     assert!(matches!(
@@ -105,17 +103,17 @@ mod tests {
     }
 
     keyringd_testkit::scenario! {
-        group "PasskeyCredentialSelectionInteraction::select_credential" {
+        group "RoamingKeySelectionInteraction::select_roaming_key" {
             case "Cancelled interaction does not publish another selection" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "suppress credential candidate publication when the interaction is cancelled" {
                     let cancellation = CancellationToken::new();
                     cancellation.cancel();
-                    let interaction = PasskeyCredentialSelectionInteraction::new(cancellation);
+                    let interaction = RoamingKeySelectionInteraction::new(cancellation);
                     assert!(matches!(
                         interaction
-                            .select_credential(vec![], |_| panic!("cancelled interaction must not prompt"))
+                            .select_roaming_key(vec![], |_| panic!("cancelled interaction must not prompt"))
                             .await,
                         Err(ApplicationError::OperationCanceled)
                     ));
@@ -125,16 +123,16 @@ mod tests {
     }
 
     keyringd_testkit::scenario! {
-        group "PasskeyCredentialSelectionInteraction::select_credential" {
+        group "RoamingKeySelectionInteraction::select_roaming_key" {
             case "Cancellation wins over an already queued answer" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "return cancellation when cancellation and a candidate answer are both ready" {
                     let cancellation = CancellationToken::new();
-                    let interaction = PasskeyCredentialSelectionInteraction::new(cancellation.clone());
-                    let mut selection = Box::pin(interaction.select_credential(vec![], |_| {}));
+                    let interaction = RoamingKeySelectionInteraction::new(cancellation.clone());
+                    let mut selection = Box::pin(interaction.select_roaming_key(vec![], |_| {}));
                     assert!(poll!(selection.as_mut()).is_pending());
-                    interaction.answer_selection(Ok(CredentialId::new(vec![1])));
+                    interaction.answer_selection(1);
                     cancellation.cancel();
                     assert!(matches!(
                         selection.await,
@@ -146,22 +144,22 @@ mod tests {
     }
 
     keyringd_testkit::scenario! {
-        group "PasskeyCredentialSelectionInteraction::select_credential" {
+        group "RoamingKeySelectionInteraction::select_roaming_key" {
             case "Concurrent request does not replace the pending selection" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "preserve the original credential request when a concurrent request is rejected" {
-                    let interaction = PasskeyCredentialSelectionInteraction::new(CancellationToken::new());
-                    let mut selection = Box::pin(interaction.select_credential(vec![], |_| {}));
+                    let interaction = RoamingKeySelectionInteraction::new(CancellationToken::new());
+                    let mut selection = Box::pin(interaction.select_roaming_key(vec![], |_| {}));
                     assert!(poll!(selection.as_mut()).is_pending());
                     assert!(matches!(
                         interaction
-                            .select_credential(vec![], |_| panic!("second request must not prompt"))
+                            .select_roaming_key(vec![], |_| panic!("second request must not prompt"))
                             .await,
                         Err(ApplicationError::InvariantViolation(_))
                     ));
-                    let id = CredentialId::new(vec![2]);
-                    interaction.answer_selection(Ok(id.clone()));
+                    let id = 2;
+                    interaction.answer_selection(id);
                     assert_eq!(selection.await.unwrap(), id);
                 }
             }
@@ -169,16 +167,16 @@ mod tests {
     }
 
     keyringd_testkit::scenario! {
-        group "PasskeyCredentialSelectionInteraction::select_credential" {
+        group "RoamingKeySelectionInteraction::select_roaming_key" {
             case "Cancelled interaction and late answers do not affect another interaction" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "ignore replies to the cancelled request while the next request is active" {
                     let cancellation = CancellationToken::new();
-                    let old = PasskeyCredentialSelectionInteraction::new(cancellation.clone());
-                    let current = PasskeyCredentialSelectionInteraction::new(CancellationToken::new());
-                    let mut old_selection = Box::pin(old.select_credential(vec![], |_| {}));
-                    let mut current_selection = Box::pin(current.select_credential(vec![], |_| {}));
+                    let old = RoamingKeySelectionInteraction::new(cancellation.clone());
+                    let current = RoamingKeySelectionInteraction::new(CancellationToken::new());
+                    let mut old_selection = Box::pin(old.select_roaming_key(vec![], |_| {}));
+                    let mut current_selection = Box::pin(current.select_roaming_key(vec![], |_| {}));
                     assert!(poll!(old_selection.as_mut()).is_pending());
                     assert!(poll!(current_selection.as_mut()).is_pending());
                     cancellation.cancel();
@@ -186,31 +184,31 @@ mod tests {
                         old_selection.await,
                         Err(ApplicationError::OperationCanceled)
                     ));
-                    old.answer_selection(Ok(CredentialId::new(vec![1])));
+                    old.answer_selection(1);
                     assert!(poll!(current_selection.as_mut()).is_pending());
-                    current.answer_selection(Ok(CredentialId::new(vec![2])));
-                    assert_eq!(current_selection.await.unwrap(), CredentialId::new(vec![2]));
+                    current.answer_selection(2);
+                    assert_eq!(current_selection.await.unwrap(), 2);
                 }
             }
         }
     }
 
     keyringd_testkit::scenario! {
-        group "PasskeyCredentialSelectionInteraction::select_credential" {
+        group "RoamingKeySelectionInteraction::select_roaming_key" {
             case "Dropped selection does not leave a live request" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "release the request reservation after the selection future is dropped" {
-                    let interaction = PasskeyCredentialSelectionInteraction::new(CancellationToken::new());
-                    let mut selection = Box::pin(interaction.select_credential(vec![], |_| {}));
+                    let interaction = RoamingKeySelectionInteraction::new(CancellationToken::new());
+                    let mut selection = Box::pin(interaction.select_roaming_key(vec![], |_| {}));
                     assert!(poll!(selection.as_mut()).is_pending());
                     drop(selection);
                     let result = interaction
-                        .select_credential(vec![], |_| {
-                            interaction.answer_selection(Err(ApplicationError::OperationCanceled));
+                        .select_roaming_key(vec![], |_| {
+                            interaction.answer_selection(0);
                         })
                         .await;
-                    assert!(matches!(result, Err(ApplicationError::OperationCanceled)));
+                    assert_eq!(result.unwrap(), 0);
                 }
             }
         }

@@ -21,7 +21,7 @@ pub enum ProfileSetupPrompt {
         request: SecurityKeyPinPrompt,
     },
     Preparing,
-    CredentialSelection(RoamingKeySelection),
+    RoamingKeySelection(RoamingKeySelection),
     Cancelling {
         close_window: bool,
     },

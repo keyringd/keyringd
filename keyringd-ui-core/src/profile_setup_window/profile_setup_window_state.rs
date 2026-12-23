@@ -21,6 +21,7 @@ use crate::key_operation::AuthenticatorPromptPurpose;
 use crate::key_operation::KeyOperationCommand;
 use crate::pin_prompt_window::PinPromptCommand;
 use crate::security_key_window::AuthenticatorPromptStage;
+#[cfg(test)]
 use keyringd_core::application::ApplicationError;
 use keyringd_fido::AuthenticatorTransport;
 
@@ -372,8 +373,8 @@ impl ProfileSetupWindowState {
             ProfileSetupScreen::Cancelling
         } else if self.completed_profile().is_some() {
             ProfileSetupScreen::Completed
-        } else if self.credential_selection().is_some() {
-            ProfileSetupScreen::Credentials
+        } else if self.roaming_key_selection().is_some() {
+            ProfileSetupScreen::RoamingKeySelection
         } else if matches!(self.editing_page(), Some(EditingPage::PasskeyNotFound(_))) {
             ProfileSetupScreen::PasskeyNotFound
         } else if self.is_running() && !self.configuring_device() {
@@ -454,10 +455,26 @@ impl ProfileSetupWindowState {
         }
     }
 
-    pub fn credential_selection(&self) -> Option<&RoamingKeySelection> {
+    pub fn selection_heading(&self) -> &'static str {
+        if self.using_piv() {
+            "Choose a PIV key"
+        } else {
+            crate::text::PROFILE_SETUP_CHOOSE_PASSKEY
+        }
+    }
+
+    pub fn selection_description(&self) -> &'static str {
+        if self.using_piv() {
+            "Choose the PIV key for the profile you want to recover."
+        } else {
+            crate::text::PROFILE_SETUP_CHOOSE_PASSKEY_DESCRIPTION
+        }
+    }
+
+    pub fn roaming_key_selection(&self) -> Option<&RoamingKeySelection> {
         match self {
             Self::Running {
-                prompt: ProfileSetupPrompt::CredentialSelection(selection),
+                prompt: ProfileSetupPrompt::RoamingKeySelection(selection),
                 ..
             } => Some(selection),
             _ => None,
@@ -497,7 +514,7 @@ impl ProfileSetupWindowState {
         };
         match prompt {
             ProfileSetupPrompt::Hidden => Presentation::Preparing { status },
-            ProfileSetupPrompt::CredentialSelection(_) => Presentation::Hidden,
+            ProfileSetupPrompt::RoamingKeySelection(_) => Presentation::Hidden,
             ProfileSetupPrompt::Cancelling { .. } => Presentation::Cancelling,
             ProfileSetupPrompt::Pin {
                 request_id,
@@ -579,25 +596,14 @@ impl ComponentModel for ProfileSetupWindowState {
                 }
                 None
             }
-            Event::PivKeySelectionRequested(candidates) => {
+            Event::RoamingKeySelectionRequested(labels) => {
                 if self.accepts_interaction()
                     && let Self::Running { prompt, wizard, .. } = self
                     && wizard.page == WizardPage::Source
-                    && !candidates.is_empty()
+                    && !labels.is_empty()
                 {
-                    *prompt = ProfileSetupPrompt::CredentialSelection(RoamingKeySelection::piv(
-                        candidates,
-                    ));
-                }
-                None
-            }
-            Event::CredentialSelectionRequested(candidates) => {
-                if self.accepts_interaction()
-                    && let Self::Running { prompt, .. } = self
-                {
-                    *prompt = ProfileSetupPrompt::CredentialSelection(RoamingKeySelection::new(
-                        candidates,
-                    ));
+                    *prompt =
+                        ProfileSetupPrompt::RoamingKeySelection(RoamingKeySelection::new(labels));
                 }
                 None
             }
@@ -781,7 +787,7 @@ impl ProfileSetupWindowState {
                 }
             }
             Event::SetupRequested
-            | Event::CredentialSelectionConfirmed
+            | Event::RoamingKeySelectionConfirmed
             | Event::PasskeyNotFoundChoiceConfirmed => return self.primary(),
             Event::PasskeyNotFoundChoiceChanged(choice) => {
                 if let Self::Editing { page, .. } = self
@@ -835,9 +841,9 @@ impl ProfileSetupWindowState {
             Event::ShowTrustEntries => {
                 return self.completed_id().cloned().map(Command::OpenTrustEntries);
             }
-            Event::CredentialChoiceChanged(index) => {
+            Event::RoamingKeyChoiceChanged(index) => {
                 if let Self::Running {
-                    prompt: ProfileSetupPrompt::CredentialSelection(selection),
+                    prompt: ProfileSetupPrompt::RoamingKeySelection(selection),
                     ..
                 } = self
                 {
@@ -908,16 +914,10 @@ impl ProfileSetupWindowState {
                         },
                     }));
                 }
-                if let ProfileSetupPrompt::CredentialSelection(selection) = prompt {
-                    if let Some(index) = selection.piv_index() {
-                        *prompt = ProfileSetupPrompt::Preparing;
-                        return Some(Command::SelectPivKey(index));
-                    }
-                    let selected = selection
-                        .selected_id()
-                        .ok_or(ApplicationError::OperationCanceled);
+                if let ProfileSetupPrompt::RoamingKeySelection(selection) = prompt {
+                    let index = selection.selected_index();
                     *prompt = ProfileSetupPrompt::Preparing;
-                    return Some(Command::SelectCredential(selected));
+                    return Some(Command::SelectRoamingKey(index));
                 }
             }
             Self::Completed { .. } => return Some(Command::CloseWindow),
@@ -1095,7 +1095,7 @@ impl ProfileSetupWindowState {
         if matches!(command, Command::CloseOperationStatus) {
             if self.accepts_interaction()
                 && let Self::Running { prompt, .. } = self
-                && !matches!(prompt, ProfileSetupPrompt::CredentialSelection(_))
+                && !matches!(prompt, ProfileSetupPrompt::RoamingKeySelection(_))
             {
                 *prompt = ProfileSetupPrompt::Preparing;
             }
@@ -1120,7 +1120,7 @@ impl ProfileSetupWindowState {
             return None;
         };
         // Credential selection belongs to the setup lifecycle, not an authenticator view.
-        if matches!(prompt, ProfileSetupPrompt::CredentialSelection(_)) {
+        if matches!(prompt, ProfileSetupPrompt::RoamingKeySelection(_)) {
             return match command {
                 Command::DismissHybridQr { acknowledged, .. } => {
                     Some(ProfileSetupWindowCommand::Acknowledge(acknowledged))
@@ -1298,7 +1298,7 @@ mod tests {
                     use keyringd_core::application::PivWaitReason::*;
                     for (reason, instruction) in [(NotConnected, "Connect"), (Multiple, "Unplug"), (Disabled, "Enable"), (Unsupported, "Use"), (Unavailable, "Close")] {
                         state.update(ProfileSetupWindowEvent::Progressed(ProfileSetupProgress::WaitingForPiv { reason }));
-                        assert!(state.credential_selection().is_none());
+                        assert!(state.roaming_key_selection().is_none());
                         assert!(state.interaction_presentation().stage_description().starts_with(instruction));
                     }
                     state.update(ProfileSetupWindowEvent::DeviceConfigurationRequested);
@@ -1327,11 +1327,11 @@ mod tests {
                                 assert_eq!(request.roaming_key, RoamingKeySetup::RecoverPiv);
                                 assert_eq!(state.operation_purpose(), None);
                                 let labels = vec!["First".to_owned(), "Second".to_owned()];
-                                state.update(ProfileSetupWindowEvent::PivKeySelectionRequested(labels.clone()));
-                                assert_eq!(state.credential_selection().unwrap().labels(), labels);
-                                state.update(Input::CredentialChoiceChanged(1).into());
-                                assert!(matches!(state.update(Input::CredentialSelectionConfirmed.into()),
-                                    Some(ProfileSetupWindowCommand::SelectPivKey(1))));
+                                state.update(ProfileSetupWindowEvent::RoamingKeySelectionRequested(labels.clone()));
+                                assert_eq!(state.roaming_key_selection().unwrap().labels(), labels);
+                                state.update(Input::RoamingKeyChoiceChanged(1).into());
+                                assert!(matches!(state.update(Input::RoamingKeySelectionConfirmed.into()),
+                                    Some(ProfileSetupWindowCommand::SelectRoamingKey(1))));
                                 AuthenticatorPromptPurpose::ApproveWithPiv
                             }
                             UsbKeyMethod::Passkey => {
@@ -1506,7 +1506,7 @@ mod tests {
                     assert!(
                         matches!(state.interaction_presentation(), Presentation::SecurityKeyPin { request: SecurityKeyPinPrompt::Existing { attempts_left: Some(2), .. }, .. })
                     );
-                    state.update(ProfileSetupWindowEvent::CredentialSelectionRequested(Vec::new()));
+                    state.update(ProfileSetupWindowEvent::RoamingKeySelectionRequested(vec!["Work".into()]));
                     assert!(matches!(
                         state.interaction_presentation(),
                         Presentation::Hidden
@@ -1813,12 +1813,12 @@ mod tests {
                     state.update(ProfileSetupEvent::NameChanged("Work".into()).into());
                     state.update(ProfileSetupEvent::SetupRequested.into());
                     state.update(ProfileSetupEvent::BackRequested.into());
-                    state.update(ProfileSetupWindowEvent::CredentialSelectionRequested(vec![]));
+                    state.update(ProfileSetupWindowEvent::RoamingKeySelectionRequested(vec!["Work".into()]));
                     state.update(ProfileSetupWindowEvent::Progressed(
                         ProfileSetupProgress::CreatingPasskey,
                     ));
                     assert_eq!(state.screen(), ProfileSetupScreen::Cancelling);
-                    assert!(state.credential_selection().is_none());
+                    assert!(state.roaming_key_selection().is_none());
                     assert_eq!(state.progress(), Some(ProfileSetupProgress::Starting));
                     assert!(state.update(ProfileSetupEvent::SetupRequested.into()).is_none());
                     state.update(ProfileSetupWindowEvent::Finished(std::sync::Arc::new(Err(

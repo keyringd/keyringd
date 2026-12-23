@@ -2,7 +2,6 @@ use super::DeviceKeyConfiguredProfileDraft;
 use super::DeviceKeyReadyProfileDraft;
 use super::ProfileDraft;
 use super::RoamingKeyReadyProfileDraft;
-use crate::application::PasskeyCredentialCandidate;
 use crate::application::ProfileSetupRequest;
 use crate::application::{ApplicationError, OperationRejectionReason, ProfileStore};
 use crate::application::{
@@ -39,12 +38,12 @@ use keyringd_fido::webauthn::{
     PublicKeyCredentialType, PublicKeyCredentialUserEntity,
 };
 use keyringd_fido::{CollectedClientData, ResidentKeyRequirement, UserVerificationRequirement};
-use keyringd_fido_client::{ClientData, GetAssertionResult};
+use keyringd_fido_client::{AssertionResponse, ClientData, GetAssertionResult};
 use keyringd_piv::PivDeviceAvailability;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 use tokio_util::sync::CancellationToken;
 
-/// Completes one profile registration, including passkey selection and cleanup of uncommitted keys.
+/// Completes one profile registration, including Roaming Key selection and cleanup of uncommitted keys.
 pub(crate) struct SetupProfileExecution<'a, D: DeviceKeyService, F, P> {
     scope: ExecutionScope,
     device_key_service: &'a D,
@@ -237,18 +236,27 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService + PivSetupService>
             .iter()
             .map(|(_, created_at)| crate::application::roaming_key_display_name(*created_at))
             .collect();
-        let selected = tokio::select! {
+        let selected = Self::select_roaming_key(labels, cancellation, interaction).await?;
+        Ok(keys
+            .into_iter()
+            .nth(selected)
+            .ok_or(OperationRejectionReason::RoamingKeySelectionNotOffered)?
+            .0
+            .into())
+    }
+
+    async fn select_roaming_key(
+        labels: Vec<String>,
+        cancellation: &CancellationToken,
+        interaction: &mut impl ProfileSetupInteractionHandler,
+    ) -> Result<usize, ApplicationError> {
+        let index = tokio::select! {
             biased;
             _ = cancellation.cancelled() => return Err(ApplicationError::OperationCanceled),
-            choice = interaction.select_piv_key(labels) => choice?,
+            result = interaction.select_roaming_key(labels) => result?,
         };
         check_cancellation(cancellation)?;
-        keys.into_iter()
-            .nth(selected)
-            .map(|(key, _)| key.into())
-            .ok_or_else(|| {
-                ApplicationError::InvariantViolation("invalid PIV candidate index".into())
-            })
+        Ok(index)
     }
 
     async fn create_passkey(
@@ -375,6 +383,44 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService + PivSetupService>
             .await
     }
 
+    fn passkey_selection_labels(responses: &[AssertionResponse]) -> Vec<String> {
+        use base64::Engine;
+        use std::collections::HashSet;
+
+        let candidates = responses.iter().map(|response| {
+            let name = response
+                .user()
+                .and_then(|user| user.display_name().or_else(|| user.name()))
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or("Passkey");
+            (name, response.credential().id())
+        });
+        // Reserve original labels before generating replacements.
+        let mut used = HashSet::new();
+        let mut repeated = HashSet::new();
+        for (label, _) in candidates.clone() {
+            if !used.insert(label.to_owned()) {
+                repeated.insert(label);
+            }
+        }
+        candidates
+            .map(|(label, id)| {
+                if !repeated.contains(label) {
+                    return label.to_owned();
+                }
+                let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(id);
+                let base = format!("{label} (ID {})", &id[..id.len().min(12)]);
+                let mut label = base.clone();
+                let mut suffix = 2;
+                while !used.insert(label.clone()) {
+                    label = format!("{base} ({suffix})");
+                    suffix += 1;
+                }
+                label
+            })
+            .collect()
+    }
+
     async fn recover_passkey(
         &self,
         fido_target: &mut FidoOperationTarget,
@@ -415,27 +461,14 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService + PivSetupService>
         {
             index
         } else {
-            let mut candidates = assertions
-                .responses()
-                .iter()
-                .map(PasskeyCredentialCandidate::from_assertion)
-                .collect::<Vec<_>>();
-            PasskeyCredentialCandidate::make_labels_unique(&mut candidates);
-            let id = tokio::select! {
-                biased;
-                _ = cancellation.cancelled() => return Err(ApplicationError::OperationCanceled),
-                result = interaction.select_credential(candidates) => result?,
-            };
-            assertions
-                .responses()
-                .iter()
-                .position(|response| response.credential().id() == id.as_bytes())
-                .ok_or(ApplicationError::OperationRejected(
-                    OperationRejectionReason::PasskeySelectionNotOffered,
-                ))?
+            let labels = Self::passkey_selection_labels(assertions.responses());
+            Self::select_roaming_key(labels, cancellation, interaction).await?
         };
-        let assertion =
-            assertions.select(Some(assertions.responses()[selected].credential().id()))?;
+        let response = assertions
+            .responses()
+            .get(selected)
+            .ok_or(OperationRejectionReason::RoamingKeySelectionNotOffered)?;
+        let assertion = assertions.select(Some(response.credential().id()))?;
         check_cancellation(cancellation)?;
         let recovered_attestation = match assertion.response().large_blob() {
             Some(LargeBlobOutput::Read(Some(bytes))) => PasskeyAttestationResponse::from_large_blob(bytes)
@@ -669,4 +702,49 @@ fn new_user_entity() -> PublicKeyCredentialUserEntity {
         .expect("the operating system random source must be available");
     let display_name = crate::application::roaming_key_display_name(std::time::SystemTime::now());
     PublicKeyCredentialUserEntity::new(display_name.clone(), user_handle.to_vec(), display_name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AssertionResponse, SetupProfileExecution};
+    use crate::test_support::{MockDeviceKeyService, TestPasskeyService, TestPivService};
+    use keyringd_fido::webauthn::{
+        PublicKeyCredentialDescriptor, PublicKeyCredentialType, PublicKeyCredentialUserEntity,
+    };
+    use keyringd_fido::{AuthenticatorData, ctap::AuthenticatorGetAssertionResponse};
+
+    keyringd_testkit::scenario! {
+        group "Passkey recovery labels" {
+            case "The authenticator returns duplicate and missing names" {
+                verify "preserve order, disambiguate colliding prefixes and fall back to account names" {
+                    let response = |id, display: Option<&str>, name: Option<&str>| {
+                        let mut user = PublicKeyCredentialUserEntity::from_id(vec![7; 32]);
+                        if let Some(name) = name { user = user.with_name(name); }
+                        if let Some(display) = display { user = user.with_display_name(display); }
+                        let response = AuthenticatorGetAssertionResponse::new(
+                            Some(PublicKeyCredentialDescriptor::new(PublicKeyCredentialType::PublicKey, id)),
+                            AuthenticatorData::from_bytes(&[0; 37]).unwrap(),
+                            vec![3],
+                        ).with_user(user);
+                        AssertionResponse::from_ctap(response, None).unwrap()
+                    };
+                    let mut second_id = vec![0; 10];
+                    second_id[9] = 1;
+                    let responses = [
+                        response(vec![0; 10], Some("Work"), Some("Account")),
+                        response(second_id, Some("Work"), None),
+                        response(vec![1], Some("Work (ID AAAAAAAAAAAA)"), None),
+                        response(vec![2], Some("Work (ID AAAAAAAAAAAA) (2)"), None),
+                        response(vec![3], None, Some("Account")),
+                        response(vec![4], Some("   "), None),
+                    ];
+                    assert_eq!(
+                        SetupProfileExecution::<MockDeviceKeyService, TestPasskeyService, TestPivService>::passkey_selection_labels(&responses),
+                        ["Work (ID AAAAAAAAAAAA) (3)", "Work (ID AAAAAAAAAAAA) (4)",
+                         "Work (ID AAAAAAAAAAAA)", "Work (ID AAAAAAAAAAAA) (2)", "Account", "Passkey"]
+                    );
+                }
+            }
+        }
+    }
 }

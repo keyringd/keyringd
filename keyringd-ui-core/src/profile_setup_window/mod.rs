@@ -1,7 +1,6 @@
 mod editing_page;
 mod hybrid_prompt;
 mod labels;
-mod passkey_credential_selection_interaction;
 mod passkey_not_found_choice;
 mod profile_setup_event;
 mod profile_setup_interaction_presentation;
@@ -13,12 +12,12 @@ mod profile_setup_window_command;
 mod profile_setup_window_event;
 mod profile_setup_window_state;
 mod roaming_key_selection;
+mod roaming_key_selection_interaction;
 mod usb_key_method;
 
 pub use editing_page::EditingPage;
 pub use hybrid_prompt::HybridPrompt;
 pub use labels::{completed_description, progress_message};
-use passkey_credential_selection_interaction::PasskeyCredentialSelectionInteraction;
 pub use passkey_not_found_choice::PasskeyNotFoundChoice;
 pub use profile_setup_event::ProfileSetupEvent;
 pub use profile_setup_interaction_presentation::ProfileSetupInteractionPresentation;
@@ -30,6 +29,7 @@ pub use profile_setup_window_command::ProfileSetupWindowCommand;
 pub use profile_setup_window_event::ProfileSetupWindowEvent;
 pub use profile_setup_window_state::ProfileSetupWindowState;
 pub use roaming_key_selection::RoamingKeySelection;
+use roaming_key_selection_interaction::RoamingKeySelectionInteraction;
 pub use usb_key_method::UsbKeyMethod;
 
 mod wizard_page;
