@@ -3,6 +3,7 @@ use aes::{
     Aes192,
     cipher::{BlockCipherEncrypt, KeyInit},
 };
+use yubikit::__internal::tlv::tlv_encode;
 use yubikit::piv::DEFAULT_MANAGEMENT_KEY;
 use yubikit::{
     core::{Connection, Transport},
@@ -142,10 +143,27 @@ impl SmartCardConnection for Card {
     }
 }
 
-impl Card {
-    fn setup_prompt(request: PivPrompt) -> Result<Zeroizing<String>, PivError> {
-        assert_eq!(request, PivPrompt::SetUp);
-        Ok(Zeroizing::new("74561122".into()))
+enum TestInteraction {
+    DeclineSetup,
+    SetUp(&'static str),
+    Enter(&'static str, bool),
+}
+
+impl PivInteractionHandler for TestInteraction {
+    fn request_pin(&self, warn_about_factory_defaults: bool) -> Result<PivPin, PivError> {
+        let Self::Enter(pin, expected_warning) = self else {
+            panic!("unexpected existing PIN request")
+        };
+        assert_eq!(warn_about_factory_defaults, *expected_warning);
+        Ok(PivPin::new(pin)?)
+    }
+
+    fn request_new_pin(&self) -> Result<NewPivPin, PivError> {
+        match self {
+            Self::DeclineSetup => Err(PivError::Cancelled),
+            Self::SetUp(pin) => Ok(NewPivPin::new(pin)?),
+            Self::Enter(..) => panic!("unexpected setup request"),
+        }
     }
 }
 
@@ -159,16 +177,13 @@ keyringd_testkit::scenario! {
                     if mask & 2 != 0 { card.puk = *b"56789999"; }
                     if mask & 4 != 0 { card.management = vec![0x11; 24]; }
                     let mut session = PivSession::new(card).unwrap();
-                    let result = PivCredentials::new(&mut session).authorize_key_creation(42, |prompt| {
-                        let value: String = match prompt {
-                            PivPrompt::SetUp => { assert_eq!(mask, 0); return Err(PivError::Cancelled); }
-                            PivPrompt::Pin { .. } => {
-                                assert_ne!(mask, 0);
-                                if mask & 1 == 0 { "123456".into() } else { "78889999".into() }
-                            }
-                        };
-                        Ok(Zeroizing::new(value))
-                    }, || Ok(()));
+                    let interaction = if mask == 0 {
+                        TestInteraction::DeclineSetup
+                    } else {
+                        let pin = if mask & 1 == 0 { "123456" } else { "78889999" };
+                        TestInteraction::Enter(pin, mask != 7)
+                    };
+                    let result = PivCredentialManager::new(&mut session).authorize_key_creation(42, &interaction, || Ok(()));
                     assert_eq!(result.is_ok(), mask != 0 && mask & 4 == 0);
                     if mask & 4 != 0 {
                         assert!(matches!(result, Err(PivError::PinProtectionRequired)));
@@ -180,17 +195,14 @@ keyringd_testkit::scenario! {
         case "PIN-protected provisioning" {
             verify "set both codes and reload the random key on a later session" {
                 let mut session = PivSession::new(Card::default()).unwrap();
-                PivCredentials::new(&mut session).authorize_key_creation(42, Card::setup_prompt, || Ok(())).unwrap();
+                PivCredentialManager::new(&mut session).authorize_key_creation(42, &TestInteraction::SetUp("74561122"), || Ok(())).unwrap();
                 let card = session.into_connection();
                 assert_eq!(card.pin, *b"74561122");
                 assert_eq!(card.puk, card.pin);
                 assert_ne!(card.management, DEFAULT_MANAGEMENT_KEY);
                 assert_eq!(card.writes, [0x24,0x24,0xdb,0xff,0xdb]);
                 let mut session = PivSession::new(card).unwrap();
-                PivCredentials::new(&mut session).authorize_key_creation(42, |request| {
-                    assert!(matches!(request, PivPrompt::Pin { .. }));
-                    Ok(Zeroizing::new("74561122".into()))
-                }, || Ok(())).unwrap();
+                PivCredentialManager::new(&mut session).authorize_key_creation(42, &TestInteraction::Enter("74561122", false), || Ok(())).unwrap();
                 assert_eq!(session.into_connection().writes.len(), 5);
             }
         }
@@ -199,7 +211,7 @@ keyringd_testkit::scenario! {
                 for (serial, value, cancel) in [(7, "567891", false), (42, "12345678", false), (42, "567891", true)] {
                     let mut session = PivSession::new(Card::default()).unwrap();
                     let checks = std::cell::Cell::new(0);
-                    let result = PivCredentials::new(&mut session).authorize_key_creation(serial, |_| Ok(Zeroizing::new(value.to_owned())), || {
+                    let result = PivCredentialManager::new(&mut session).authorize_key_creation(serial, &TestInteraction::SetUp(value), || {
                         checks.set(checks.get() + 1);
                         if cancel && checks.get() >= 2 {return Err(PivError::Cancelled);}
                         Ok(())
@@ -213,13 +225,13 @@ keyringd_testkit::scenario! {
             verify "fail closed at every write and retain the active management key" {
                 for fail_at in 1..=5 {
                     let mut session = PivSession::new(Card { fail_at: Some(fail_at), ..Default::default() }).unwrap();
-                    assert!(PivCredentials::new(&mut session).authorize_key_creation(42, Card::setup_prompt, || Ok(())).is_err());
+                    assert!(PivCredentialManager::new(&mut session).authorize_key_creation(42, &TestInteraction::SetUp("74561122"), || Ok(())).is_err());
                     let card = session.into_connection();
                     assert_eq!(card.writes.len(), fail_at);
                     assert!(card.management == DEFAULT_MANAGEMENT_KEY || card.management == card.printed[4..]);
                 }
                 let mut session = PivSession::new(Card { corrupt_readback: true, ..Default::default() }).unwrap();
-                assert!(PivCredentials::new(&mut session).authorize_key_creation(42, Card::setup_prompt, || Ok(())).is_err());
+                assert!(PivCredentialManager::new(&mut session).authorize_key_creation(42, &TestInteraction::SetUp("74561122"), || Ok(())).is_err());
                 assert_eq!(session.into_connection().management, DEFAULT_MANAGEMENT_KEY);
             }
         }

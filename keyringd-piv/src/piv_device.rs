@@ -1,6 +1,6 @@
 use crate::{
-    PivDeviceAvailability, PivDeviceSession, PivError, PivPin, PivPublicKey, PivSignature,
-    PivWaitReason,
+    PivDeviceAvailability, PivDeviceSession, PivError, PivInteractionHandler, PivPublicKey,
+    PivSignature, PivWaitReason,
 };
 use std::time::SystemTime;
 use yubikit::{
@@ -139,10 +139,10 @@ impl PivDevice {
     pub fn sign(
         key: &PivPublicKey,
         data: &[u8],
-        prompt: impl Fn() -> Result<PivPin, PivError>,
+        handler: &dyn PivInteractionHandler,
     ) -> Result<PivSignature, PivError> {
         for device in Self::connected_devices()? {
-            match device.use_session(|session| session.sign(key, data, &prompt)) {
+            match device.use_session(|session| session.sign(key, data, handler)) {
                 Err(PivError::KeyNotFound) => continue,
                 result => return result,
             }

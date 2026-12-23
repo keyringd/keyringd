@@ -1,6 +1,6 @@
 use crate::keyringd_certificate_profile::KeyringdCertificateProfile;
-use crate::piv_credentials::PivCredentials;
-use crate::{PivError, PivKeyAlgorithm, PivPublicKey, PivSignature};
+use crate::piv_credential_manager::PivCredentialManager;
+use crate::{PivError, PivInteractionHandler, PivKeyAlgorithm, PivPublicKey, PivSignature};
 use anyhow::ensure;
 use sha2::{Digest, Sha256, Sha384};
 use std::time::SystemTime;
@@ -15,7 +15,6 @@ use yubikit::{
     platform::pcsc::PcscSmartCardConnection,
     smartcard::{SmartCardConnection, SmartCardError, Sw},
 };
-use zeroize::Zeroizing;
 
 /// Exclusive access to a USB YubiKey inside [`PivDevice::use_session`](crate::PivDevice::use_session).
 pub struct PivDeviceSession {
@@ -84,13 +83,13 @@ impl PivDeviceSession {
     pub fn create_key(
         &mut self,
         algorithm: PivKeyAlgorithm,
-        prompt: impl Fn(crate::PivPrompt) -> Result<Zeroizing<String>, PivError>,
+        handler: &dyn PivInteractionHandler,
         check: impl Fn() -> Result<(), PivError>,
     ) -> Result<PivPublicKey, PivError> {
         let slot = self.find_empty_slot()?;
         let serial = self.serial()?;
-        let pin =
-            PivCredentials::new(&mut self.piv).authorize_key_creation(serial, prompt, &check)?;
+        let pin = PivCredentialManager::new(&mut self.piv)
+            .authorize_key_creation(serial, handler, &check)?;
         check()?;
         self.generate(algorithm, slot, pin)
     }
@@ -126,7 +125,7 @@ impl PivDeviceSession {
         &mut self,
         key: &PivPublicKey,
         message: &[u8],
-        prompt_pin: impl FnOnce() -> Result<PivPin, PivError>,
+        handler: &dyn PivInteractionHandler,
     ) -> Result<PivSignature, PivError> {
         let (slot, _, _) = self
             .scan()?
@@ -140,7 +139,7 @@ impl PivDeviceSession {
             PivKeyAlgorithm::EccP256 => (KeyType::EccP256, Sha256::digest(message).to_vec()),
             PivKeyAlgorithm::EccP384 => (KeyType::EccP384, Sha384::digest(message).to_vec()),
         };
-        self.piv.verify_pin(&prompt_pin()?)?;
+        self.piv.verify_pin(&handler.request_pin(false)?)?;
         let der = self.piv.sign(slot, kind, &digest)?;
         PivSignature::from_der(key.algorithm(), &der).map_err(PivError::InvalidSignature)
     }
@@ -314,6 +313,17 @@ mod tests {
         }
     }
 
+    struct NoPrompt;
+
+    impl PivInteractionHandler for NoPrompt {
+        fn request_pin(&self, _: bool) -> Result<PivPin, PivError> {
+            panic!("unexpected PIN prompt")
+        }
+        fn request_new_pin(&self) -> Result<crate::NewPivPin, PivError> {
+            panic!("unexpected PIN setup")
+        }
+    }
+
     #[derive(Debug)]
     struct Card {
         allow_empty: bool,
@@ -386,9 +396,7 @@ mod tests {
                 verify "report a missing key without prompting for a PIN" {
                     let point = p256::AffinePoint::GENERATOR.to_sec1_point(false);
                     let key = PivPublicKey::new(point.as_bytes().to_vec()).unwrap();
-                    let error = Card::session(true).sign(&key, b"message", || {
-                        panic!("unexpected PIN prompt")
-                    }).unwrap_err();
+                    let error = Card::session(true).sign(&key, b"message", &NoPrompt).unwrap_err();
                     assert!(matches!(error, PivError::KeyNotFound));
                 }
             }

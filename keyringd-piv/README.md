@@ -48,21 +48,21 @@ devices.
 
 ## Sign with a known key
 
-Pass the original message and a callback that prompts for a PIN.
+Pass the original message and a `PivInteractionHandler` that requests the existing PIN.
 If the device has changed or the requested key is missing, the operation
 returns an error without asking for a PIN.
 
 ```rust,no_run
 use anyhow::Result;
-use keyringd_piv::{PivDevice, PivError, PivPin, PivPublicKey, PivSignature};
+use keyringd_piv::{PivDevice, PivInteractionHandler, PivPublicKey, PivSignature};
 
 fn sign(
     yubikey: &PivDevice,
     key: &PivPublicKey,
     message: &[u8],
-    prompt_pin: impl FnOnce() -> Result<PivPin, PivError>,
+    handler: &dyn PivInteractionHandler,
 ) -> Result<PivSignature> {
-    let signature = yubikey.use_session(|session| session.sign(key, message, prompt_pin))?;
+    let signature = yubikey.use_session(|session| session.sign(key, message, handler))?;
     key.verify(message, &signature)?;
     Ok(signature)
 }
@@ -78,21 +78,25 @@ The crate selects a slot only if both its private key and certificate are
 absent. Choose `EccP256` or `EccP384` according to the server's requirements.
 
 ```rust,no_run
-use keyringd_piv::{PivDevice, PivError, PivKeyAlgorithm, PivPrompt, PivPublicKey};
+use keyringd_piv::{PivDevice, PivError, PivKeyAlgorithm, PivInteractionHandler, PivPublicKey};
 
 fn create_key(
     yubikey: &PivDevice,
-    prompt: impl Fn(PivPrompt) -> Result<zeroize::Zeroizing<String>, PivError>,
+    handler: &dyn PivInteractionHandler,
 ) -> Result<PivPublicKey, PivError> {
     yubikey.use_session(|session| {
-        session.create_key(PivKeyAlgorithm::EccP256, prompt, || Ok(()))
+        session.create_key(PivKeyAlgorithm::EccP256, handler, || Ok(()))
     })
 }
 ```
 
-`create_key` requests explicit consent for initial setup when all credentials
-are at their factory defaults. Return `PivError::Cancelled` to decline or
-to cancel from the last callback before generation. A separately managed key cannot be entered or overwritten.
+Implement `PivInteractionHandler::request_pin` to return an existing `PivPin`.
+When all shared credentials are at their factory defaults, `create_key` calls
+`request_new_pin` instead. Explain the changes to the PIN, PUK and management
+key, obtain the owner's consent and validate the confirmed PIN with
+`NewPivPin::new`. Return `PivError::Cancelled` to decline. The final callback
+checks for cancellation before changing credentials and generating a key.
+A separately managed key cannot be entered or overwritten.
 Listing keys and signing do not require management authentication.
 If communication fails during generation or certificate storage, inspect
 the reported slot before retrying. A key without its certificate occupies

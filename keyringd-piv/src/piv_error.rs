@@ -14,27 +14,23 @@ pub enum PivError {
     KeyNotFound,
     #[error("incorrect PIV PIN, {0} attempts remaining")]
     InvalidPin(u32),
+    #[error(transparent)]
+    InvalidNewPin(#[from] crate::NewPivPinError),
     #[error("PIV PIN blocked")]
     PinBlocked,
     #[error("a PIN-protected management key is required")]
     PinProtectionRequired,
     #[error("could not authenticate the PIV management key")]
     Management,
-    #[error("PIV settings changed. Reconnect your YubiKey and try again.")]
+    #[error("PIV credential state changed")]
     SettingsChanged,
-    #[error("The PUK is blocked. Review your PIV settings in Yubico Authenticator.")]
+    #[error("PIV PUK blocked")]
     PukBlocked,
-    #[error(
-        "Could not safely store a management key. Check your PIV settings in Yubico Authenticator."
-    )]
+    #[error("PIVMAN storage failed")]
     Storage,
-    #[error(
-        "PIV setup was interrupted. The PIN or PUK may have changed. Check your YubiKey before trying again. No SSH key was created."
-    )]
+    #[error("PIV credential update interrupted")]
     SetupInterrupted,
-    #[error(
-        "The new PIN and PUK are set, but management key setup could not be confirmed. Check your YubiKey before trying again. No SSH key was created."
-    )]
+    #[error("PIV management key update interrupted")]
     ProtectionInterrupted,
 
     #[error("no confirmed empty retired PIV slot")]

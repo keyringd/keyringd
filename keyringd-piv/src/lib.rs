@@ -21,6 +21,10 @@ pub use piv_device_availability::PivDeviceAvailability;
 mod piv_wait_reason;
 pub use piv_wait_reason::PivWaitReason;
 
-mod piv_credentials;
-mod piv_prompt;
-pub use piv_prompt::PivPrompt;
+mod new_piv_pin;
+mod new_piv_pin_error;
+mod piv_credential_manager;
+pub use new_piv_pin::NewPivPin;
+pub use new_piv_pin_error::NewPivPinError;
+mod piv_interaction_handler;
+pub use piv_interaction_handler::PivInteractionHandler;
