@@ -1,5 +1,8 @@
 use crate::text;
 use keyringd_core::application::ActionId;
+use keyringd_piv::{NewPivPin, PivError, PivInteractionHandler, PivPin};
+use std::sync::atomic::{AtomicU64, Ordering};
+use zeroize::Zeroizing;
 
 use crate::pin_prompt_window::SecurityKeyPinPrompt;
 use crate::runtime::{UiEventSendError, UiEventSender};
@@ -20,7 +23,49 @@ pub struct KeyOperationCoordinator {
     pub fido_operations: crate::key_operation::FidoOperationRegistry,
 }
 
+impl PivInteractionHandler for KeyOperationCoordinator {
+    fn request_pin(&self, warn_about_factory_defaults: bool) -> Result<PivPin, PivError> {
+        let mut reason =
+            String::from("Enter the PIV PIN for your YubiKey, then touch it when it flashes.");
+        if warn_about_factory_defaults {
+            reason.push_str(" Some PIV credentials still use factory defaults. You can change them in Yubico Authenticator.");
+        }
+        let input = self.request_piv_pin_input(SecurityKeyPinPrompt::Piv { reason })?;
+        Ok(PivPin::new(&input)?)
+    }
+
+    fn request_new_pin(&self) -> Result<NewPivPin, PivError> {
+        let input = self.request_piv_pin_input(SecurityKeyPinPrompt::NewPiv)?;
+        Ok(NewPivPin::new(&input)?)
+    }
+}
+
 impl KeyOperationCoordinator {
+    fn request_piv_pin_input(
+        &self,
+        prompt: SecurityKeyPinPrompt,
+    ) -> Result<Zeroizing<String>, PivError> {
+        let action = ActionId::current().ok_or(PivError::Cancelled)?;
+        let cancellation = self
+            .actions
+            .cancellation(action)
+            .ok_or(PivError::Cancelled)?;
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let id = InteractionId::new(
+            OperationId::new(u64::MAX),
+            NEXT.fetch_add(1, Ordering::Relaxed),
+        );
+        tokio::runtime::Handle::current().block_on(async {
+            tokio::select! {
+                biased;
+                _ = cancellation.cancelled() => Err(PivError::Cancelled),
+                result = self.request_session_pin(action, id, prompt) => {
+                    result.ok().flatten().map(Zeroizing::new).ok_or(PivError::Cancelled)
+                }
+            }
+        })
+    }
+
     /// Restores log ancestry for native UI callbacks and queued events.
     pub fn log_span(
         &self,

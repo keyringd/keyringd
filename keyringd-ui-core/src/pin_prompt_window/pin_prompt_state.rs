@@ -74,7 +74,9 @@ impl PinPromptState {
 
     fn validation(&self) -> (bool, Option<&'static str>) {
         if self.piv && self.new_pin {
-            if let Err(message) = keyringd_piv::PivPrompt::validate_new_pin(&self.pin) {
+            if let Err(error) = keyringd_piv::NewPivPin::validate(&self.pin) {
+                let message =
+                    keyringd_core::application::ApplicationError::new_piv_pin_message(error);
                 return (false, (!self.pin.is_empty()).then_some(message));
             }
             let matches = self.pin == self.confirmation;

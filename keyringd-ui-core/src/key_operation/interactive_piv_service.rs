@@ -1,24 +1,13 @@
 use super::KeyOperationCoordinator;
-use crate::pin_prompt_window::SecurityKeyPinPrompt;
 use keyringd_core::{
-    application::ActionId,
     execution::ExecutionId,
     service::{PivService, PivSetupService},
 };
-use keyringd_fido_client::{InteractionId, OperationId};
-use keyringd_piv::PivDeviceAvailability;
 use keyringd_piv::{
-    PivDevice, PivError, PivKeyAlgorithm, PivPin, PivPrompt, PivPublicKey, PivSignature,
+    PivDevice, PivDeviceAvailability, PivError, PivKeyAlgorithm, PivPublicKey, PivSignature,
 };
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
-    time::SystemTime,
-};
+use std::{sync::Arc, time::SystemTime};
 use tokio_util::sync::CancellationToken;
-use zeroize::Zeroizing;
 
 #[derive(Clone)]
 pub struct InteractivePivService {
@@ -28,54 +17,6 @@ pub struct InteractivePivService {
 impl InteractivePivService {
     pub fn new(handler: Arc<KeyOperationCoordinator>) -> Self {
         Self { handler }
-    }
-
-    fn request_pin_input(&self, request: PivPrompt) -> Result<Zeroizing<String>, PivError> {
-        let action = ActionId::current().ok_or(PivError::Cancelled)?;
-        let cancellation = self
-            .handler
-            .actions
-            .cancellation(action)
-            .ok_or(PivError::Cancelled)?;
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        let id = InteractionId::new(
-            OperationId::new(u64::MAX),
-            NEXT.fetch_add(1, Ordering::Relaxed),
-        );
-        let prompt = match request {
-            PivPrompt::SetUp => SecurityKeyPinPrompt::NewPiv,
-            PivPrompt::Pin {
-                default_pin,
-                default_puk,
-                default_management,
-            } => {
-                let mut reason = String::from(
-                    "Enter the PIV PIN for your YubiKey, then touch it when it flashes.",
-                );
-                if default_pin || default_puk || default_management {
-                    reason.push_str(" Some PIV credentials still use factory defaults. You can change them in Yubico Authenticator.");
-                }
-                SecurityKeyPinPrompt::Piv { reason }
-            }
-        };
-        tokio::runtime::Handle::current().block_on(async {
-            tokio::select! {
-                biased;
-                _ = cancellation.cancelled() => Err(PivError::Cancelled),
-                result = self.handler.request_session_pin(action, id, prompt) => {
-                    result.ok().flatten().map(Zeroizing::new).ok_or(PivError::Cancelled)
-                }
-            }
-        })
-    }
-
-    fn prompt_pin(&self) -> Result<PivPin, PivError> {
-        PivPin::new(&self.request_pin_input(PivPrompt::Pin {
-            default_pin: false,
-            default_puk: false,
-            default_management: false,
-        })?)
-        .map_err(|e| PivError::Backend(e.into()))
     }
 
     // PC/SC calls block. Keep the action and execution available for PIN prompts.
@@ -95,7 +36,7 @@ impl PivService for InteractivePivService {
     async fn sign(&self, key: &PivPublicKey, data: &[u8]) -> Result<PivSignature, PivError> {
         let key = key.clone();
         let data = data.to_vec();
-        self.run(move |service| PivDevice::sign(&key, &data, || service.prompt_pin()))
+        self.run(move |service| PivDevice::sign(&key, &data, service.handler.as_ref()))
             .await
     }
 }
@@ -124,11 +65,7 @@ impl PivSetupService for InteractivePivService {
             };
             PivDevice::use_for_creation(serial, |session| {
                 check()?;
-                session.create_key(
-                    algorithm,
-                    |request| service.request_pin_input(request),
-                    check,
-                )
+                session.create_key(algorithm, service.handler.as_ref(), check)
             })
         })
         .await
@@ -139,7 +76,9 @@ impl PivSetupService for InteractivePivService {
 mod tests {
     use super::*;
     use crate::key_operation::KeyOperationEvent;
+    use crate::pin_prompt_window::SecurityKeyPinPrompt;
     use keyringd_core::application::RoamingKeyChoice;
+    use keyringd_piv::PivInteractionHandler;
 
     keyringd_testkit::scenario! {
         group "InteractivePivService" {
@@ -154,7 +93,7 @@ mod tests {
                     let mut events = action.take_events();
                     let service = InteractivePivService::new(handler);
                     let worker = tokio::spawn(action.run(async move {
-                        ExecutionId::generate().scope(service.run(|service| service.prompt_pin())).await
+                        ExecutionId::generate().scope(service.run(|service| service.handler.request_pin(false))).await
                     }));
                     let Some((recipient, KeyOperationEvent::PinRequested { prompt, response, .. })) =
                         events.receive().await else { panic!("expected a PIV PIN prompt") };
