@@ -6,6 +6,7 @@ use crate::model::{Profile, ProfileSshIdentity, ProfileSshIdentityKind};
 pub struct SshConnectionTestReport {
     pub result: SshConnectionTestResult,
     pub identity: ProfileSshIdentityKind,
+    pub identity_name: &'static str,
     pub trust_entry: String,
     pub public_key_algorithm: String,
     pub openssh_algorithm_directives: Vec<String>,
@@ -29,6 +30,7 @@ impl SshConnectionTestReport {
         Self {
             result,
             identity: identity.kind(),
+            identity_name: identity.kind().display_name(profile),
             trust_entry: identity.kind().trust_entry(profile),
             public_key_algorithm: algorithm.as_str().to_owned(),
             openssh_algorithm_directives,

@@ -15,11 +15,14 @@ pub enum ProfileSshIdentityKind {
 impl ProfileSshIdentityKind {
     pub const ALL: [Self; 3] = [Self::DeviceCertificate, Self::DeviceKey, Self::RoamingKey];
 
-    pub fn display_name(self) -> &'static str {
+    pub(crate) fn display_name(self, profile: &Profile) -> &'static str {
         match self {
             Self::DeviceCertificate => "Device Certificate",
             Self::DeviceKey => "Device Key",
-            Self::RoamingKey => "Passkey",
+            Self::RoamingKey => match profile.roaming_key() {
+                super::roaming_key::RoamingKey::Passkey(_) => "Passkey",
+                super::roaming_key::RoamingKey::Piv(_) => "YubiKey PIV",
+            },
         }
     }
 

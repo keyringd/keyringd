@@ -1,4 +1,4 @@
-use super::{CredentialId, Passkey, PasskeyAttestationResponseError, RoamingKeyPublicKey};
+use super::{CredentialId, Passkey, PasskeyAttestationResponseError, PasskeyPublicKey};
 use keyringd_fido::CborItem;
 use keyringd_fido::webauthn::{AttestationObject, CollectedClientData};
 use keyringd_fido_client::GetAssertionResult;
@@ -55,7 +55,7 @@ impl PasskeyAttestationResponse {
         let attested = data
             .attested_credential_data()
             .ok_or(PasskeyAttestationResponseError::Context)?;
-        RoamingKeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
+        PasskeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
         Ok(value)
     }
     pub fn attestation_object(&self) -> &[u8] {
@@ -69,16 +69,13 @@ impl PasskeyAttestationResponse {
             &self.attestation_object,
         )?)
     }
-    fn attested_key(
-        &self,
-    ) -> Result<(Vec<u8>, RoamingKeyPublicKey), PasskeyAttestationResponseError> {
+    fn attested_key(&self) -> Result<(Vec<u8>, PasskeyPublicKey), PasskeyAttestationResponseError> {
         let object = self.object()?;
         let attested = object
             .authenticator_data()
             .attested_credential_data()
             .ok_or(PasskeyAttestationResponseError::Context)?;
-        let key =
-            RoamingKeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
+        let key = PasskeyPublicKey::from_credential_public_key(attested.credential_public_key())?;
         Ok((attested.credential_id().to_vec(), key))
     }
     pub(crate) fn matches(&self, id: &CredentialId, key: &[u8]) -> bool {

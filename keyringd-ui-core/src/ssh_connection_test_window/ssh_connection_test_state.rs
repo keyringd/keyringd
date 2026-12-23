@@ -130,6 +130,7 @@ mod tests {
         SshConnectionTestReport {
             result,
             identity: ProfileSshIdentityKind::DeviceKey,
+            identity_name: "Device Key",
             trust_entry: "tested key".into(),
             public_key_algorithm: "ecdsa-sha2-nistp256".into(),
             openssh_algorithm_directives: vec![],
