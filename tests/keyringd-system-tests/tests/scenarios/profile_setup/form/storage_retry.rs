@@ -37,7 +37,7 @@ scenario! {
         }
         then "The reason for the save failure and the input screen that can be retried is displayed, and the key is not exposed to the agent." {
             scenario_steps::profile_setup::form::assert_error(&mut environment, "Could not save the profile changes. Check that the profile storage folder is writable and has available space, then try again.").unwrap();
-            scenario_steps::profile_setup::form::assert_content(&mut environment, "Retry", true)
+            scenario_steps::profile_setup::form::assert_content(&mut environment, "Retry", "Which type of key did you use?")
                 .unwrap();
             assert!(
                 environment

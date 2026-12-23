@@ -96,7 +96,7 @@ scenario! {
                 scenario_steps::profile_setup::form::assert_content(
                     &mut environment,
                     "selected-empty-key",
-                    true,
+                    "Which type of key did you use?",
                 )
                 .unwrap();
                 scenario_steps::profile_setup::navigation::cancel(&mut environment).unwrap();

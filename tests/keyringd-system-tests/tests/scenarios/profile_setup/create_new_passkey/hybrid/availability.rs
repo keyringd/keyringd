@@ -63,13 +63,7 @@ scenario! {
                 scenario_steps::profile_setup::navigation::back_to_form(
                     &mut environment,
                     "bluetooth-disabled",
-                    false,
-                )
-                .unwrap();
-                scenario_steps::profile_setup::form::assert_content(
-                    &mut environment,
-                    "bluetooth-disabled",
-                    false,
+                    "Create a Passkey",
                 )
                 .unwrap();
                 scenario_steps::profile_setup::navigation::cancel(&mut environment).unwrap();
@@ -153,13 +147,7 @@ scenario! {
                 scenario_steps::profile_setup::navigation::back_to_form(
                     &mut environment,
                     "no-bluetooth-adapter",
-                    false,
-                )
-                .unwrap();
-                scenario_steps::profile_setup::form::assert_content(
-                    &mut environment,
-                    "no-bluetooth-adapter",
-                    false,
+                    "Create a Passkey",
                 )
                 .unwrap();
                 scenario_steps::profile_setup::navigation::cancel(&mut environment).unwrap();
