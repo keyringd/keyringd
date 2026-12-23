@@ -3,13 +3,19 @@ use crate::ComponentModel;
 use keyringd_fido::ctap::Pin;
 use zeroize::Zeroize;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PinMode {
+    ExistingFido { minimum_length: u64 },
+    NewFido { minimum_length: u64 },
+    ExistingPiv,
+    NewPiv,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct PinPromptState {
     pin: String,
     confirmation: String,
-    minimum_length: u64,
-    new_pin: bool,
-    piv: bool,
+    mode: PinMode,
     completed: bool,
 }
 
@@ -32,24 +38,27 @@ impl Default for PinPromptState {
 
 impl PinPromptState {
     pub fn new(minimum_length: u64) -> Self {
+        Self::with_mode(PinMode::ExistingFido { minimum_length })
+    }
+
+    fn with_mode(mode: PinMode) -> Self {
         Self {
             pin: String::new(),
             confirmation: String::new(),
-            minimum_length,
-            new_pin: false,
-            piv: false,
+            mode,
             completed: false,
         }
     }
 
     pub fn for_prompt(prompt: &SecurityKeyPinPrompt) -> Self {
-        let mut state = Self::new(prompt.minimum_length().unwrap_or(4));
-        state.new_pin = prompt.is_new();
-        state.piv = matches!(
-            prompt,
-            SecurityKeyPinPrompt::NewPiv | SecurityKeyPinPrompt::Piv { .. }
-        );
-        state
+        Self::with_mode(match prompt {
+            SecurityKeyPinPrompt::NewPiv => PinMode::NewPiv,
+            SecurityKeyPinPrompt::Piv { .. } => PinMode::ExistingPiv,
+            SecurityKeyPinPrompt::Existing { .. } => PinMode::ExistingFido { minimum_length: 4 },
+            SecurityKeyPinPrompt::New { minimum_length, .. } => PinMode::NewFido {
+                minimum_length: *minimum_length,
+            },
+        })
     }
 
     pub fn pin(&self) -> &str {
@@ -61,7 +70,7 @@ impl PinPromptState {
     }
 
     pub fn requires_confirmation(&self) -> bool {
-        self.new_pin
+        matches!(self.mode, PinMode::NewPiv | PinMode::NewFido { .. })
     }
 
     pub fn can_submit(&self) -> bool {
@@ -73,34 +82,24 @@ impl PinPromptState {
     }
 
     fn validation(&self) -> (bool, Option<&'static str>) {
-        if self.piv && self.new_pin {
-            if let Err(error) = keyringd_piv::NewPivPin::validate(&self.pin) {
-                let message =
-                    keyringd_core::application::ApplicationError::new_piv_pin_message(error);
-                return (false, (!self.pin.is_empty()).then_some(message));
+        let error = match self.mode {
+            PinMode::NewPiv => keyringd_piv::NewPivPin::validate(&self.pin)
+                .err()
+                .map(keyringd_core::application::ApplicationError::new_piv_pin_message),
+            PinMode::ExistingPiv => (!(1..=8).contains(&self.pin.len()))
+                .then_some("A PIV PIN can contain at most 8 bytes."),
+            PinMode::NewFido { minimum_length } | PinMode::ExistingFido { minimum_length } => {
+                Pin::from_text_with_minimum(&self.pin, minimum_length)
+                    .is_err()
+                    .then_some("The PIN does not meet the authenticator's length requirements.")
             }
-            let matches = self.pin == self.confirmation;
-            return (
-                matches,
-                (!matches && !self.confirmation.is_empty()).then_some("PINs do not match."),
-            );
-        }
-        if self.piv {
-            return (
-                (1..=8).contains(&self.pin.len()),
-                (self.pin.len() > 8).then_some("A PIV PIN can contain at most 8 bytes."),
-            );
-        }
-        let valid = Pin::from_text_with_minimum(&self.pin, self.minimum_length).is_ok();
-        let matches = !self.new_pin || self.confirmation == self.pin;
-        let message = if self.new_pin && !self.confirmation.is_empty() && !matches {
-            Some("PINs do not match.")
-        } else if !self.pin.is_empty() && !valid {
-            Some("The PIN does not meet the authenticator's length requirements.")
-        } else {
-            None
         };
-        (valid && matches, message)
+        if let Some(message) = error {
+            return (false, (!self.pin.is_empty()).then_some(message));
+        }
+        let matches = !self.requires_confirmation() || self.confirmation == self.pin;
+        let message = (!matches && !self.confirmation.is_empty()).then_some("PINs do not match.");
+        (matches, message)
     }
 }
 
