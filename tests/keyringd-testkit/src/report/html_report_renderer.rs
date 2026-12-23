@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use maud::{DOCTYPE, PreEscaped, html};
+use maud::{DOCTYPE, Html, html};
 
 use super::{ReportDocument, TocNode};
 use crate::model::{CaseOutcome, CaseResult, Evidence, StepOutcome};
@@ -54,7 +54,7 @@ fn render(
                 title { "keyringd test report" }
                 link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/github.min.css" media="(prefers-color-scheme: light)";
                 link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)";
-                style { (PreEscaped(STYLE)) }
+                style { (Html::from_already_escaped_const(STYLE)) }
             }
             body {
                 div class="layout" {
@@ -134,7 +134,7 @@ fn render(
                     }
                 }
                 script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/highlight.min.js" {}
-                script { (PreEscaped(SCRIPT)) }
+                script { (Html::from_already_escaped_const(SCRIPT)) }
             }
         }
     }
@@ -148,7 +148,7 @@ fn case_report(
     project_root: Option<&Path>,
     project_base_href: Option<&str>,
     source_base_url: Option<&str>,
-) -> maud::Markup {
+) -> Html {
     let status = case_outcome_label(report.outcome);
     let status_class = case_outcome_css_class(report.outcome);
     let searchable = format!(
@@ -290,7 +290,7 @@ fn step_cells(
     project_root: Option<&Path>,
     project_base_href: Option<&str>,
     source_base_url: Option<&str>,
-) -> maud::Markup {
+) -> Html {
     html! {
         td { (step.kind.label()) }
         td {
@@ -302,7 +302,7 @@ fn step_cells(
     }
 }
 
-fn copy_button(class: &str, text: &str, label: &str) -> maud::Markup {
+fn copy_button(class: &str, text: &str, label: &str) -> Html {
     html! {
         button class={ "copy-button " (class) } type="button" data-copy-text=(text) data-copy-label=(label) title=(label) aria-label=(label) {
             svg viewBox="0 0 24 24" aria-hidden="true" {
@@ -313,7 +313,7 @@ fn copy_button(class: &str, text: &str, label: &str) -> maud::Markup {
     }
 }
 
-fn toc_node(node: &TocNode, open: bool) -> maud::Markup {
+fn toc_node(node: &TocNode, open: bool) -> Html {
     html! {
         @for (name, child) in &node.directories {
             details open[open] {
@@ -347,7 +347,7 @@ fn toc_node(node: &TocNode, open: bool) -> maud::Markup {
     }
 }
 
-fn toc_cases(cases: &[super::TocCase]) -> maud::Markup {
+fn toc_cases(cases: &[super::TocCase]) -> Html {
     html! {
         ul class="toc-items" {
             @for case in cases {
@@ -357,7 +357,7 @@ fn toc_cases(cases: &[super::TocCase]) -> maud::Markup {
     }
 }
 
-fn toc_link(name: &str, target: &str, class: &str) -> maud::Markup {
+fn toc_link(name: &str, target: &str, class: &str) -> Html {
     html! {
         button class=(class) type="button" data-target=(target) title=(name) { (name) }
     }
@@ -398,7 +398,7 @@ fn evidence_report(
     report_directory: &Path,
     project_root: Option<&Path>,
     project_base_href: Option<&str>,
-) -> maud::Markup {
+) -> Html {
     match evidence {
         Evidence::Image { name, path } => {
             let path = evidence_href(path, report_directory, project_root, project_base_href);
@@ -425,7 +425,7 @@ fn evidence_report(
     }
 }
 
-fn text_evidence(name: &str, kind: &str, content: &str) -> maud::Markup {
+fn text_evidence(name: &str, kind: &str, content: &str) -> Html {
     html! {
         details class="attachment evidence-details" {
             summary { strong { (name) } span class="meta" { (kind) } }

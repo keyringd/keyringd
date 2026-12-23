@@ -85,7 +85,13 @@ keyringd_testkit::scenario! {
 async fn connect(address: std::net::SocketAddr, hostname: &str, ca: Vec<u8>) -> anyhow::Result<()> {
     let mut roots = RootCertStore::empty();
     roots.add(ca.into())?;
-    let tls = ClientConfig::builder()
+    #[expect(
+        deprecated,
+        reason = "Use the workspace ring provider for the local test tunnel"
+    )]
+    let provider = rustls::crypto::ring::default_provider();
+    let tls = ClientConfig::builder_with_provider(provider.into())
+        .with_safe_default_protocol_versions()?
         .with_root_certificates(roots)
         .with_no_client_auth();
     let mut request =
