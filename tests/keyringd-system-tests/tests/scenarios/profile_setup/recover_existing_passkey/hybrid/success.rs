@@ -7,7 +7,9 @@ use keyringd_system_tests::environment::NativeSystemTestEnvironment;
 use keyringd_system_tests::environment::SystemTestEnvironment;
 use keyringd_system_tests::ssh::{SshServers, SshSession, SshTestServer};
 use keyringd_testkit::agent::AgentIdentity;
-use keyringd_testkit::{evidence_image, evidence_log, evidence_text, scenario};
+#[cfg(target_os = "linux")]
+use keyringd_testkit::evidence_image;
+use keyringd_testkit::{evidence_log, evidence_text, scenario};
 
 scenario! {
     case "Recovers a profile using an existing Passkey through the PXP BLE advertisement relay" {

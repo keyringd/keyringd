@@ -39,23 +39,6 @@ impl ReplaceDeviceKeyWindow<'_> {
     pub fn screenshot(&self) -> Result<std::path::PathBuf> {
         self.driver.capture(&self.window)
     }
-    pub fn open_trust_entries(&self, name: &str) -> Result<super::TrustEntriesWindow<'_>> {
-        let pid = unsafe { self.window.CurrentProcessId()? } as u32;
-        self.driver.invoke_named(&self.window, "Public Keys…")?;
-        let window = self
-            .driver
-            .window_named(pid, &format!("Public Keys for “{name}”"))?;
-        self.driver.wait_window_absent(pid, "Replace Device Key")?;
-        self.driver.wait_window_enabled(&self.owner, false)?;
-        self.driver
-            .wait_visible_named(&window, "Device Key Public Key")?;
-        self.driver
-            .wait_visible_named(&window, "Certificate Authority Public Key")?;
-        Ok(super::TrustEntriesWindow {
-            driver: self.driver,
-            window,
-        })
-    }
 }
 impl crate::application::features::profiles::ReplaceDeviceKeyWindowDriver
     for ReplaceDeviceKeyWindow<'_>
@@ -85,6 +68,20 @@ impl crate::application::features::profiles::ReplaceDeviceKeyWindowDriver
         ReplaceDeviceKeyWindow::screenshot(self)
     }
     fn open_trust_entries(&mut self, name: &str) -> Result<Self::TrustEntriesWindow<'_>> {
-        ReplaceDeviceKeyWindow::open_trust_entries(self, name)
+        let pid = unsafe { self.window.CurrentProcessId()? } as u32;
+        self.driver.invoke_named(&self.window, "Public Keys…")?;
+        let window = self
+            .driver
+            .window_named(pid, &format!("Public Keys for “{name}”"))?;
+        self.driver.wait_window_absent(pid, "Replace Device Key")?;
+        self.driver.wait_window_enabled(&self.owner, false)?;
+        self.driver
+            .wait_visible_named(&window, "Device Key Public Key")?;
+        self.driver
+            .wait_visible_named(&window, "Certificate Authority Public Key")?;
+        Ok(super::TrustEntriesWindow {
+            driver: self.driver,
+            window,
+        })
     }
 }

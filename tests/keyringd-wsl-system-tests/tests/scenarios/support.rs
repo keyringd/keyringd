@@ -4,7 +4,9 @@ use keyringd_system_tests::application::features::profile_setup::{
     CompletionPageDriver, ProfileFormPageDriver, ProfileSetupInteractionPageDriver,
     ProfileSetupProgress, ProfileSetupQrViewDriver, ProfileSetupStep, ProfileSetupWizardDriver,
 };
-use keyringd_system_tests::application::features::profiles::ProfilesWindowDriver;
+use keyringd_system_tests::application::features::profiles::{
+    ProfilesWindowDriver, TrustEntriesWindowDriver,
+};
 #[cfg(windows)]
 use keyringd_system_tests::application::features::qr_prompt_window::QrPromptWindowDriver;
 use keyringd_system_tests::application::platform::windows::UiDriver;
@@ -114,16 +116,15 @@ fn read_profile(
     kind: IdentityKind,
 ) -> Result<crate::ssh_profile::SshProfile> {
     let ui = UiApplication::new(driver, app.pid());
-    let label = match kind {
-        IdentityKind::DeviceCertificate => "Certificate Authority Public Key",
-        IdentityKind::DeviceKey => "Device Key Public Key",
-        IdentityKind::RoamingKey => "Passkey Public Key",
-    };
-    let keys = ui
+    let mut profiles = ui
         .profiles_window()
-        .context("reopen installed companion profile window after setup")?
-        .open_trust_entries(name)?;
-    let trust_entry = keys.copy_entry(label)?;
+        .context("reopen installed companion profile window after setup")?;
+    let mut keys = profiles.open_trust_entries(name)?;
+    let trust_entry = match kind {
+        IdentityKind::DeviceCertificate => keys.copy_ca_trust_entry()?,
+        IdentityKind::DeviceKey => keys.copy_device_key_trust_entry()?,
+        IdentityKind::RoamingKey => keys.copy_passkey_trust_entry()?,
+    };
     keys.close()?;
     let identity = keyringd_system_tests::ssh::windows::agent_identity(app, kind)?;
     Ok(crate::ssh_profile::SshProfile {

@@ -11,19 +11,6 @@ pub struct ProfileDetailsWindow<'a> {
 }
 
 impl<'a> ProfileDetailsWindow<'a> {
-    pub fn open_replacement(
-        &self,
-    ) -> Result<crate::application::features::profiles::windows::ReplaceDeviceKeyWindow<'a>> {
-        self.driver.invoke_named(&self.window, "Replace…")?;
-        self.driver.wait_window_enabled(&self.window, false)?;
-        Ok(
-            crate::application::features::profiles::windows::ReplaceDeviceKeyWindow {
-                driver: self.driver,
-                window: self.driver.window_named(self.pid, "Replace Device Key")?,
-                owner: self.window.clone(),
-            },
-        )
-    }
     pub fn details(&self) -> Result<ProfileDetails> {
         Ok(ProfileDetails {
             status: self.driver.detail_value(&self.window, "Status")?,
@@ -47,12 +34,6 @@ impl<'a> ProfileDetailsWindow<'a> {
     pub fn screenshot(&self) -> Result<std::path::PathBuf> {
         self.driver.capture(&self.window)
     }
-
-    pub fn close(&self) -> Result<()> {
-        self.driver.invoke_named(&self.window, "Close")?;
-        self.driver
-            .wait_window_enabled(&self.driver.window_named(self.pid, "Keyringd")?, true)
-    }
 }
 
 impl crate::application::features::profiles::ProfileDetailsWindowDriver
@@ -73,10 +54,20 @@ impl crate::application::features::profiles::ProfileDetailsWindowDriver
         ProfileDetailsWindow::screenshot(self)
     }
     fn close(&mut self) -> Result<()> {
-        ProfileDetailsWindow::close(self)
+        self.driver.invoke_named(&self.window, "Close")?;
+        self.driver
+            .wait_window_enabled(&self.driver.window_named(self.pid, "Keyringd")?, true)
     }
     fn open_replacement(&mut self) -> Result<Self::ReplaceDeviceKeyWindow<'_>> {
-        ProfileDetailsWindow::open_replacement(self)
+        self.driver.invoke_named(&self.window, "Replace…")?;
+        self.driver.wait_window_enabled(&self.window, false)?;
+        Ok(
+            crate::application::features::profiles::windows::ReplaceDeviceKeyWindow {
+                driver: self.driver,
+                window: self.driver.window_named(self.pid, "Replace Device Key")?,
+                owner: self.window.clone(),
+            },
+        )
     }
     fn open_trust_entries(&mut self) -> Result<Self::TrustEntriesWindow<'_>> {
         self.driver.invoke_named(&self.window, "Public Keys…")?;

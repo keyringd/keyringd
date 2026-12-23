@@ -12,6 +12,10 @@ use keyringd_system_tests::application::features::profile_setup::ProfileSetupWiz
 #[cfg(windows)]
 use crate::scenario_steps;
 #[cfg(windows)]
+use keyringd_system_tests::application::features::profiles::{
+    ProfileDetailsWindowDriver, ProfilesWindowDriver, TrustEntriesWindowDriver,
+};
+#[cfg(windows)]
 use keyringd_system_tests::application::features::qr_prompt_window::QrPromptWindowDriver;
 #[cfg(windows)]
 use keyringd_system_tests::environment::NativeSystemTestEnvironment;
@@ -132,14 +136,10 @@ scenario! {
                 }
             }
             then "Another Device Key with a CNG protection policy is saved" {
-                let details = environment
-                    .application()
-                    .profiles_window()
-                    .unwrap()
-                    .open_details("cng-password")
-                    .unwrap();
+                let mut profiles = environment.application().profiles_window().unwrap();
+                let mut details = profiles.open_details("cng-password").unwrap();
                 assert_eq!(
-                    details.details().unwrap().protection,
+                    details.content().unwrap().protection,
                     "Local authentication required"
                 );
                 details.close().unwrap();

@@ -31,23 +31,6 @@ impl TrustEntriesWindow<'_> {
     pub fn screenshot(&self) -> Result<std::path::PathBuf> {
         self.driver.capture(&self.window)
     }
-
-    pub fn close(&self) -> Result<()> {
-        let window = unsafe { self.window.CurrentNativeWindowHandle()? };
-        let owner = unsafe {
-            windows::Win32::UI::WindowsAndMessaging::GetWindow(
-                window,
-                windows::Win32::UI::WindowsAndMessaging::GW_OWNER,
-            )
-        }?;
-        let parent = self.driver.element_from_handle(owner.0 as usize)?;
-        self.driver.invoke_named(&self.window, "Close")?;
-        self.driver.wait_window_destroyed(window)?;
-        self.driver.wait_window_enabled(&parent, true)?;
-        // Modal teardown restores the owner's foreground after enabling it.
-        // Finish that handoff before a different thread opens the tray popup.
-        self.driver.activate_input_target(&parent)
-    }
 }
 
 impl crate::application::features::profiles::TrustEntriesWindowDriver for TrustEntriesWindow<'_> {
@@ -94,6 +77,19 @@ impl crate::application::features::profiles::TrustEntriesWindowDriver for TrustE
         TrustEntriesWindow::screenshot(self)
     }
     fn close(&mut self) -> Result<()> {
-        TrustEntriesWindow::close(self)
+        let window = unsafe { self.window.CurrentNativeWindowHandle()? };
+        let owner = unsafe {
+            windows::Win32::UI::WindowsAndMessaging::GetWindow(
+                window,
+                windows::Win32::UI::WindowsAndMessaging::GW_OWNER,
+            )
+        }?;
+        let parent = self.driver.element_from_handle(owner.0 as usize)?;
+        self.driver.invoke_named(&self.window, "Close")?;
+        self.driver.wait_window_destroyed(window)?;
+        self.driver.wait_window_enabled(&parent, true)?;
+        // Modal teardown restores the owner's foreground after enabling it.
+        // Finish that handoff before a different thread opens the tray popup.
+        self.driver.activate_input_target(&parent)
     }
 }

@@ -7,8 +7,10 @@ use keyringd_system_tests::application::features::profile_setup::ProfileSetupWiz
 use keyringd_system_tests::environment::NativeSystemTestEnvironment;
 use keyringd_system_tests::environment::SystemTestEnvironment;
 #[cfg(target_os = "linux")]
+use keyringd_testkit::evidence_image;
+#[cfg(target_os = "linux")]
 use keyringd_testkit::evidence_log;
-use keyringd_testkit::{evidence_image, evidence_text, scenario};
+use keyringd_testkit::{evidence_text, scenario};
 
 scenario! {
     case "Creates a Passkey through the PXP BLE advertisement relay" {

@@ -209,7 +209,9 @@ use keyringd_system_tests::{
             profile_setup::{
                 CompletionPageDriver, ProfileSetupWindowDriver, ProfileSetupWizardDriver,
             },
-            profiles::{ProfileDetailsWindowDriver, ProfilesWindowDriver},
+            profiles::{
+                ProfileDetailsWindowDriver, ProfilesWindowDriver, TrustEntriesWindowDriver,
+            },
         },
     },
     environment::{NativeSystemTestEnvironment, SystemTestEnvironment},
@@ -285,8 +287,8 @@ scenario! {
                     .unwrap(),
                     original_key
                 );
-                let profiles = environment.application().profiles_window().unwrap();
-                let details = profiles.open_details("verification").unwrap();
+                let mut profiles = environment.application().profiles_window().unwrap();
+                let mut details = profiles.open_details("verification").unwrap();
                 assert_eq!(
                     details.content().unwrap().protection,
                     "No local authentication"
@@ -334,8 +336,8 @@ scenario! {
                     original_ca
                 );
                 {
-                    let profiles = environment.application().profiles_window().unwrap();
-                    let details = profiles.open_details("verification").unwrap();
+                    let mut profiles = environment.application().profiles_window().unwrap();
+                    let mut details = profiles.open_details("verification").unwrap();
                     assert_eq!(
                         details.content().unwrap().protection,
                         "Local authentication required"
@@ -395,8 +397,8 @@ scenario! {
             }
             then "Verification Required/replaced key/CA persists" {
                 {
-                    let profiles = environment.application().profiles_window().unwrap();
-                    let details = profiles.open_details("verification").unwrap();
+                    let mut profiles = environment.application().profiles_window().unwrap();
+                    let mut details = profiles.open_details("verification").unwrap();
                     assert_eq!(
                         details.content().unwrap().protection,
                         "Local authentication required"
@@ -456,8 +458,8 @@ scenario! {
             }
             then "Verification unneeded state and new key persisted and CA is maintained" {
                 {
-                    let profiles = environment.application().profiles_window().unwrap();
-                    let details = profiles.open_details("verification").unwrap();
+                    let mut profiles = environment.application().profiles_window().unwrap();
+                    let mut details = profiles.open_details("verification").unwrap();
                     assert_eq!(
                         details.content().unwrap().protection,
                         "No local authentication"

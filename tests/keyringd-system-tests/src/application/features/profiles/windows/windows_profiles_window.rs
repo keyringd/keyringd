@@ -152,41 +152,6 @@ impl<'a> WindowsProfilesWindow<'a> {
             .press_enter(&self.window, "profiles-name-editor")
     }
 
-    pub fn open_removal(&self, name: &str) -> Result<RemoveProfileWindow<'a>> {
-        self.select_action(name, "Remove profile…")?;
-        self.driver.wait_window_enabled(&self.window, false)?;
-        Ok(RemoveProfileWindow {
-            driver: self.driver,
-            window: self.driver.window_named(self.pid, "Remove SSH profile")?,
-            pid: self.pid,
-        })
-    }
-
-    pub fn open_details(&self, name: &str) -> Result<ProfileDetailsWindow<'a>> {
-        self.select_action(name, "Details…")?;
-        self.driver.wait_window_enabled(&self.window, false)?;
-        let window = self.driver.window_named(self.pid, "Profile Details")?;
-        self.driver
-            .wait_visible_named(&window, &format!("Details for “{name}”"))?;
-        Ok(ProfileDetailsWindow {
-            driver: self.driver,
-            window,
-            pid: self.pid,
-            profile_name: name.to_owned(),
-        })
-    }
-
-    pub fn open_trust_entries(&self, name: &str) -> Result<TrustEntriesWindow<'a>> {
-        self.select_action(name, "Public Keys…")?;
-        self.driver.wait_window_enabled(&self.window, false)?;
-        Ok(TrustEntriesWindow {
-            driver: self.driver,
-            window: self
-                .driver
-                .window_named(self.pid, &format!("Public Keys for “{name}”"))?,
-        })
-    }
-
     pub fn toggle_profile(&self, name: &str) -> Result<()> {
         self.driver
             .toggle_named(&self.window, &format!("Enable profile {name}"))
@@ -271,12 +236,35 @@ impl crate::application::features::profiles::ProfilesWindowDriver for WindowsPro
         WindowsProfilesWindow::profile_enabled(self, name)
     }
     fn open_details(&mut self, name: &str) -> Result<Self::ProfileDetailsWindow<'_>> {
-        WindowsProfilesWindow::open_details(self, name)
+        self.select_action(name, "Details…")?;
+        self.driver.wait_window_enabled(&self.window, false)?;
+        let window = self.driver.window_named(self.pid, "Profile Details")?;
+        self.driver
+            .wait_visible_named(&window, &format!("Details for “{name}”"))?;
+        Ok(ProfileDetailsWindow {
+            driver: self.driver,
+            window,
+            pid: self.pid,
+            profile_name: name.to_owned(),
+        })
     }
     fn open_removal(&mut self, name: &str) -> Result<Self::RemoveProfileWindow<'_>> {
-        WindowsProfilesWindow::open_removal(self, name)
+        self.select_action(name, "Remove profile…")?;
+        self.driver.wait_window_enabled(&self.window, false)?;
+        Ok(RemoveProfileWindow {
+            driver: self.driver,
+            window: self.driver.window_named(self.pid, "Remove SSH profile")?,
+            pid: self.pid,
+        })
     }
     fn open_trust_entries(&mut self, name: &str) -> Result<Self::TrustEntriesWindow<'_>> {
-        WindowsProfilesWindow::open_trust_entries(self, name)
+        self.select_action(name, "Public Keys…")?;
+        self.driver.wait_window_enabled(&self.window, false)?;
+        Ok(TrustEntriesWindow {
+            driver: self.driver,
+            window: self
+                .driver
+                .window_named(self.pid, &format!("Public Keys for “{name}”"))?,
+        })
     }
 }
