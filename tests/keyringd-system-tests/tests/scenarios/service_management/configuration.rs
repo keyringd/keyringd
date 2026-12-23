@@ -2,17 +2,10 @@
 use crate::scenario_steps;
 #[cfg(windows)]
 use keyringd_system_tests::application::ApplicationConfiguration;
-#[cfg(windows)]
-use keyringd_system_tests::application::SystemTestApplication;
-#[cfg(unix)]
 use keyringd_system_tests::application::SystemTestApplication;
 #[cfg(windows)]
-use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
-#[cfg(windows)]
-use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
-#[cfg(target_os = "windows")]
 use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, ProfileFormPageDriver,
+    CompletionPageDriver, ProfileSetupWindowDriver, ProfileSetupWizardDriver,
 };
 #[cfg(windows)]
 use keyringd_system_tests::environment::NativeSystemTestEnvironment;

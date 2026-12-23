@@ -4,9 +4,7 @@ use keyringd_system_tests::application::SystemTestApplication;
 use keyringd_system_tests::application::features::profile_setup::CompletionPageDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
-#[cfg(unix)]
 use keyringd_system_tests::application::features::profiles::ProfilesWindowDriver;
-#[cfg(unix)]
 use keyringd_system_tests::application::features::profiles::TrustEntriesWindowDriver;
 use keyringd_system_tests::application::features::qr_prompt_window::QrPromptWindowDriver;
 use keyringd_system_tests::authenticator::ApprovalMode;

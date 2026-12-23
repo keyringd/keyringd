@@ -15,12 +15,6 @@ impl RemoveProfileWindow<'_> {
     pub fn screenshot(&self) -> Result<std::path::PathBuf> {
         self.driver.capture(&self.window)
     }
-
-    pub fn confirm(&self) -> Result<()> {
-        self.driver.invoke_named(&self.window, "Remove")?;
-        self.driver
-            .wait_window_enabled(&self.driver.window_named(self.pid, "Keyringd")?, true)
-    }
 }
 
 impl crate::application::features::profiles::RemoveProfileWindowDriver for RemoveProfileWindow<'_> {
@@ -28,6 +22,8 @@ impl crate::application::features::profiles::RemoveProfileWindowDriver for Remov
         RemoveProfileWindow::screenshot(self)
     }
     fn confirm(&mut self) -> Result<()> {
-        RemoveProfileWindow::confirm(self)
+        self.driver.invoke_named(&self.window, "Remove")?;
+        self.driver
+            .wait_window_enabled(&self.driver.window_named(self.pid, "Keyringd")?, true)
     }
 }

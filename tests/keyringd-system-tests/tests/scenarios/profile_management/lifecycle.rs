@@ -1,8 +1,6 @@
 use crate::scenario_steps;
 use keyringd_system_tests::application::SystemTestApplication;
-#[cfg(unix)]
 use keyringd_system_tests::application::features::profiles::ProfilesWindowDriver;
-#[cfg(unix)]
 use keyringd_system_tests::application::features::profiles::RemoveProfileWindowDriver;
 use keyringd_system_tests::environment::NativeSystemTestEnvironment;
 use keyringd_system_tests::environment::SystemTestEnvironment;
