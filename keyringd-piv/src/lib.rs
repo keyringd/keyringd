@@ -16,7 +16,8 @@ pub use piv_device::PivDevice;
 pub use piv_device_session::PivDeviceSession;
 pub use yubikit::piv::PivPin;
 
-mod piv_discovery;
+mod piv_device_availability;
+pub use piv_device_availability::PivDeviceAvailability;
 mod piv_wait_reason;
 pub use piv_wait_reason::PivWaitReason;
 

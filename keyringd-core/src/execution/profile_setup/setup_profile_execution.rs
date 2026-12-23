@@ -25,8 +25,7 @@ use crate::service::DeviceKeyGenerationReason;
 use crate::service::DeviceKeyGenerationRequest;
 use crate::service::DeviceKeyMaterial;
 use crate::service::{
-    DeviceKeyService, PasskeyService, PivDeviceDiscovery, PivService, PivSetupService,
-    RoamingKeyService,
+    DeviceKeyService, PasskeyService, PivService, PivSetupService, RoamingKeyService,
 };
 use crate::signing::fido::{
     PasskeyAssertionProvider, passkey_assertion_options, remember_passkey_target,
@@ -41,6 +40,7 @@ use keyringd_fido::webauthn::{
 };
 use keyringd_fido::{CollectedClientData, ResidentKeyRequirement, UserVerificationRequirement};
 use keyringd_fido_client::{ClientData, GetAssertionResult};
+use keyringd_piv::PivDeviceAvailability;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 use tokio_util::sync::CancellationToken;
 
@@ -175,15 +175,15 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService + PivSetupService>
                 .run_with_cancellable_wait(cancellation, |service| async {
                     service
                         .piv()
-                        .creation_device()
+                        .find_creation_device()
                         .await
                         .map_err(ApplicationError::from)
                 })
                 .await?;
             check_cancellation(cancellation)?;
             let reason = match device {
-                PivDeviceDiscovery::Ready { serial } => break serial,
-                PivDeviceDiscovery::Waiting(reason) => reason,
+                PivDeviceAvailability::Ready { serial } => break serial,
+                PivDeviceAvailability::Waiting(reason) => reason,
             };
             let progress = ProfileSetupProgress::WaitingForPiv { reason };
             if previous != Some(progress) {
@@ -201,7 +201,7 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService + PivSetupService>
             .run_with_cancellable_wait(cancellation, |service| async {
                 service
                     .piv()
-                    .create(serial, algorithm, cancellation)
+                    .create_key(serial, algorithm, cancellation)
                     .await
                     .map_err(ApplicationError::from)
             })
@@ -224,7 +224,7 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService + PivSetupService>
             .run_with_cancellable_wait(cancellation, |service| async {
                 service
                     .piv()
-                    .recovery_candidates()
+                    .list_keys()
                     .await
                     .map_err(ApplicationError::from)
             })
