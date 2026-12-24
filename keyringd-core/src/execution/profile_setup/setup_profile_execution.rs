@@ -86,7 +86,7 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
         mut interaction: impl ProfileSetupInteractionHandler,
     ) -> Result<Profile, ApplicationError> {
         interaction.report_progress(ProfileSetupProgress::Starting);
-        check_cancellation(cancellation)?;
+        Self::check_cancellation(cancellation)?;
         let name = request.display_name.trim();
         Profile::validate_display_name(name)
             .map_err(|_| OperationRejectionReason::InvalidProfileName)?;
@@ -110,7 +110,7 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
                 match choice {
                     RoamingKeyChoice::CreateNew => {
                         interaction.report_progress(ProfileSetupProgress::CreatingPasskey);
-                        check_cancellation(cancellation)?;
+                        Self::check_cancellation(cancellation)?;
                         self.create_passkey(cancellation, &mut fido_target, draft)
                             .await?
                     }
@@ -138,13 +138,13 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
                     .with_roaming_key(RoamingKey::Piv(key))
             }
         };
-        check_cancellation(cancellation)?;
+        Self::check_cancellation(cancellation)?;
         let config = tokio::select! {
             biased;
             _ = cancellation.cancelled() => return Err(ApplicationError::OperationCanceled),
             result = interaction.configure_device_key() => result?,
         };
-        check_cancellation(cancellation)?;
+        Self::check_cancellation(cancellation)?;
         self.provision_and_commit_profile(
             context,
             cancellation,
@@ -164,7 +164,7 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
     ) -> Result<crate::model::roaming_key::PivKey, ApplicationError> {
         let mut previous = None;
         let serial = loop {
-            check_cancellation(cancellation)?;
+            Self::check_cancellation(cancellation)?;
             let device = self
                 .roaming_key_service
                 .run_with_cancellable_wait(cancellation, |service| async {
@@ -175,7 +175,7 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
                         .map_err(ApplicationError::from)
                 })
                 .await?;
-            check_cancellation(cancellation)?;
+            Self::check_cancellation(cancellation)?;
             let reason = match device {
                 PivDeviceAvailability::Ready { serial } => break serial,
                 PivDeviceAvailability::Waiting(reason) => reason,
@@ -224,13 +224,13 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
                     .map_err(ApplicationError::from)
             })
             .await?;
-        check_cancellation(cancellation)?;
+        Self::check_cancellation(cancellation)?;
         if keys.is_empty() {
             return Err(keyringd_piv::PivError::KeyNotFound.into());
         }
         let labels = keys
             .iter()
-            .map(|(_, created_at)| crate::application::roaming_key_display_name(*created_at))
+            .map(|(_, created_at)| Self::roaming_key_display_name(*created_at))
             .collect();
         let selected = Self::select_roaming_key(labels, cancellation, interaction).await?;
         Ok(keys
@@ -251,7 +251,7 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
             _ = cancellation.cancelled() => return Err(ApplicationError::OperationCanceled),
             result = interaction.select_roaming_key(labels) => result?,
         };
-        check_cancellation(cancellation)?;
+        Self::check_cancellation(cancellation)?;
         Ok(index)
     }
 
@@ -271,7 +271,7 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
                             ApplicationError::InvalidAuthenticatorResponse(error.into())
                         })?;
                 let request_client_data = expected_client_data.clone();
-                let user = new_user_entity();
+                let user = Self::new_passkey_user_entity();
                 let cose_algorithm = Passkey::cose_algorithm_for_signature_algorithm(
                     &draft.roaming_key_signature_algorithm(),
                 )
@@ -426,7 +426,7 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
     ) -> Result<RoamingKeyReadyProfileDraft, ApplicationError> {
         let challenge = Challenge::generate();
         interaction.report_progress(ProfileSetupProgress::DiscoveringPasskey);
-        check_cancellation(cancellation)?;
+        Self::check_cancellation(cancellation)?;
         let assertions = self
             .roaming_key_service
             .run_with_cancellable_wait(cancellation, |service| async {
@@ -465,7 +465,7 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
             .get(selected)
             .ok_or(OperationRejectionReason::RoamingKeySelectionNotOffered)?;
         let assertion = assertions.select(Some(response.credential().id()))?;
-        check_cancellation(cancellation)?;
+        Self::check_cancellation(cancellation)?;
         let recovered_attestation = match assertion.response().large_blob() {
             Some(LargeBlobOutput::Read(Some(bytes))) => PasskeyAttestationResponse::from_large_blob(bytes)
                 .and_then(|attestation| {
@@ -608,7 +608,7 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
             algorithm,
         } = configured;
         report_progress(ProfileSetupProgress::ProvisioningDeviceKey);
-        check_cancellation(cancellation)?;
+        Self::check_cancellation(cancellation)?;
         let DeviceKeyMaterial { handle, public_key } = self
             .device_key_service
             .generate_key(
@@ -674,7 +674,7 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
             _ = cancellation.cancelled() => return Err(ApplicationError::OperationCanceled),
             update = self.profiles.begin_update() => update,
         };
-        check_cancellation(cancellation)?;
+        Self::check_cancellation(cancellation)?;
         let profile = draft
             .complete()
             .map_err(|error| ApplicationError::InvariantViolation(error.into()))?;
@@ -682,22 +682,34 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
         update.commit()?;
         Ok(profile)
     }
-}
 
-fn check_cancellation(cancellation: &CancellationToken) -> Result<(), ApplicationError> {
-    if cancellation.is_cancelled() {
-        Err(ApplicationError::OperationCanceled)
-    } else {
-        Ok(())
+    fn check_cancellation(cancellation: &CancellationToken) -> Result<(), ApplicationError> {
+        if cancellation.is_cancelled() {
+            Err(ApplicationError::OperationCanceled)
+        } else {
+            Ok(())
+        }
     }
-}
 
-fn new_user_entity() -> PublicKeyCredentialUserEntity {
-    let mut user_handle = [0; Passkey::USER_HANDLE_LEN];
-    getrandom::fill(&mut user_handle)
-        .expect("the operating system random source must be available");
-    let display_name = crate::application::roaming_key_display_name(std::time::SystemTime::now());
-    PublicKeyCredentialUserEntity::new(display_name.clone(), user_handle.to_vec(), display_name)
+    fn new_passkey_user_entity() -> PublicKeyCredentialUserEntity {
+        let mut user_handle = [0; Passkey::USER_HANDLE_LEN];
+        getrandom::fill(&mut user_handle)
+            .expect("the operating system random source must be available");
+        let display_name = Self::roaming_key_display_name(std::time::SystemTime::now());
+        PublicKeyCredentialUserEntity::new(display_name.clone(), user_handle.to_vec(), display_name)
+    }
+
+    fn roaming_key_display_name(created_at: std::time::SystemTime) -> String {
+        let utc = time::OffsetDateTime::from(created_at);
+        let local =
+            time::UtcOffset::local_offset_at(utc).map_or(utc, |offset| utc.to_offset(offset));
+        let timestamp = local
+            .format(time::macros::format_description!(
+                "[year]-[month]-[day] [hour]:[minute]:[second]"
+            ))
+            .expect("the Roaming Key timestamp format must be valid");
+        format!("Keyringd — {timestamp}")
+    }
 }
 
 #[cfg(test)]
