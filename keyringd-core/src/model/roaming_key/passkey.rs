@@ -64,7 +64,7 @@ impl Passkey {
         public_key: Vec<u8>,
     ) -> Result<Self, PasskeyError> {
         let curve = Self::curve_for_signature_algorithm(&signature_algorithm)?;
-        validate_user_handle(&user_handle)?;
+        Self::validate_user_handle(&user_handle)?;
         PasskeyPublicKey::from_sec1(curve, &public_key)?;
         Ok(Self {
             signature_algorithm,
@@ -73,6 +73,17 @@ impl Passkey {
             user_handle,
             public_key,
         })
+    }
+
+    fn validate_user_handle(bytes: &[u8]) -> Result<(), PasskeyError> {
+        if bytes.len() != Self::USER_HANDLE_LEN {
+            Err(PasskeyError::InvalidUserHandleLength {
+                expected: Self::USER_HANDLE_LEN,
+                actual: bytes.len(),
+            })
+        } else {
+            Ok(())
+        }
     }
 
     pub fn attestation_response(&self) -> Option<&super::PasskeyAttestationResponse> {
@@ -140,16 +151,6 @@ impl Passkey {
     }
 }
 
-fn validate_user_handle(bytes: &[u8]) -> Result<(), PasskeyError> {
-    if bytes.len() != Passkey::USER_HANDLE_LEN {
-        Err(PasskeyError::InvalidUserHandleLength {
-            expected: Passkey::USER_HANDLE_LEN,
-            actual: bytes.len(),
-        })
-    } else {
-        Ok(())
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::*;

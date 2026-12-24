@@ -10,7 +10,6 @@ mod profile_setup_request;
 mod profile_store;
 mod profile_update_transaction;
 mod roaming_key_choice;
-mod roaming_key_display_name;
 mod roaming_key_location;
 mod roaming_key_setup;
 mod setting_store;
@@ -28,7 +27,6 @@ pub use profile_setup_request::ProfileSetupRequest;
 pub(crate) use profile_store::ProfileStore;
 pub(crate) use profile_update_transaction::ProfileUpdateTransaction;
 pub use roaming_key_choice::RoamingKeyChoice;
-pub(crate) use roaming_key_display_name::roaming_key_display_name;
 pub use roaming_key_location::RoamingKeyLocation;
 pub use roaming_key_setup::RoamingKeySetup;
 

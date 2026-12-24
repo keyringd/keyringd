@@ -56,7 +56,7 @@ impl PivKey {
     pub fn public_key(&self) -> &[u8] {
         self.0.as_bytes()
     }
-    pub fn piv_public_key(&self) -> &PivPublicKey {
+    pub(crate) fn piv_public_key(&self) -> &PivPublicKey {
         &self.0
     }
     pub fn algorithm(&self) -> PivKeyAlgorithm {
