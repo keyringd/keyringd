@@ -1,8 +1,5 @@
 use super::KeyOperationCoordinator;
-use keyringd_core::{
-    execution::ExecutionId,
-    service::{PivService, PivSetupService},
-};
+use keyringd_core::{execution::ExecutionId, service::PivService};
 use keyringd_piv::{
     PivDevice, PivDeviceAvailability, PivError, PivKeyAlgorithm, PivPublicKey, PivSignature,
 };
@@ -33,15 +30,6 @@ impl InteractivePivService {
 }
 
 impl PivService for InteractivePivService {
-    async fn sign(&self, key: &PivPublicKey, data: &[u8]) -> Result<PivSignature, PivError> {
-        let key = key.clone();
-        let data = data.to_vec();
-        self.run(move |service| PivDevice::sign(&key, &data, service.handler.as_ref()))
-            .await
-    }
-}
-
-impl PivSetupService for InteractivePivService {
     async fn find_creation_device(&self) -> Result<PivDeviceAvailability, PivError> {
         self.run(|_| PivDevice::find_creation_device()).await
     }
@@ -69,6 +57,13 @@ impl PivSetupService for InteractivePivService {
             })
         })
         .await
+    }
+
+    async fn sign(&self, key: &PivPublicKey, data: &[u8]) -> Result<PivSignature, PivError> {
+        let key = key.clone();
+        let data = data.to_vec();
+        self.run(move |service| PivDevice::sign(&key, &data, service.handler.as_ref()))
+            .await
     }
 }
 

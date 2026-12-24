@@ -12,7 +12,6 @@ use crate::application::{
     DeviceKeySetupConfig, ProfileSetupFailure, ProfileSetupInteractionHandler,
     ProfileSetupProgress, RoamingKeySetup,
 };
-use crate::service::PivSetupService;
 struct Choose(usize);
 impl ProfileSetupInteractionHandler for Choose {
     fn report_progress(&mut self, _: ProfileSetupProgress) {}
@@ -39,7 +38,7 @@ struct SoftwarePiv {
     scans: Arc<std::sync::Mutex<std::collections::VecDeque<Vec<u32>>>>,
     cancel_after_scan: Option<tokio_util::sync::CancellationToken>,
 }
-impl PivSetupService for SoftwarePiv {
+impl PivService for SoftwarePiv {
     async fn find_creation_device(&self) -> Result<PivDeviceAvailability, PivError> {
         use crate::application::PivWaitReason;
         let devices = self
@@ -86,18 +85,7 @@ impl PivSetupService for SoftwarePiv {
         };
         Ok(PivPublicKey::new(point).unwrap())
     }
-}
 
-fn public384() -> Vec<u8> {
-    p384::SecretKey::from_slice(&[2; 48])
-        .unwrap()
-        .public_key()
-        .to_sec1_point(false)
-        .as_bytes()
-        .to_vec()
-}
-
-impl PivService for SoftwarePiv {
     async fn sign(&self, key: &PivPublicKey, data: &[u8]) -> Result<PivSignature, PivError> {
         let execution =
             crate::execution::ExecutionId::current().expect("PIV signing requires an execution");
@@ -120,6 +108,15 @@ impl PivService for SoftwarePiv {
             ),
         })
     }
+}
+
+fn public384() -> Vec<u8> {
+    p384::SecretKey::from_slice(&[2; 48])
+        .unwrap()
+        .public_key()
+        .to_sec1_point(false)
+        .as_bytes()
+        .to_vec()
 }
 
 fn public256(seed: u8) -> Vec<u8> {

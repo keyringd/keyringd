@@ -23,9 +23,7 @@ use crate::model::roaming_key::RoamingKey;
 use crate::service::DeviceKeyGenerationReason;
 use crate::service::DeviceKeyGenerationRequest;
 use crate::service::DeviceKeyMaterial;
-use crate::service::{
-    DeviceKeyService, PasskeyService, PivService, PivSetupService, RoamingKeyService,
-};
+use crate::service::{DeviceKeyService, PasskeyService, PivService, RoamingKeyService};
 use crate::signing::fido::{
     PasskeyAssertionProvider, passkey_assertion_options, remember_passkey_target,
 };
@@ -66,9 +64,7 @@ impl<'a, D: DeviceKeyService, F, P> SetupProfileExecution<'a, D, F, P> {
     }
 }
 
-impl<D: DeviceKeyService, F: PasskeyService, P: PivService + PivSetupService>
-    SetupProfileExecution<'_, D, F, P>
-{
+impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecution<'_, D, F, P> {
     pub(crate) async fn execute(
         self,
         context: &D::OperationContext,
