@@ -250,7 +250,6 @@ impl FidoInteractionHandler for KeyOperationCoordinator {
                 .fido_operations
                 .action_id(operation_id)
                 .ok_or_else(Self::inactive_fido_handler)?;
-            let session_id = action_id;
             match event {
                 OperationStatus::OperationStarted { .. } => unreachable!(),
                 OperationStatus::Processing { .. } => {}
@@ -260,7 +259,7 @@ impl FidoInteractionHandler for KeyOperationCoordinator {
                         .map(|flow| flow.usb.clone())
                         .unwrap_or_else(|| tokio::sync::watch::channel(false).0);
                     self.show_hybrid_qr_code(
-                        session_id,
+                        action_id,
                         InteractionId::new(operation_id, 1),
                         &qr_uri,
                         activation,
@@ -270,35 +269,32 @@ impl FidoInteractionHandler for KeyOperationCoordinator {
                 }
                 OperationStatus::AuthenticatorSelectionRequired { transport, .. } => {
                     self.request_authenticator_prompt(
-                        session_id,
+                        action_id,
                         transport,
                         AuthenticatorPromptKind::AuthenticatorSelection,
                     );
                 }
                 OperationStatus::UserPresenceRequired { transport, .. } => {
                     self.request_authenticator_prompt(
-                        session_id,
+                        action_id,
                         transport,
                         AuthenticatorPromptKind::UserPresence,
                     );
                 }
                 OperationStatus::BuiltInUserVerification { transport, .. } => {
                     self.request_authenticator_prompt(
-                        session_id,
+                        action_id,
                         transport,
                         AuthenticatorPromptKind::BuiltInUserVerification,
                     );
                 }
                 OperationStatus::TransportSelected { transport, .. } => {
-                    self.send_event(
-                        session_id,
-                        KeyOperationEvent::OperationStarted { transport },
-                    )
-                    .map_err(FidoInteractionHandlerError::new)?;
+                    self.send_event(action_id, KeyOperationEvent::OperationStarted { transport })
+                        .map_err(FidoInteractionHandlerError::new)?;
                 }
                 OperationStatus::HybridTransportUnavailable { reason, .. } => {
                     self.send_event(
-                        session_id,
+                        action_id,
                         KeyOperationEvent::HybridTransportUnavailable { reason },
                     )
                     .map_err(FidoInteractionHandlerError::new)?;
@@ -426,17 +422,17 @@ impl KeyOperationCoordinator {
         Ok(())
     }
 
-    pub async fn wait_for_session_cancellation(&self, session_id: ActionId) {
-        let cancellation = self.actions.cancellation(session_id);
+    async fn wait_for_action_cancellation(&self, action_id: ActionId) {
+        let cancellation = self.actions.cancellation(action_id);
         let Some(cancellation) = cancellation else {
             return;
         };
         cancellation.cancelled().await;
     }
 
-    pub async fn show_hybrid_qr_code(
+    async fn show_hybrid_qr_code(
         &self,
-        session_id: ActionId,
+        action_id: ActionId,
         interaction_id: InteractionId,
         qr_code: &str,
         usb_activation: tokio::sync::watch::Sender<bool>,
@@ -444,7 +440,7 @@ impl KeyOperationCoordinator {
     ) -> Result<(), FidoInteractionHandlerError> {
         interaction_id
             .scope(async {
-                let operation = self.actions.dispatch_context(session_id)
+                let operation = self.actions.dispatch_context(action_id)
                     .ok_or_else(Self::inactive_fido_handler)?.operation;
                 let prompt_id = interaction_id;
                 self.fido_operations
@@ -454,7 +450,7 @@ impl KeyOperationCoordinator {
                 let context = operation.authenticator_prompt_purpose();
                 let (presented, receiver) = tokio::sync::oneshot::channel();
                 self.send_event(
-                    session_id,
+                    action_id,
                     KeyOperationEvent::HybridQrRequested {
                         prompt_id,
                         value: qr_code.to_owned(),
@@ -466,7 +462,7 @@ impl KeyOperationCoordinator {
                 .map_err(FidoInteractionHandlerError::new)?;
                 tokio::select! {
                     biased;
-                    _ = self.wait_for_session_cancellation(session_id) => return Err(Self::cancelled_fido_handler()),
+                    _ = self.wait_for_action_cancellation(action_id) => return Err(Self::cancelled_fido_handler()),
                     result = receiver => result.map_err(FidoInteractionHandlerError::new)?,
                 }
                 Ok(())
@@ -474,11 +470,11 @@ impl KeyOperationCoordinator {
             .await
     }
 
-    pub async fn dismiss_hybrid_qr_code(&self, session_id: ActionId, prompt: InteractionId) {
+    async fn dismiss_hybrid_qr_code(&self, action_id: ActionId, prompt: InteractionId) {
         prompt
             .scope(async {
                 let (acknowledged, receiver) = tokio::sync::oneshot::channel();
-                let Some(sender) = self.event_sender(session_id) else {
+                let Some(sender) = self.event_sender(action_id) else {
                     tracing::debug!("QR dismissal skipped because the UI flow has ended");
                     return;
                 };
@@ -501,11 +497,11 @@ impl KeyOperationCoordinator {
 
     fn request_authenticator_prompt(
         &self,
-        session_id: ActionId,
+        action_id: ActionId,
         transport: keyringd_fido::AuthenticatorTransport,
         prompt_kind: AuthenticatorPromptKind,
     ) {
-        let Some(context) = self.actions.dispatch_context(session_id) else {
+        let Some(context) = self.actions.dispatch_context(action_id) else {
             return;
         };
         let _ = context
@@ -918,7 +914,7 @@ mod tests {
                     let first_id = first.id();
                     let first_wait = tokio::spawn(async move {
                         first_interaction
-                            .wait_for_session_cancellation(first_id)
+                            .wait_for_action_cancellation(first_id)
                             .await;
                     });
                     interaction.cancel_action(second.id());
