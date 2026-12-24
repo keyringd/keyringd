@@ -24,7 +24,12 @@ impl ProfileSetupWizardView {
         events: UiEventTarget<ProfileSetupEvent>,
         owner: std::rc::Rc<std::cell::Cell<usize>>,
     ) -> Element {
-        super::signature_window::render(cx, owner, state.signature_draft(), events.clone());
+        super::signature_window::render(
+            cx,
+            owner,
+            state.signature_draft().cloned(),
+            events.clone(),
+        );
         let input = cx.use_element_ref::<TextBoxHandle>();
         Self::focus_name_input(
             cx,

@@ -148,12 +148,32 @@ impl ProfileSetupWindowState {
             .map(|wizard| wizard.location)
             .unwrap_or_default()
     }
-    pub fn signature_draft(&self) -> Option<SignatureSettings> {
-        self.wizard().and_then(|wizard| wizard.signature_draft)
+    pub fn signature_draft(&self) -> Option<&SignatureSettings> {
+        self.wizard()?.signature_draft.as_ref()
     }
 
     pub fn can_edit_signature(&self) -> bool {
-        SignatureSettings::for_page(self).is_some()
+        self.screen() == ProfileSetupScreen::Form
+            && ((self.show_ca()
+                && matches!(
+                    self.page(),
+                    WizardPage::UsbMethod | WizardPage::PhonePreparation
+                ))
+                || self.configuring_device())
+    }
+
+    fn signature_settings(&self) -> Option<SignatureSettings> {
+        if !self.can_edit_signature() {
+            return None;
+        }
+        let wizard = self.wizard()?;
+        Some(if self.configuring_device() {
+            SignatureSettings::Device(self.signature_algorithm())
+        } else if self.using_piv() {
+            SignatureSettings::Piv(wizard.piv_algorithm)
+        } else {
+            SignatureSettings::Passkey(wizard.passkey_signature_algorithm.clone())
+        })
     }
 
     pub fn using_piv(&self) -> bool {
@@ -163,16 +183,6 @@ impl ProfileSetupWindowState {
         self.wizard()
             .filter(|wizard| wizard.location == RoamingKeyLocation::SecurityKey)
             .map_or(UsbKeyMethod::Passkey, |wizard| wizard.usb_method)
-    }
-    pub fn ca_p384(&self) -> bool {
-        self.wizard().is_some_and(|wizard| match self.usb_method() {
-            UsbKeyMethod::Piv => {
-                wizard.piv_algorithm == keyringd_core::model::roaming_key::PivKeyAlgorithm::EccP384
-            }
-            UsbKeyMethod::Passkey => {
-                wizard.passkey_signature_algorithm == SshSignatureAlgorithm::SkEcdsaSha2NistP384
-            }
-        })
     }
     pub fn local_auth(&self) -> bool {
         self.wizard().is_some_and(|wizard| wizard.local_auth)
@@ -702,9 +712,9 @@ impl ProfileSetupWindowState {
             match event {
                 Event::SignatureChoiceChanged(index) => draft.select(index),
                 Event::SignatureSettingsApplied => {
-                    let choice = *draft;
-                    wizard.signature_draft = None;
-                    choice.apply(wizard, signature_algorithm);
+                    if let Some(choice) = wizard.signature_draft.take() {
+                        choice.apply(wizard, signature_algorithm);
+                    }
                 }
                 Event::SignatureSettingsCancelled => wizard.signature_draft = None,
                 _ => {}
@@ -713,7 +723,7 @@ impl ProfileSetupWindowState {
         }
         match event {
             Event::SignatureSettingsRequested => {
-                if let Some(settings) = SignatureSettings::for_page(self)
+                if let Some(settings) = self.signature_settings()
                     && let Self::Editing { wizard, .. } | Self::Running { wizard, .. } = self
                 {
                     wizard.signature_draft = Some(settings);
@@ -1260,19 +1270,19 @@ mod tests {
                     assert!(state.update(Input::SetupRequested.into()).is_none());
                     state.update(Input::BackRequested.into());
                     assert_eq!(state.page(), WizardPage::UsbMethod);
-                    assert_eq!(state.signature_draft().unwrap().selected(),1);
-                    assert!(!state.ca_p384());
+                    assert_eq!(state.signature_draft().unwrap().selected(), Some(1));
+                    assert_eq!(state.signature_settings(), Some(SignatureSettings::Passkey(SshSignatureAlgorithm::SkEcdsaSha2NistP256)));
                     state.update(Input::SignatureSettingsCancelled.into());
                     state.update(Input::SignatureSettingsApplied.into());
                     assert!(state.signature_draft().is_none());
                     state.update(Input::SignatureSettingsRequested.into());
-                    assert_eq!(state.signature_draft().unwrap().selected(),0);
+                    assert_eq!(state.signature_draft().unwrap().selected(), Some(0));
                     state.update(Input::SignatureChoiceChanged(1).into());
                     state.update(Input::SignatureSettingsApplied.into());
-                    assert!(state.ca_p384());
+                    assert_eq!(state.signature_settings(), Some(SignatureSettings::Passkey(SshSignatureAlgorithm::SkEcdsaSha2NistP384)));
                     assert!(state.signature_draft().is_none());
                     state.update(Input::SignatureSettingsRequested.into());
-                    assert_eq!(state.signature_draft().unwrap().selected(),1);
+                    assert_eq!(state.signature_draft().unwrap().selected(), Some(1));
                 }
             }
             case "USB creation chooses a method before starting one execution" {
@@ -1290,7 +1300,7 @@ mod tests {
                     state.update(Input::SignatureChoiceChanged(1).into());
                     state.update(Input::SignatureSettingsApplied.into());
                     state.update(Input::UsbMethodSelected(UsbKeyMethod::Passkey).into());
-                    assert!(!state.ca_p384());
+                    assert_eq!(state.signature_settings(), Some(SignatureSettings::Passkey(SshSignatureAlgorithm::SkEcdsaSha2NistP256)));
                     state.update(Input::UsbMethodSelected(UsbKeyMethod::Piv).into());
                     assert_eq!(state.submit_label(), "Create PIV Key");
                     assert!(state.guidance().contains("stays on the YubiKey"));
@@ -1395,10 +1405,10 @@ mod tests {
                     assert_eq!(state.page(), WizardPage::PhonePreparation);
                     assert_eq!(state.submit_label(),"Show QR Code");
                     state.update(Input::SignatureSettingsRequested.into());
-                    assert_eq!(state.signature_draft().unwrap().selected(),0);
+                    assert_eq!(state.signature_draft().unwrap().selected(), Some(0));
                     state.update(Input::SignatureChoiceChanged(1).into());
                     state.update(Input::SignatureSettingsApplied.into());
-                    assert!(state.ca_p384());
+                    assert_eq!(state.signature_settings(), Some(SignatureSettings::Passkey(SshSignatureAlgorithm::SkEcdsaSha2NistP384)));
                     state.update(Input::BackRequested.into());
                     assert_eq!(state.page(),WizardPage::Source);
                     state.update(Input::BackRequested.into());
@@ -2136,7 +2146,7 @@ mod tests {
                     state.update(ProfileSetupWindowEvent::DeviceConfigurationRequested);
                     state.update(Input::SignatureSettingsRequested.into());
                     state.update(Input::SignatureChoiceChanged(2).into());
-                    assert_eq!(state.signature_draft().unwrap().selected(), 2);
+                    assert_eq!(state.signature_draft().unwrap().selected(), Some(2));
                     assert!(matches!(state.update(Input::Dismissed.into()), Some(ProfileSetupWindowCommand::CancelOperation)));
                     assert!(state.signature_draft().is_none());
                     assert!(state.update(Input::SignatureSettingsApplied.into()).is_none());

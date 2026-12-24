@@ -17,7 +17,7 @@ pub(super) struct SignatureWindow {
 impl SignatureWindow {
     pub(super) fn new(
         parent: &gtk4::Window,
-        options: SignatureSettings,
+        options: &SignatureSettings,
         target: UiEventTarget<ProfileSetupEvent>,
     ) -> Self {
         let rendering = Rc::new(Cell::new(false));
@@ -30,8 +30,8 @@ impl SignatureWindow {
             .margin_bottom(24)
             .build();
         let mut radios = Vec::<RadioButtonView>::new();
-        for (index, &(name, help)) in options.choices().iter().enumerate() {
-            let radio = RadioButtonView::new(name);
+        for (index, choice) in options.choices().iter().enumerate() {
+            let radio = RadioButtonView::new(choice.label);
             if let Some(first) = radios.first() {
                 radio.widget().set_group(Some(first.widget()));
             }
@@ -43,8 +43,8 @@ impl SignatureWindow {
                 }
             });
             let row = libadwaita::ActionRow::builder()
-                .title(name)
-                .subtitle(help)
+                .title(choice.label)
+                .subtitle(choice.description)
                 .activatable_widget(radio.widget())
                 .build();
             row.add_prefix(radio.widget());
@@ -99,9 +99,12 @@ impl SignatureWindow {
         }
     }
 
-    pub(super) fn render(&self, options: SignatureSettings) {
+    pub(super) fn render(&self, options: &SignatureSettings) {
         self.rendering.set(true);
-        self.radios[options.selected()].widget().set_active(true);
+        let selected = options.selected();
+        for (index, radio) in self.radios.iter().enumerate() {
+            radio.widget().set_active(Some(index) == selected);
+        }
         self.rendering.set(false);
         if !self.window.is_visible() {
             self.window.present();

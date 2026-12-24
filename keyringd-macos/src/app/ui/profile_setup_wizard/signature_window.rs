@@ -18,7 +18,7 @@ pub(super) struct SignatureWindow {
 impl SignatureWindow {
     pub(super) fn new(
         parent: &NSWindow,
-        options: SignatureSettings,
+        options: &SignatureSettings,
         events: UiEventTarget<ProfileSetupEvent>,
     ) -> Self {
         let mtm = parent.mtm();
@@ -58,21 +58,10 @@ impl SignatureWindow {
             content.addSubview(&description);
         }
         let mut radios = Vec::new();
-        for (i, &(title, _)) in options.choices().iter().enumerate() {
-            let identifier = match options {
-                SignatureSettings::Ca { .. } => {
-                    ["profile-setup.ca-p256", "profile-setup.ca-p384"][i]
-                }
-                SignatureSettings::Device { .. } => [
-                    "profile-setup.ecdsa-format",
-                    "profile-setup.ecdsa-p384-format",
-                    "profile-setup.sk-format",
-                ][i],
-            };
-
+        for (i, choice) in options.choices().iter().enumerate() {
             let (button, target) = ProfileSetupControls::radio(
-                title,
-                identifier,
+                choice.label,
+                choice.identifier,
                 ProfileSetupEvent::SignatureChoiceChanged(i),
                 events.clone(),
                 mtm,
@@ -83,7 +72,7 @@ impl SignatureWindow {
         let rows = radios
             .iter()
             .zip(options.choices())
-            .map(|(button, (_, help))| (&**button, *help))
+            .map(|(button, choice)| (&**button, choice.description))
             .collect::<Vec<_>>();
         let group = ProfileSetupControls::choice_group(&rows, 70.0, mtm);
         group.setFrame(NSRect::new(
@@ -130,9 +119,10 @@ impl SignatureWindow {
             _targets: targets,
         }
     }
-    pub(super) fn render(&self, options: SignatureSettings) {
+    pub(super) fn render(&self, options: &SignatureSettings) {
+        let selected = options.selected();
         for (i, button) in self.radios.iter().enumerate() {
-            button.setState(if i == options.selected() {
+            button.setState(if Some(i) == selected {
                 NSControlStateValueOn
             } else {
                 NSControlStateValueOff
