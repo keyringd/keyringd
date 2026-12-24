@@ -40,5 +40,7 @@ pub use wizard_settings::WizardSettings;
 mod step_status;
 pub use step_status::StepStatus;
 
+mod signature_choice;
 mod signature_settings;
+pub use signature_choice::SignatureChoice;
 pub use signature_settings::SignatureSettings;

@@ -1,140 +1,107 @@
-use super::{ProfileSetupScreen, ProfileSetupWindowState, WizardSettings};
+use super::{SignatureChoice, WizardSettings};
 use crate::text;
 use keyringd_core::model::roaming_key::PivKeyAlgorithm;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm as Algorithm;
 
 /// Uncommitted choice while the signature settings window is open.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SignatureSettings {
-    Ca {
-        method: super::UsbKeyMethod,
-        selected: usize,
-    },
-    Device {
-        selected: usize,
-    },
+    Passkey(Algorithm),
+    Piv(PivKeyAlgorithm),
+    Device(Algorithm),
 }
 
+static PASSKEY_CHOICES: &[SignatureChoice] = &[
+    SignatureChoice {
+        value: SignatureSettings::Passkey(Algorithm::SkEcdsaSha2NistP256),
+        label: text::SETUP_CA_DEFAULT,
+        description: text::SETUP_CA_DEFAULT_HELP,
+        identifier: "profile-setup.ca-p256",
+    },
+    SignatureChoice {
+        value: SignatureSettings::Passkey(Algorithm::SkEcdsaSha2NistP384),
+        label: text::SETUP_CA_P384,
+        description: text::SETUP_CA_P384_HELP,
+        identifier: "profile-setup.ca-p384",
+    },
+];
+
+static PIV_CHOICES: &[SignatureChoice] = &[
+    SignatureChoice {
+        value: SignatureSettings::Piv(PivKeyAlgorithm::EccP256),
+        label: "PIV · P-256",
+        description: "ecdsa-sha2-nistp256 · Check that your SSH servers accept P-256 CA signatures.",
+        identifier: "profile-setup.ca-p256",
+    },
+    SignatureChoice {
+        value: SignatureSettings::Piv(PivKeyAlgorithm::EccP384),
+        label: "PIV · P-384",
+        description: "ecdsa-sha2-nistp384 · Requires P-384 support on your YubiKey and SSH servers.",
+        identifier: "profile-setup.ca-p384",
+    },
+];
+
+static DEVICE_CHOICES: &[SignatureChoice] = &[
+    SignatureChoice {
+        value: SignatureSettings::Device(Algorithm::EcdsaSha2NistP256),
+        label: text::PROFILE_SETUP_ECDSA_FORMAT,
+        description: text::PROFILE_SETUP_ECDSA_DESCRIPTION,
+        identifier: "profile-setup.ecdsa-format",
+    },
+    SignatureChoice {
+        value: SignatureSettings::Device(Algorithm::EcdsaSha2NistP384),
+        label: text::PROFILE_SETUP_ECDSA_P384_FORMAT,
+        description: text::PROFILE_SETUP_ECDSA_P384_DESCRIPTION,
+        identifier: "profile-setup.ecdsa-p384-format",
+    },
+    SignatureChoice {
+        value: SignatureSettings::Device(Algorithm::SkEcdsaSha2NistP256),
+        label: text::PROFILE_SETUP_SECURITY_KEY_FORMAT,
+        description: text::PROFILE_SETUP_SECURITY_KEY_DESCRIPTION,
+        identifier: "profile-setup.sk-format",
+    },
+];
+
 impl SignatureSettings {
-    pub(super) fn for_page(state: &ProfileSetupWindowState) -> Option<Self> {
-        if state.screen() != ProfileSetupScreen::Form {
-            return None;
-        }
-        if state.show_ca()
-            && matches!(
-                state.page(),
-                super::WizardPage::UsbMethod | super::WizardPage::PhonePreparation
-            )
-        {
-            Some(Self::Ca {
-                method: state.usb_method(),
-                selected: usize::from(state.ca_p384()),
-            })
-        } else if state.configuring_device() {
-            Some(Self::Device {
-                selected: match state.signature_algorithm() {
-                    Algorithm::EcdsaSha2NistP384 => 1,
-                    Algorithm::SkEcdsaSha2NistP256 => 2,
-                    _ => 0,
-                },
-            })
-        } else {
-            None
+    pub fn title(&self) -> &'static str {
+        match self {
+            Self::Passkey(_) | Self::Piv(_) => text::SETUP_CA,
+            Self::Device(_) => text::PROFILE_SETUP_SIGNATURE_FORMAT,
         }
     }
 
-    pub fn title(self) -> &'static str {
+    pub fn description(&self) -> &'static str {
         match self {
-            Self::Ca { .. } => text::SETUP_CA,
-            Self::Device { .. } => text::PROFILE_SETUP_SIGNATURE_FORMAT,
+            Self::Passkey(_) | Self::Piv(_) => "",
+            Self::Device(_) => text::PROFILE_SETUP_SIGNATURE_DESCRIPTION,
         }
     }
 
-    pub fn description(self) -> &'static str {
+    pub fn choices(&self) -> &'static [SignatureChoice] {
         match self {
-            Self::Ca { .. } => "",
-            Self::Device { .. } => text::PROFILE_SETUP_SIGNATURE_DESCRIPTION,
+            Self::Passkey(_) => PASSKEY_CHOICES,
+            Self::Piv(_) => PIV_CHOICES,
+            Self::Device(_) => DEVICE_CHOICES,
         }
     }
 
-    pub fn choices(self) -> &'static [(&'static str, &'static str)] {
-        match self {
-            Self::Ca {
-                method: super::UsbKeyMethod::Piv,
-                ..
-            } => &[
-                (
-                    "PIV · P-256",
-                    "ecdsa-sha2-nistp256 · Check that your SSH servers accept P-256 CA signatures.",
-                ),
-                (
-                    "PIV · P-384",
-                    "ecdsa-sha2-nistp384 · Requires P-384 support on your YubiKey and SSH servers.",
-                ),
-            ],
-            Self::Ca { .. } => &[
-                (text::SETUP_CA_DEFAULT, text::SETUP_CA_DEFAULT_HELP),
-                (text::SETUP_CA_P384, text::SETUP_CA_P384_HELP),
-            ],
-            Self::Device { .. } => &[
-                (
-                    text::PROFILE_SETUP_ECDSA_FORMAT,
-                    text::PROFILE_SETUP_ECDSA_DESCRIPTION,
-                ),
-                (
-                    text::PROFILE_SETUP_ECDSA_P384_FORMAT,
-                    text::PROFILE_SETUP_ECDSA_P384_DESCRIPTION,
-                ),
-                (
-                    text::PROFILE_SETUP_SECURITY_KEY_FORMAT,
-                    text::PROFILE_SETUP_SECURITY_KEY_DESCRIPTION,
-                ),
-            ],
-        }
-    }
-
-    pub fn selected(self) -> usize {
-        match self {
-            Self::Ca { selected, .. } | Self::Device { selected } => selected,
-        }
+    pub fn selected(&self) -> Option<usize> {
+        self.choices()
+            .iter()
+            .position(|choice| choice.value == *self)
     }
 
     pub(super) fn select(&mut self, index: usize) {
-        if index >= self.choices().len() {
-            return;
-        }
-        match self {
-            Self::Ca { selected, .. } | Self::Device { selected } => *selected = index,
+        if let Some(choice) = self.choices().get(index) {
+            *self = choice.value.clone();
         }
     }
 
-    pub(super) fn apply(self, wizard: &mut WizardSettings, algorithm: &mut Algorithm) {
+    pub(super) fn apply(self, wizard: &mut WizardSettings, device_algorithm: &mut Algorithm) {
         match self {
-            Self::Ca {
-                method: super::UsbKeyMethod::Piv,
-                selected,
-            } => {
-                wizard.piv_algorithm = match selected {
-                    0 => PivKeyAlgorithm::EccP256,
-                    1 => PivKeyAlgorithm::EccP384,
-                    _ => unreachable!("invalid PIV signature choice"),
-                }
-            }
-            Self::Ca { selected, .. } => {
-                wizard.passkey_signature_algorithm = match selected {
-                    0 => Algorithm::SkEcdsaSha2NistP256,
-                    1 => Algorithm::SkEcdsaSha2NistP384,
-                    _ => unreachable!("invalid Passkey format"),
-                }
-            }
-            Self::Device { selected } => {
-                *algorithm = match selected {
-                    0 => Algorithm::EcdsaSha2NistP256,
-                    1 => Algorithm::EcdsaSha2NistP384,
-                    2 => Algorithm::SkEcdsaSha2NistP256,
-                    _ => unreachable!("invalid device signature choice"),
-                }
-            }
+            Self::Passkey(value) => wizard.passkey_signature_algorithm = value,
+            Self::Piv(value) => wizard.piv_algorithm = value,
+            Self::Device(value) => *device_algorithm = value,
         }
     }
 }
