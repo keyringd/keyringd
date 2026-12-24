@@ -52,7 +52,7 @@ impl ProfileSetupSession {
     where
         D: keyringd_core::service::DeviceKeyService + 'static,
         F: keyringd_core::service::PasskeyService + 'static,
-        P: keyringd_core::service::PivService + keyringd_core::service::PivSetupService + 'static,
+        P: keyringd_core::service::PivService + 'static,
     {
         application
             .setup_profile(context, &self.cancellation, request, self)

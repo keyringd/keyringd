@@ -99,10 +99,7 @@ where
         cancellation: &CancellationToken,
         request: ProfileSetupRequest,
         interaction: impl ProfileSetupInteractionHandler,
-    ) -> Result<Profile, ProfileSetupFailure>
-    where
-        P: crate::service::PivSetupService,
-    {
+    ) -> Result<Profile, ProfileSetupFailure> {
         SetupProfileExecution::new(
             &self.device_key_service,
             &self.roaming_key_service,
