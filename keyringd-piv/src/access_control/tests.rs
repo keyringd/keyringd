@@ -1,14 +1,15 @@
-use super::*;
-use crate::{NewPinInteraction, PinInteraction, PivInteractionHandler};
+use super::{PivAccessControl, PivAccessSettings};
+use crate::{PivError, PivPin};
 use aes::{
     Aes192,
     cipher::{BlockCipherEncrypt, KeyInit},
 };
-use yubikit::__internal::tlv::tlv_encode;
-use yubikit::piv::DEFAULT_MANAGEMENT_KEY;
+use tokio_util::sync::CancellationToken;
 use yubikit::{
+    __internal::tlv::tlv_encode,
     core::{Connection, Transport},
-    smartcard::SmartCardError,
+    piv::{DEFAULT_MANAGEMENT_KEY, PivSession},
+    smartcard::{SmartCardConnection, SmartCardError},
 };
 
 /// Exercise real YubiKit command encoding and management authentication in memory.
@@ -22,6 +23,7 @@ struct Card {
     writes: Vec<u8>,
     fail_at: Option<usize>,
     corrupt_readback: bool,
+    cancel_during_preparation: Option<CancellationToken>,
 }
 
 impl Default for Card {
@@ -35,6 +37,7 @@ impl Default for Card {
             writes: vec![],
             fail_at: None,
             corrupt_readback: false,
+            cancel_during_preparation: None,
         }
     }
 }
@@ -115,6 +118,11 @@ impl SmartCardConnection for Card {
                 tlv_encode(0x7c, &tlv_encode(if witness { 0x80 } else { 0x82 }, &block))
             }
             (0xcb | 0xdb, _) => {
+                if ins == 0xcb
+                    && let Some(token) = self.cancel_during_preparation.take()
+                {
+                    token.cancel();
+                }
                 let object = match data[2..5] {
                     [0x5f, 0xff, 0] => &mut self.admin,
                     [0x5f, 0xc1, 9] => &mut self.printed,
@@ -144,33 +152,9 @@ impl SmartCardConnection for Card {
     }
 }
 
-enum TestInteraction {
-    DeclineSetup,
-    SetUp(&'static str),
-    Enter(&'static str, bool),
-}
-
-impl PivInteractionHandler for TestInteraction {
-    fn request_pin(&self, request: PinInteraction) -> Result<PivPin, PivError> {
-        let Self::Enter(pin, expected_warning) = self else {
-            panic!("unexpected existing PIN request")
-        };
-        assert_eq!(request.warn_about_factory_defaults(), *expected_warning);
-        Ok(PivPin::new(pin)?)
-    }
-
-    fn request_new_pin(&self, _: NewPinInteraction) -> Result<NewPivPin, PivError> {
-        match self {
-            Self::DeclineSetup => Err(PivError::Cancelled),
-            Self::SetUp(pin) => Ok(NewPivPin::new(pin)?),
-            Self::Enter(..) => panic!("unexpected setup request"),
-        }
-    }
-}
-
 keyringd_testkit::scenario! {
     group "PIV initial setup" {
-        case "Shared credentials are only changed with explicit setup consent" {
+        case "Setup requires all factory defaults" {
             verify "check all eight combinations without writing to partially configured cards" {
                 for mask in 0..8 {
                     let mut card = Card::default();
@@ -178,13 +162,16 @@ keyringd_testkit::scenario! {
                     if mask & 2 != 0 { card.puk = *b"56789999"; }
                     if mask & 4 != 0 { card.management = vec![0x11; 24]; }
                     let mut session = PivSession::new(card).unwrap();
-                    let interaction = if mask == 0 {
-                        TestInteraction::DeclineSetup
-                    } else {
-                        let pin = if mask & 1 == 0 { "123456" } else { "78889999" };
-                        TestInteraction::Enter(pin, mask != 7)
-                    };
-                    let result = PivCredentialManager::new(&mut session).authorize_key_creation(42, &mut OperationContext::new(&interaction), || Ok(()));
+                    let settings = PivAccessSettings::read(&mut session).unwrap();
+                    assert_eq!(settings.has_all_factory_defaults(), mask == 0);
+                    assert_eq!(settings.has_any_factory_default(), mask != 7);
+                    let mut access = PivAccessControl::new(&mut session);
+                    if mask != 0 {
+                        let result = access.set_up_access_control(42, &settings, &PivPin::new("74561122").unwrap(), &CancellationToken::new());
+                        assert!(matches!(result, Err(PivError::SettingsChanged)));
+                    }
+                    let pin = if mask & 1 == 0 { "123456" } else { "78889999" };
+                    let result = access.authenticate_for_key_creation(42, &settings, &PivPin::new(pin).unwrap());
                     assert_eq!(result.is_ok(), mask != 0 && mask & 4 == 0);
                     if mask & 4 != 0 {
                         assert!(matches!(result, Err(PivError::PinProtectionRequired)));
@@ -196,43 +183,54 @@ keyringd_testkit::scenario! {
         case "PIN-protected provisioning" {
             verify "set both codes and reload the random key on a later session" {
                 let mut session = PivSession::new(Card::default()).unwrap();
-                PivCredentialManager::new(&mut session).authorize_key_creation(42, &mut OperationContext::new(&TestInteraction::SetUp("74561122")), || Ok(())).unwrap();
+                let settings = PivAccessSettings::read(&mut session).unwrap();
+                let pin = PivPin::new("74561122").unwrap();
+                PivAccessControl::new(&mut session).set_up_access_control(42, &settings, &pin, &CancellationToken::new()).unwrap();
                 let card = session.into_connection();
                 assert_eq!(card.pin, *b"74561122");
                 assert_eq!(card.puk, card.pin);
                 assert_ne!(card.management, DEFAULT_MANAGEMENT_KEY);
                 assert_eq!(card.writes, [0x24,0x24,0xdb,0xff,0xdb]);
                 let mut session = PivSession::new(card).unwrap();
-                PivCredentialManager::new(&mut session).authorize_key_creation(42, &mut OperationContext::new(&TestInteraction::Enter("74561122", false)), || Ok(())).unwrap();
+                let settings = PivAccessSettings::read(&mut session).unwrap();
+                PivAccessControl::new(&mut session).authenticate_for_key_creation(42, &settings, &pin).unwrap();
                 assert_eq!(session.into_connection().writes.len(), 5);
             }
         }
         case "The device and consent must still match before changing credentials" {
-            verify "reject a different serial, default PIN, or cancellation before the first write" {
-                for (serial, value, cancel) in [(7, "567891", false), (42, "12345678", false), (42, "567891", true)] {
-                    let mut session = PivSession::new(Card::default()).unwrap();
-                    let checks = std::cell::Cell::new(0);
-                    let result = PivCredentialManager::new(&mut session).authorize_key_creation(serial, &mut OperationContext::new(&TestInteraction::SetUp(value)), || {
-                        checks.set(checks.get() + 1);
-                        if cancel && checks.get() >= 2 {return Err(PivError::Cancelled);}
-                        Ok(())
-                    });
-                    assert!(result.is_err());
+            verify "reject a different serial or cancellation before the first write" {
+                for (serial, cancel) in [(7, false), (42, true)] {
+                    let cancellation = CancellationToken::new();
+                    let card = Card { cancel_during_preparation: cancel.then(|| cancellation.clone()), ..Card::default() };
+                    let mut session = PivSession::new(card).unwrap();
+                    let settings = PivAccessSettings::read(&mut session).unwrap();
+                    let pin = PivPin::new("567891").unwrap();
+                    let result = PivAccessControl::new(&mut session).set_up_access_control(serial, &settings, &pin, &cancellation);
+                    if cancel {
+                        assert!(matches!(result, Err(PivError::Cancelled)));
+                    } else {
+                        assert!(matches!(result, Err(PivError::SettingsChanged)));
+                    }
                     assert!(session.into_connection().writes.is_empty());
                 }
             }
         }
         case "Interrupted setup" {
             verify "fail closed at every write and retain the active management key" {
+                let pin = PivPin::new("74561122").unwrap();
+                let cancellation = CancellationToken::new();
                 for fail_at in 1..=5 {
                     let mut session = PivSession::new(Card { fail_at: Some(fail_at), ..Default::default() }).unwrap();
-                    assert!(PivCredentialManager::new(&mut session).authorize_key_creation(42, &mut OperationContext::new(&TestInteraction::SetUp("74561122")), || Ok(())).is_err());
+                    let settings = PivAccessSettings::read(&mut session).unwrap();
+                    let error = PivAccessControl::new(&mut session).set_up_access_control(42, &settings, &pin, &cancellation).unwrap_err();
+                    assert!(std::error::Error::source(&error).is_some());
                     let card = session.into_connection();
                     assert_eq!(card.writes.len(), fail_at);
                     assert!(card.management == DEFAULT_MANAGEMENT_KEY || card.management == card.printed[4..]);
                 }
                 let mut session = PivSession::new(Card { corrupt_readback: true, ..Default::default() }).unwrap();
-                assert!(PivCredentialManager::new(&mut session).authorize_key_creation(42, &mut OperationContext::new(&TestInteraction::SetUp("74561122")), || Ok(())).is_err());
+                let settings = PivAccessSettings::read(&mut session).unwrap();
+                assert!(PivAccessControl::new(&mut session).set_up_access_control(42, &settings, &pin, &cancellation).is_err());
                 assert_eq!(session.into_connection().management, DEFAULT_MANAGEMENT_KEY);
             }
         }

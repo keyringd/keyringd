@@ -49,29 +49,12 @@ impl BuilderProfile for KeyringdCertificateProfile {
     }
 }
 impl KeyringdCertificateProfile {
-    fn name(validity: &Validity) -> Result<Name> {
-        let created = validity.not_before.to_date_time();
-        Ok(format!("CN=Keyringd SSH {created},O=Keyringd").parse()?)
-    }
-
     pub(super) fn issue<C: SmartCardConnection>(
         spki: &[u8],
         signer: &PivSigner<'_, C>,
     ) -> Result<Vec<u8>> {
         let cert = Self::builder(spki)?.build::<_, YubiKitPivSignature>(signer)?;
         Ok(cert.to_der()?)
-    }
-
-    fn builder(spki: &[u8]) -> Result<CertificateBuilder<Self>> {
-        let validity = Validity::from_now(Duration::from_secs(100 * 365 * 86400))?;
-        let mut serial = [0; 16];
-        getrandom::fill(&mut serial)?;
-        Ok(CertificateBuilder::new(
-            Self(Self::name(&validity)?),
-            SerialNumber::new(&serial)?,
-            validity,
-            SubjectPublicKeyInfo::from_der(spki)?,
-        )?)
     }
 
     pub(super) fn verify(spki: &[u8], der: &[u8]) -> Result<(PivPublicKey, std::time::SystemTime)> {
@@ -114,6 +97,23 @@ impl KeyringdCertificateProfile {
         let signature = PivSignature::from_der(key.algorithm(), signature)?;
         key.verify(&body.to_der()?, &signature)?;
         Ok((key, body.validity().not_before.to_system_time()))
+    }
+
+    pub(super) fn builder(spki: &[u8]) -> Result<CertificateBuilder<Self>> {
+        let validity = Validity::from_now(Duration::from_secs(100 * 365 * 86400))?;
+        let mut serial = [0; 16];
+        getrandom::fill(&mut serial)?;
+        Ok(CertificateBuilder::new(
+            Self(Self::name(&validity)?),
+            SerialNumber::new(&serial)?,
+            validity,
+            SubjectPublicKeyInfo::from_der(spki)?,
+        )?)
+    }
+
+    fn name(validity: &Validity) -> Result<Name> {
+        let created = validity.not_before.to_date_time();
+        Ok(format!("CN=Keyringd SSH {created},O=Keyringd").parse()?)
     }
 }
 

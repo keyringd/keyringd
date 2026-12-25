@@ -185,28 +185,18 @@ impl ApplicationError {
         }
     }
 
-    pub fn new_piv_pin_message(error: keyringd_piv::NewPivPinError) -> &'static str {
-        match error {
-            keyringd_piv::NewPivPinError::InvalidFormat => "Use 6 to 8 printable ASCII characters.",
-            keyringd_piv::NewPivPinError::FactoryDefault => {
-                "Choose a PIN different from the default PIN and PUK."
-            }
-        }
-    }
-
     fn piv_user_message(error: &PivError) -> String {
         match error {
-            PivError::InvalidNewPin(reason) => Self::new_piv_pin_message(*reason).into(),
             PivError::SettingsChanged => "PIV settings changed. Reconnect your YubiKey and try again.".into(),
             PivError::PukBlocked => "The PUK is blocked. Review your PIV settings in Yubico Authenticator.".into(),
-            PivError::Storage => "Could not safely store a management key. Check your PIV settings in Yubico Authenticator.".into(),
-            PivError::SetupInterrupted => "PIV setup was interrupted. The PIN or PUK may have changed. Check your YubiKey before trying again. No SSH key was created.".into(),
-            PivError::ProtectionInterrupted => "The new PIN and PUK are set, but management key setup could not be confirmed. Check your YubiKey before trying again. No SSH key was created.".into(),
+            PivError::Storage(_) => "Could not safely store a management key. Check your PIV settings in Yubico Authenticator.".into(),
+            PivError::SetupInterrupted(_) => "PIV setup was interrupted. The PIN or PUK may have changed. Check your YubiKey before trying again. No SSH key was created.".into(),
+            PivError::ProtectionInterrupted(_) => "The new PIN and PUK are set, but management key setup could not be confirmed. Check your YubiKey before trying again. No SSH key was created.".into(),
             PivError::Unavailable => "Connect a compatible USB YubiKey with PIV enabled and try again.".into(),
             PivError::Changed => "The YubiKey was removed or replaced. Reconnect the original key.".into(),
             PivError::PinBlocked => "The PIV PIN is blocked. Contact your administrator.".into(),
             PivError::InvalidPin(n) => format!("Incorrect PIV PIN. {n} attempts remaining."),
-            PivError::Management => "Could not authenticate the PIV management key. Check the key with your administrator.".into(),
+            PivError::Management(_) => "Could not authenticate the PIV management key. Check the key with your administrator.".into(),
             PivError::PinProtectionRequired => "Creating a PIV key requires a PIN-protected management key. Use another YubiKey or ask your administrator.".into(),
             PivError::KeyNotFound => "PIV key not found.".into(),
             PivError::NoEmptySlot => "Could not find available space for a new PIV key on this YubiKey. No key was created.".into(),

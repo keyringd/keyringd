@@ -1,11 +1,11 @@
 use crate::PivError;
 use yubikit::{
-    piv::{DEFAULT_MANAGEMENT_KEY, ManagementKey, ManagementKeyType, PivSession, TouchPolicy},
+    piv::{ManagementKeyType, PivSession, TouchPolicy},
     smartcard::SmartCardConnection,
 };
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct PivCredentialState {
+pub(crate) struct PivAccessSettings {
     default_pin: bool,
     default_puk: bool,
     default_management_key: bool,
@@ -13,8 +13,8 @@ pub(super) struct PivCredentialState {
     pub(super) touch_policy: TouchPolicy,
 }
 
-impl PivCredentialState {
-    pub(super) fn read(
+impl PivAccessSettings {
+    pub(crate) fn read(
         session: &mut PivSession<impl SmartCardConnection>,
     ) -> Result<Self, PivError> {
         let pin = session.get_pin_metadata()?;
@@ -37,18 +37,11 @@ impl PivCredentialState {
         Ok(state)
     }
 
-    pub(super) fn has_all_factory_defaults(&self) -> bool {
+    pub(crate) fn has_all_factory_defaults(&self) -> bool {
         self.default_pin && self.default_puk && self.default_management_key
     }
 
-    pub(super) fn factory_management_key(&self) -> Result<ManagementKey, PivError> {
-        Ok(ManagementKey::new(
-            self.management_key_type,
-            DEFAULT_MANAGEMENT_KEY,
-        )?)
-    }
-
-    pub(super) fn has_any_factory_default(&self) -> bool {
+    pub(crate) fn has_any_factory_default(&self) -> bool {
         self.default_pin || self.default_puk || self.default_management_key
     }
 
