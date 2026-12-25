@@ -23,7 +23,7 @@ use crate::model::roaming_key::RoamingKey;
 use crate::service::DeviceKeyGenerationReason;
 use crate::service::DeviceKeyGenerationRequest;
 use crate::service::DeviceKeyMaterial;
-use crate::service::PivDeviceAvailability;
+use crate::service::PivKeyCreationResult;
 use crate::service::{DeviceKeyService, PasskeyService, PivService, RoamingKeyService};
 use crate::signing::fido::{
     PasskeyAssertionProvider, passkey_assertion_options, remember_passkey_target,
@@ -163,22 +163,22 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
         interaction: &mut impl ProfileSetupInteractionHandler,
     ) -> Result<crate::model::roaming_key::PivKey, ApplicationError> {
         let mut previous = None;
-        let serial = loop {
+        let key = loop {
             Self::check_cancellation(cancellation)?;
-            let device = self
+            let result = self
                 .roaming_key_service
                 .run_with_cancellable_wait(cancellation, |service| async {
                     service
                         .piv()
-                        .find_creation_device()
+                        .try_create_key(algorithm)
                         .await
                         .map_err(ApplicationError::from)
                 })
                 .await?;
             Self::check_cancellation(cancellation)?;
-            let reason = match device {
-                PivDeviceAvailability::Ready { serial } => break serial,
-                PivDeviceAvailability::Waiting(reason) => reason,
+            let reason = match result {
+                PivKeyCreationResult::Created(key) => break key,
+                PivKeyCreationResult::Waiting(reason) => reason,
             };
             let progress = ProfileSetupProgress::WaitingForPiv { reason };
             if previous != Some(progress) {
@@ -190,17 +190,6 @@ impl<D: DeviceKeyService, F: PasskeyService, P: PivService> SetupProfileExecutio
                 _ = tokio::time::sleep(std::time::Duration::from_millis(750)) => {}
             }
         };
-        interaction.report_progress(ProfileSetupProgress::CreatingPiv);
-        let key = self
-            .roaming_key_service
-            .run_with_cancellable_wait(cancellation, |service| async {
-                service
-                    .piv()
-                    .create_key(serial, algorithm, cancellation)
-                    .await
-                    .map_err(ApplicationError::from)
-            })
-            .await?;
         if key.algorithm() != algorithm {
             return Err(ApplicationError::InvariantViolation(
                 "unexpected PIV key algorithm".into(),

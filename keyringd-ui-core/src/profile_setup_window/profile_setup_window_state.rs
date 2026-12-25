@@ -318,7 +318,7 @@ impl ProfileSetupWindowState {
                 ProfileSetupProgress::Starting if roaming_key == RoamingKeyChoice::CreateNew => {
                     Some(AuthenticatorPromptPurpose::CreatePiv)
                 }
-                ProfileSetupProgress::WaitingForPiv { .. } | ProfileSetupProgress::CreatingPiv => {
+                ProfileSetupProgress::WaitingForPiv { .. } => {
                     Some(AuthenticatorPromptPurpose::CreatePiv)
                 }
                 ProfileSetupProgress::ProvisioningDeviceKey => {
@@ -630,8 +630,13 @@ impl ComponentModel for ProfileSetupWindowState {
                 prompt: request,
             } => {
                 if self.accepts_interaction()
-                    && let Self::Running { prompt, .. } = self
+                    && let Self::Running {
+                        prompt, progress, ..
+                    } = self
                 {
+                    if matches!(progress, ProfileSetupProgress::WaitingForPiv { .. }) {
+                        *progress = ProfileSetupProgress::Starting;
+                    }
                     *prompt = ProfileSetupPrompt::Pin {
                         request_id,
                         request,
@@ -1361,13 +1366,16 @@ mod tests {
                     state.update(Input::NameChanged("Work".into()).into());
                     state.update(Input::UsbMethodSelected(UsbKeyMethod::Piv).into());
                     assert!(matches!(state.update(Input::SetupRequested.into()), Some(ProfileSetupWindowCommand::Start(_))));
-                    state.update(ProfileSetupWindowEvent::Progressed(ProfileSetupProgress::CreatingPiv));
+                    state.update(ProfileSetupWindowEvent::Progressed(ProfileSetupProgress::WaitingForPiv {
+                        reason: keyringd_core::application::PivWaitReason::NotConnected,
+                    }));
                     let id = request_id(3);
                     state.update(ProfileSetupWindowEvent::PinRequested {
                         request_id: id,
                         prompt: SecurityKeyPinPrompt::NewPiv,
                     });
                     let view = state.interaction_presentation();
+                    assert!(!matches!(state.progress(), Some(ProfileSetupProgress::WaitingForPiv { .. })));
                     assert_eq!(view.stage_title(), "Set up PIV on your YubiKey");
                     assert_eq!(view.pin_prompt().unwrap().submit_label(), "Set Up PIV");
                     assert!(state.can_go_back());

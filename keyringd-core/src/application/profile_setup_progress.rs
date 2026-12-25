@@ -2,7 +2,6 @@
 pub enum ProfileSetupProgress {
     Starting,
     WaitingForPiv { reason: super::PivWaitReason },
-    CreatingPiv,
     CreatingPasskey,
     DiscoveringPasskey,
     RecoveringPasskeyPublicKey,
