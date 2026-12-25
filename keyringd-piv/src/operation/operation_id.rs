@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Identifies one PIV key creation or signing operation in this process.
+/// Identifies one PIV operation in this process.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct OperationId(u64);
 

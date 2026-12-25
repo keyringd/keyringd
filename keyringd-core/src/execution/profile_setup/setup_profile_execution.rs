@@ -23,6 +23,7 @@ use crate::model::roaming_key::RoamingKey;
 use crate::service::DeviceKeyGenerationReason;
 use crate::service::DeviceKeyGenerationRequest;
 use crate::service::DeviceKeyMaterial;
+use crate::service::PivDeviceAvailability;
 use crate::service::{DeviceKeyService, PasskeyService, PivService, RoamingKeyService};
 use crate::signing::fido::{
     PasskeyAssertionProvider, passkey_assertion_options, remember_passkey_target,
@@ -37,7 +38,6 @@ use keyringd_fido::webauthn::{
 };
 use keyringd_fido::{CollectedClientData, ResidentKeyRequirement, UserVerificationRequirement};
 use keyringd_fido_client::{AssertionResponse, ClientData, GetAssertionResult};
-use keyringd_piv::PivDeviceAvailability;
 use keyringd_ssh_agent_protocol::SshSignatureAlgorithm;
 use tokio_util::sync::CancellationToken;
 

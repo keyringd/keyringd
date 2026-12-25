@@ -1,7 +1,11 @@
 use super::KeyOperationCoordinator;
-use keyringd_core::{execution::ExecutionId, service::PivService};
+use keyringd_core::{
+    application::{ActionId, PivWaitReason},
+    execution::ExecutionId,
+    service::{PivDeviceAvailability, PivService},
+};
 use keyringd_piv::{
-    PivDevice, PivDeviceAvailability, PivError, PivKeyAlgorithm, PivPublicKey, PivSignature,
+    PivClient, PivDevice, PivDeviceSession, PivError, PivKeyAlgorithm, PivPublicKey, PivSignature,
 };
 use std::{sync::Arc, time::SystemTime};
 use tokio_util::sync::CancellationToken;
@@ -14,6 +18,14 @@ pub struct InteractivePivService {
 impl InteractivePivService {
     pub fn new(handler: Arc<KeyOperationCoordinator>) -> Self {
         Self { handler }
+    }
+
+    fn available_devices() -> Result<Vec<PivDevice>, PivError> {
+        let devices = PivClient::scan_devices()?.devices;
+        if devices.is_empty() {
+            return Err(PivError::Unavailable);
+        }
+        Ok(devices)
     }
 
     // PC/SC calls block. Keep the action and execution available for PIN prompts.
@@ -31,10 +43,33 @@ impl InteractivePivService {
 
 impl PivService for InteractivePivService {
     async fn find_creation_device(&self) -> Result<PivDeviceAvailability, PivError> {
-        self.run(|_| PivDevice::find_creation_device()).await
+        self.run(|_| {
+            let scan = PivClient::scan_devices()?;
+            let reason = match (scan.device_count(), scan.devices.as_slice()) {
+                (0, _) => PivWaitReason::NotConnected,
+                (1, [device]) => {
+                    return Ok(PivDeviceAvailability::Ready {
+                        serial: device.serial(),
+                    });
+                }
+                (1, _) if scan.disabled == 1 => PivWaitReason::Disabled,
+                (1, _) if scan.unsupported == 1 => PivWaitReason::Unsupported,
+                (1, _) => PivWaitReason::Unavailable,
+                _ => PivWaitReason::Multiple,
+            };
+            Ok(PivDeviceAvailability::Waiting(reason))
+        })
+        .await
     }
     async fn list_keys(&self) -> Result<Vec<(PivPublicKey, SystemTime)>, PivError> {
-        self.run(|_| PivDevice::list_keys()).await
+        self.run(|_| {
+            let mut keys = Vec::new();
+            for device in Self::available_devices()? {
+                keys.extend(device.use_session(PivDeviceSession::list_keys)?);
+            }
+            Ok(keys)
+        })
+        .await
     }
     async fn create_key(
         &self,
@@ -44,16 +79,18 @@ impl PivService for InteractivePivService {
     ) -> Result<PivPublicKey, PivError> {
         let cancellation = cancellation.clone();
         self.run(move |service| {
-            let check = || {
-                if cancellation.is_cancelled() {
-                    Err(PivError::Cancelled)
-                } else {
-                    Ok(())
-                }
+            if cancellation.is_cancelled() {
+                return Err(PivError::Cancelled);
+            }
+            let scan = PivClient::scan_devices()?;
+            let (1, [device]) = (scan.device_count(), scan.devices.as_slice()) else {
+                return Err(PivError::Changed);
             };
-            PivDevice::use_for_creation(serial, |session| {
-                check()?;
-                session.create_key(algorithm, service.handler.as_ref(), check)
+            if device.serial() != serial {
+                return Err(PivError::Changed);
+            }
+            device.use_session(|session| {
+                session.create_key(algorithm, service.handler.as_ref(), &cancellation)
             })
         })
         .await
@@ -62,8 +99,24 @@ impl PivService for InteractivePivService {
     async fn sign(&self, key: &PivPublicKey, data: &[u8]) -> Result<PivSignature, PivError> {
         let key = key.clone();
         let data = data.to_vec();
-        self.run(move |service| PivDevice::sign(&key, &data, service.handler.as_ref()))
-            .await
+        self.run(move |service| {
+            let cancellation = ActionId::current()
+                .and_then(|id| service.handler.actions.cancellation(id))
+                .ok_or(PivError::Cancelled)?;
+            if cancellation.is_cancelled() {
+                return Err(PivError::Cancelled);
+            }
+            for device in Self::available_devices()? {
+                match device.use_session(|session| {
+                    session.sign(&key, &data, service.handler.as_ref(), &cancellation)
+                }) {
+                    Err(PivError::KeyNotFound) => continue,
+                    result => return result,
+                }
+            }
+            Err(PivError::KeyNotFound)
+        })
+        .await
     }
 }
 

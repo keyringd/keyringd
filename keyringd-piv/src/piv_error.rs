@@ -14,24 +14,22 @@ pub enum PivError {
     KeyNotFound,
     #[error("incorrect PIV PIN, {0} attempts remaining")]
     InvalidPin(u32),
-    #[error(transparent)]
-    InvalidNewPin(#[from] crate::NewPivPinError),
     #[error("PIV PIN blocked")]
     PinBlocked,
     #[error("a PIN-protected management key is required")]
     PinProtectionRequired,
     #[error("could not authenticate the PIV management key")]
-    Management,
+    Management(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error("PIV credential state changed")]
     SettingsChanged,
     #[error("PIV PUK blocked")]
     PukBlocked,
     #[error("PIVMAN storage failed")]
-    Storage,
+    Storage(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error("PIV credential update interrupted")]
-    SetupInterrupted,
+    SetupInterrupted(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error("PIV management key update interrupted")]
-    ProtectionInterrupted,
+    ProtectionInterrupted(#[source] Box<dyn std::error::Error + Send + Sync>),
 
     #[error("no confirmed empty retired PIV slot")]
     NoEmptySlot,

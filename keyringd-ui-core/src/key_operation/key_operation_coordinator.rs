@@ -2,7 +2,7 @@ use std::io;
 
 use crate::text;
 use keyringd_core::application::ActionId;
-use keyringd_piv::{NewPivPin, PivError, PivInteractionHandler, PivPin};
+use keyringd_piv::{PivError, PivInteractionHandler, PivPin};
 use zeroize::Zeroizing;
 
 use crate::pin_prompt_window::SecurityKeyPinPrompt;
@@ -39,9 +39,9 @@ impl PivInteractionHandler for KeyOperationCoordinator {
     fn request_new_pin(
         &self,
         request: keyringd_piv::NewPinInteraction,
-    ) -> Result<NewPivPin, PivError> {
+    ) -> Result<PivPin, PivError> {
         let input = self.request_piv_pin_input(request.id(), SecurityKeyPinPrompt::NewPiv)?;
-        Ok(NewPivPin::new(&input)?)
+        Ok(PivPin::new(&input)?)
     }
 }
 

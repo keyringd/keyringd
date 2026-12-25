@@ -2,7 +2,9 @@
 
 This crate supports USB YubiKeys running firmware 5.3 or later.
 
-- `PivDevice` identifies a device. Listing devices briefly opens each one to
+- `PivClient::scan_devices()` returns a `PivDeviceScanResult` with available
+  devices and counts of disabled, unsupported and unavailable keys.
+- `PivDevice` identifies one device. Scanning briefly opens each reader to
   read its serial number, then releases the connection.
 - `device.use_session(...)` opens an exclusive connection, checks the serial
   number and lends a `PivDeviceSession` to the closure. Use the session to
@@ -16,26 +18,22 @@ On Linux, install PC/SC development files (`libpcsclite-dev` on Debian and
 Ubuntu) to build the crate. The PC/SC service and a USB CCID driver are
 needed at runtime.
 
-Use `PivDevice::find_creation_device()` to check enrollment availability.
-For recovery across all connected devices call `PivDevice::list_keys()`.
-`PivDevice::sign()` searches for the matching key before prompting.
-
 ## Select a YubiKey and list its keys
 
-`PivDevice::list_devices()` lists connected USB YubiKeys. It returns an
-error if a matching device cannot be inspected. This example requires
-exactly one YubiKey. Neither listing devices nor listing keys requires a PIN.
+This example requires exactly one YubiKey. Neither scanning devices nor listing
+keys requires a PIN.
 
 ```rust,no_run
-use anyhow::{Result, ensure};
-use keyringd_piv::{PivDevice, PivPublicKey};
+use anyhow::{Result, bail};
+use keyringd_piv::{PivClient, PivPublicKey};
 
-fn list_keys_on_single_device() -> Result<(PivDevice, Vec<(PivPublicKey, std::time::SystemTime)>)> {
-    let mut devices = PivDevice::list_devices()?;
-    ensure!(devices.len() == 1, "Connect exactly one YubiKey");
-    let yubikey = devices.remove(0);
+fn list_keys_on_single_device() -> Result<Vec<(PivPublicKey, std::time::SystemTime)>> {
+    let scan = PivClient::scan_devices()?;
+    let (1, [yubikey]) = (scan.device_count(), scan.devices.as_slice()) else {
+        bail!("Connect exactly one YubiKey with PIV enabled");
+    };
     let keys = yubikey.use_session(|session| session.list_keys())?;
-    Ok((yubikey, keys))
+    Ok(keys)
 }
 ```
 
@@ -48,27 +46,31 @@ devices.
 
 ## Sign with a known key
 
-Pass the original message and a `PivInteractionHandler` that requests the existing PIN.
-If the device has changed or the requested key is missing, the operation
-returns an error without asking for a PIN.
+`sign` locates the slot by public key before asking the handler for a PIN.
+If the key is absent, it returns `PivError::KeyNotFound` without prompting.
 
 ```rust,no_run
 use anyhow::Result;
 use keyringd_piv::{PivDevice, PivInteractionHandler, PivPublicKey, PivSignature};
+use tokio_util::sync::CancellationToken;
 
 fn sign(
     yubikey: &PivDevice,
     key: &PivPublicKey,
     message: &[u8],
     handler: &dyn PivInteractionHandler,
+    cancellation: &CancellationToken,
 ) -> Result<PivSignature> {
-    let signature = yubikey.use_session(|session| session.sign(key, message, handler))?;
+    let signature = yubikey.use_session(|session| {
+        session.sign(key, message, handler, cancellation)
+    })?;
     key.verify(message, &signature)?;
     Ok(signature)
 }
 ```
 
-The session decodes the DER signature. Verify it with the expected public key
+`sign` verifies the PIN and signs in the resolved slot without scanning again.
+Verify the decoded signature with the expected public key
 before SSH encoding. A PIN prompt can return `PivError::Cancelled` to abort signing.
 
 ## Create a key
@@ -76,31 +78,40 @@ before SSH encoding. A PIN prompt can return `PivError::Cancelled` to abort sign
 Get the owner's permission to use a retired key management slot first.
 The crate selects a slot only if both its private key and certificate are
 absent. Choose `EccP256` or `EccP384` according to the server's requirements.
+Choose the target device before opening the session.
 
 ```rust,no_run
 use keyringd_piv::{PivDevice, PivError, PivKeyAlgorithm, PivInteractionHandler, PivPublicKey};
+use tokio_util::sync::CancellationToken;
 
 fn create_key(
     yubikey: &PivDevice,
     handler: &dyn PivInteractionHandler,
+    cancellation: &CancellationToken,
 ) -> Result<PivPublicKey, PivError> {
     yubikey.use_session(|session| {
-        session.create_key(PivKeyAlgorithm::EccP256, handler, || Ok(()))
+        session.create_key(PivKeyAlgorithm::EccP256, handler, cancellation)
     })
 }
 ```
 
-Each call to `create_key` or `sign` has one `OperationId`, even when signing
-searches multiple devices. Both `PinInteraction` and `NewPinInteraction` expose
+Key creation uses one `OperationId` including any setup and PIN prompts.
+Signing has its own `OperationId`. A probe that finds
+no matching key does not start a signing operation. Both `PinInteraction` and `NewPinInteraction` expose
 an `InteractionId` via `id()`. Use the full ID to match a response to its prompt.
 The sequence starts at one for each operation.
 
 Implement `PivInteractionHandler::request_pin` to return an existing `PivPin`.
-When all shared credentials are at their factory defaults, `create_key` calls
-`request_new_pin` instead. Explain the changes to the PIN, PUK and management
-key, obtain the owner's consent and validate the confirmed PIN with
-`NewPivPin::new`. Return `PivError::Cancelled` to decline. The final callback
-checks for cancellation before changing credentials and generating a key.
+`create_key` checks for a free slot first. If the PIN, PUK and management key
+all have factory values, it requests consent for setup and uses the new PIN
+for certificate signing within that operation. Otherwise it requests the existing PIN.
+When handling `request_new_pin`, explain the changes to the PIN, PUK and management
+key and obtain the owner's consent. Before returning a `PivPin`, validate that
+the confirmed value is suitable for both PIN and PUK. Keyringd requires 6–8
+printable ASCII characters and rejects both factory defaults.
+Return `PivError::Cancelled` to decline. Operations check the cancellation token
+before and after each prompt and before changing credentials or generating a key.
+Once credential changes begin, setup finishes the update before honoring cancellation.
 A separately managed key cannot be entered or overwritten.
 Listing keys and signing do not require management authentication.
 If communication fails during generation or certificate storage, inspect

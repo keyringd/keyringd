@@ -83,9 +83,18 @@ impl PinPromptState {
 
     fn validation(&self) -> (bool, Option<&'static str>) {
         let error = match self.mode {
-            PinMode::NewPiv => keyringd_piv::NewPivPin::validate(&self.pin)
-                .err()
-                .map(keyringd_core::application::ApplicationError::new_piv_pin_message),
+            PinMode::NewPiv => {
+                // The same value must work as both the PIN and PUK.
+                if !(6..=8).contains(&self.pin.len())
+                    || !self.pin.bytes().all(|b| b.is_ascii_graphic() || b == b' ')
+                {
+                    Some("Use 6 to 8 printable ASCII characters.")
+                } else if matches!(self.pin.as_str(), "123456" | "12345678") {
+                    Some("Choose a PIN different from the default PIN and PUK.")
+                } else {
+                    None
+                }
+            }
             PinMode::ExistingPiv => (!(1..=8).contains(&self.pin.len()))
                 .then_some("A PIV PIN can contain at most 8 bytes."),
             PinMode::NewFido { minimum_length } | PinMode::ExistingFido { minimum_length } => {

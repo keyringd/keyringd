@@ -2580,6 +2580,7 @@ dependencies = [
  "pcsc",
  "sha2",
  "thiserror",
+ "tokio-util",
  "tracing",
  "x509-cert",
  "yubikit",

@@ -1,4 +1,5 @@
-use keyringd_piv::{PivDeviceAvailability, PivError, PivKeyAlgorithm, PivPublicKey, PivSignature};
+use super::PivDeviceAvailability;
+use keyringd_piv::{PivError, PivKeyAlgorithm, PivPublicKey, PivSignature};
 use std::future::Future;
 use std::time::SystemTime;
 use tokio_util::sync::CancellationToken;

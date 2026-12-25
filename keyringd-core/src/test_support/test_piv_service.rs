@@ -1,5 +1,5 @@
+use crate::service::PivDeviceAvailability;
 use crate::service::PivService;
-use keyringd_piv::PivDeviceAvailability;
 use keyringd_piv::{PivError, PivKeyAlgorithm, PivPublicKey, PivSignature};
 pub struct TestPivService;
 impl PivService for TestPivService {
