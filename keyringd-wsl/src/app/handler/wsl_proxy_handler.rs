@@ -34,7 +34,7 @@ async fn serve_listener(
     // When no idle timeout is configured (standalone mode), use a very long
     // sleep that never fires. The select! guard `if idle_timeout.is_some()`
     // prevents this arm from being taken.
-    let mut idle = Box::pin(tokio::time::sleep(
+    let mut idle = std::pin::pin!(tokio::time::sleep(
         idle_timeout.unwrap_or(Duration::from_secs(u64::MAX / 2)),
     ));
     loop {
