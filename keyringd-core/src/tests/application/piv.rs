@@ -1,7 +1,8 @@
 use super::fixture::*;
 use super::signature_algorithms::userauth;
+use crate::application::PivWaitReason;
 use crate::model::roaming_key::{PivKey, PivKeyAlgorithm, RoamingKey};
-use crate::service::PivDeviceAvailability;
+use crate::service::PivKeyCreationResult;
 use crate::service::PivService;
 use keyringd_piv::{PivError, PivPublicKey, PivSignature};
 use keyringd_ssh_agent_protocol::SshAgentSignRequest;
@@ -35,26 +36,27 @@ fn request(roaming_key: RoamingKeySetup) -> ProfileSetupRequest {
 #[derive(Default)]
 struct SoftwarePiv {
     empty: bool,
-    scans: Arc<std::sync::Mutex<std::collections::VecDeque<Vec<u32>>>>,
+    waits: Arc<std::sync::Mutex<std::collections::VecDeque<PivWaitReason>>>,
     cancel_after_scan: Option<tokio_util::sync::CancellationToken>,
 }
 impl PivService for SoftwarePiv {
-    async fn find_creation_device(&self) -> Result<PivDeviceAvailability, PivError> {
-        use crate::application::PivWaitReason;
-        let devices = self
-            .scans
-            .lock()
-            .unwrap()
-            .pop_front()
-            .unwrap_or_else(|| vec![123]);
-        if let Some(cancel) = &self.cancel_after_scan {
-            cancel.cancel();
+    async fn try_create_key(
+        &self,
+        algorithm: PivKeyAlgorithm,
+    ) -> Result<PivKeyCreationResult, PivError> {
+        if let Some(reason) = self.waits.lock().unwrap().pop_front() {
+            if let Some(cancel) = &self.cancel_after_scan {
+                cancel.cancel();
+            }
+            return Ok(PivKeyCreationResult::Waiting(reason));
         }
-        Ok(match devices.as_slice() {
-            [] => PivDeviceAvailability::Waiting(PivWaitReason::NotConnected),
-            [serial] => PivDeviceAvailability::Ready { serial: *serial },
-            _ => PivDeviceAvailability::Waiting(PivWaitReason::Multiple),
-        })
+        let point = match algorithm {
+            PivKeyAlgorithm::EccP256 => public256(1),
+            PivKeyAlgorithm::EccP384 => public384(),
+        };
+        Ok(PivKeyCreationResult::Created(
+            PivPublicKey::new(point).unwrap(),
+        ))
     }
 
     async fn list_keys(&self) -> Result<Vec<(PivPublicKey, std::time::SystemTime)>, PivError> {
@@ -70,20 +72,6 @@ impl PivService for SoftwarePiv {
                 )
             })
             .collect())
-    }
-
-    async fn create_key(
-        &self,
-        serial: u32,
-        algorithm: PivKeyAlgorithm,
-        _: &tokio_util::sync::CancellationToken,
-    ) -> Result<PivPublicKey, PivError> {
-        assert_eq!(serial, 123);
-        let point = match algorithm {
-            PivKeyAlgorithm::EccP256 => public256(1),
-            PivKeyAlgorithm::EccP384 => public384(),
-        };
-        Ok(PivPublicKey::new(point).unwrap())
     }
 
     async fn sign(&self, key: &PivPublicKey, data: &[u8]) -> Result<PivSignature, PivError> {
@@ -257,8 +245,8 @@ keyringd_testkit::scenario! {
             async: tokio;
             timeout: std::time::Duration::from_secs(10);
             verify "rescan after no devices and multiple devices without prompting for selection" {
-                let scans = Arc::new(std::sync::Mutex::new([vec![], vec![456, 123], vec![123]].into()));
-                let piv = SoftwarePiv { scans: Arc::clone(&scans), ..Default::default() };
+                let waits = Arc::new(std::sync::Mutex::new([PivWaitReason::NotConnected, PivWaitReason::Multiple].into()));
+                let piv = SoftwarePiv { waits: Arc::clone(&waits), ..Default::default() };
                 let app = KeyringdApplication::new(
                     TrackingDeviceKeyService::default(), TestPasskeyService::new(),
                     Arc::new(MemoryRepository::default()), piv,
@@ -266,17 +254,18 @@ keyringd_testkit::scenario! {
                 app.setup_profile(&Default::default(), &Default::default(),
                     request(RoamingKeySetup::CreatePiv { algorithm: PivKeyAlgorithm::EccP256 }),
                     crate::test_support::default_setup_interaction()).await.unwrap();
-                assert!(scans.lock().unwrap().is_empty());
+                assert!(waits.lock().unwrap().is_empty());
             }
         }
 
         case "Cancelling PIV discovery leaves the device untouched" {
             async: tokio;
             timeout: std::time::Duration::from_secs(10);
-            verify "cancel before provisioning, even with one available device" {
+            verify "stop polling before provisioning" {
                 let device = TrackingDeviceKeyService::default();
                 let cancellation = tokio_util::sync::CancellationToken::new();
                 let piv = SoftwarePiv {
+                    waits: Arc::new(std::sync::Mutex::new([PivWaitReason::NotConnected].into())),
                     cancel_after_scan: Some(cancellation.clone()),
                     ..Default::default()
                 };

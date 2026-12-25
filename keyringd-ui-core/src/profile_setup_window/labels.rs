@@ -30,7 +30,6 @@ pub(super) fn piv_wait_message(reason: PivWaitReason) -> (&'static str, &'static
 pub fn progress_message(progress: ProfileSetupProgress) -> &'static str {
     match progress {
         ProfileSetupProgress::WaitingForPiv { reason } => piv_wait_message(reason).1,
-        ProfileSetupProgress::CreatingPiv => "Creating your PIV key…",
         ProfileSetupProgress::Starting => text::PROFILE_SETUP_STARTING,
         ProfileSetupProgress::CreatingPasskey => text::PROFILE_SETUP_CREATING_PASSKEY,
         ProfileSetupProgress::DiscoveringPasskey => text::PROFILE_SETUP_DISCOVERING_PASSKEY,

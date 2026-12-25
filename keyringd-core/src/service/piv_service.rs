@@ -1,26 +1,20 @@
-use super::PivDeviceAvailability;
+use super::PivKeyCreationResult;
 use keyringd_piv::{PivError, PivKeyAlgorithm, PivPublicKey, PivSignature};
 use std::future::Future;
 use std::time::SystemTime;
-use tokio_util::sync::CancellationToken;
 
 pub trait PivService: Send + Sync {
-    /// Find an enrollment device without prompting for a PIN or changing the device.
-    fn find_creation_device(
+    /// Scan once and create a key if exactly one compatible device is connected.
+    /// Return Waiting only before prompting or making any changes.
+    fn try_create_key(
         &self,
-    ) -> impl Future<Output = Result<PivDeviceAvailability, PivError>> + Send;
+        algorithm: PivKeyAlgorithm,
+    ) -> impl Future<Output = Result<PivKeyCreationResult, PivError>> + Send;
 
     /// List recoverable keys without prompting for a PIN or changing the device.
     fn list_keys(
         &self,
     ) -> impl Future<Output = Result<Vec<(PivPublicKey, SystemTime)>, PivError>> + Send;
-
-    fn create_key(
-        &self,
-        serial: u32,
-        algorithm: PivKeyAlgorithm,
-        cancellation: &CancellationToken,
-    ) -> impl Future<Output = Result<PivPublicKey, PivError>> + Send;
 
     /// Sign the message without blocking the async runtime. The caller verifies the signature.
     fn sign(
