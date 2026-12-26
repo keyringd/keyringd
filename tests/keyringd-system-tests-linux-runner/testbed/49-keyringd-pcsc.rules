@@ -1,0 +1,8 @@
+// Installed only inside the disposable test container. Its e2e user has no seat.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "e2e" &&
+        (action.id == "org.debian.pcsc-lite.access_pcsc" ||
+         action.id == "org.debian.pcsc-lite.access_card")) {
+        return polkit.Result.YES;
+    }
+});

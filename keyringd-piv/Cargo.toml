@@ -16,7 +16,7 @@ anyhow.workspace = true
 getrandom.workspace = true
 sha2.workspace = true
 x509-cert.workspace = true
-yubikit.workspace = true
+yubikit = { workspace = true, features = ["pcsc", "hid"] }
 zeroize.workspace = true
 
 [dev-dependencies]

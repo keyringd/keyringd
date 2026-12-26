@@ -15,14 +15,16 @@ use crate::util::command;
 
 pub(crate) struct UsbIpAttachment {
     port: AttachedUsbIpPort,
-    hidraw: PathBuf,
+    node: PathBuf,
+    // Keep the virtual CCID reader alive until after the kernel port is detached.
+    reader: Option<keyringd_test_usbip_server::Server>,
 }
 
 impl UsbIpAttachment {
     pub(crate) fn attach(
         interrupted: &AtomicBool,
-        host: &str,
         bus_id: &str,
+        reader: Option<keyringd_test_usbip_server::Server>,
         pending_removals: Arc<Mutex<Vec<PathBuf>>>,
     ) -> Result<Self> {
         AttachedUsbIpPort::wait_for_removals(&pending_removals)?;
@@ -35,10 +37,22 @@ impl UsbIpAttachment {
         let status_path = Path::new("/sys/devices/platform/vhci_hcd.0/status");
         let before = attached_usbip_ports(status_path)?;
         let usbip = usbip_executable()?;
+        let tcp_port = reader
+            .as_ref()
+            .map_or(3240, |r| r.address().port())
+            .to_string();
         command::require_success(
             "USB/IP authenticator attachment",
             &usbip,
-            ["attach", "--remote", host, "--busid", bus_id],
+            [
+                "--tcp-port",
+                &tcp_port,
+                "attach",
+                "--remote",
+                "127.0.0.1",
+                "--busid",
+                bus_id,
+            ],
             Path::new("/"),
         )?;
 
@@ -59,21 +73,32 @@ impl UsbIpAttachment {
         };
 
         let mut attached_port = AttachedUsbIpPort::new(port, usbip, pending_removals);
-        let hidraw = wait_for_hidraw(interrupted, status_path, port, &mut attached_port)?;
+        let node = wait_for_node(
+            interrupted,
+            status_path,
+            port,
+            &mut attached_port,
+            reader.is_some(),
+        )?;
         Ok(Self {
             port: attached_port,
-            hidraw,
+            node,
+            reader,
         })
     }
 
-    pub(crate) fn hidraw(&self) -> &Path {
-        &self.hidraw
+    pub(crate) fn node(&self) -> &Path {
+        &self.node
+    }
+
+    pub(crate) fn is_reader(&self) -> bool {
+        self.reader.is_some()
     }
 
     pub(crate) fn allow_e2e_user(&self, uid: u32, gid: u32) -> Result<()> {
-        std::os::unix::fs::chown(&self.hidraw, Some(uid), Some(gid))
+        std::os::unix::fs::chown(&self.node, Some(uid), Some(gid))
             .context("failed to assign the owned test authenticator to the E2E user")?;
-        fs::set_permissions(&self.hidraw, fs::Permissions::from_mode(0o600))
+        fs::set_permissions(&self.node, fs::Permissions::from_mode(0o600))
             .context("failed to restrict the owned test authenticator to the E2E user")
     }
 
@@ -97,11 +122,12 @@ fn attached_usbip_ports(path: &Path) -> Result<HashSet<u32>> {
         .collect())
 }
 
-fn wait_for_hidraw(
+fn wait_for_node(
     interrupted: &AtomicBool,
     status_path: &Path,
     port: u32,
     attached_port: &mut AttachedUsbIpPort,
+    reader: bool,
 ) -> Result<PathBuf> {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
@@ -110,13 +136,17 @@ fn wait_for_hidraw(
         }
         if let Some(device) = usb_device_for_port(status_path, port)? {
             attached_port.remember_device(device.clone());
-            if let Some(hidraw) = matching_hidraw(&device)? {
+            if reader {
+                if let Some(node) = reader_node(&device)? {
+                    return Ok(node);
+                }
+            } else if let Some(hidraw) = matching_hidraw(&device)? {
                 return Ok(hidraw);
             }
         }
         ensure!(
             Instant::now() < deadline,
-            "WebAuthn4J authenticator hidraw device did not appear for USB/IP port {port}"
+            "virtual authenticator node did not appear for USB/IP port {port}"
         );
         thread::sleep(Duration::from_millis(50));
     }
@@ -136,6 +166,30 @@ fn usb_device_for_port(status_path: &Path, port: u32) -> Result<Option<PathBuf>>
         }
     }
     Ok(None)
+}
+
+pub(super) const PIV_SERIAL: u32 = 66_871_234;
+
+fn reader_node(device: &Path) -> Result<Option<PathBuf>> {
+    if fs::read_to_string(device.join("idVendor"))?.trim() != "1050"
+        || fs::read_to_string(device.join("idProduct"))?.trim() != "0404"
+        || fs::read_to_string(device.join("serial"))
+            .unwrap_or_default()
+            .trim()
+            .parse::<u32>()
+            .ok()
+            != Some(PIV_SERIAL)
+    {
+        return Ok(None);
+    }
+    let bus = fs::read_to_string(device.join("busnum"))?
+        .trim()
+        .parse::<u16>()?;
+    let number = fs::read_to_string(device.join("devnum"))?
+        .trim()
+        .parse::<u16>()?;
+    let path = PathBuf::from(format!("/dev/bus/usb/{bus:03}/{number:03}"));
+    Ok(path.try_exists()?.then_some(path))
 }
 
 fn matching_hidraw(usb_device: &Path) -> Result<Option<PathBuf>> {
