@@ -1,8 +1,7 @@
 use super::KeyOperationCoordinator;
 use keyringd_core::{
-    application::PivWaitReason,
     execution::ExecutionId,
-    service::{PivKeyCreationResult, PivService},
+    service::{PivKeyCreationResult, PivService, PivWaitReason},
 };
 use keyringd_piv::{
     PivClient, PivDevice, PivDeviceSession, PivError, PivKeyAlgorithm, PivPublicKey, PivSignature,

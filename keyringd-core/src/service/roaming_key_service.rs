@@ -52,7 +52,7 @@ impl<F: PasskeyService, P: PivService> RoamingKeyService<F, P> {
                 }
             }
             RoamingKey::Piv(key) => {
-                let signature = self.piv.sign(key.piv_public_key(), message).await?;
+                let signature = self.piv.sign(key.public_key(), message).await?;
                 key.verify_and_encode(message, &signature)
                     .map_err(|err| ApplicationError::InvalidAuthenticatorResponse(err.into()))
             }

@@ -24,7 +24,7 @@ impl serde::Serialize for PivKey {
         }
         Fields {
             signature_algorithm: self.signature_algorithm(),
-            public_key: self.public_key(),
+            public_key: self.public_key().as_bytes(),
         }
         .serialize(serializer)
     }
@@ -53,10 +53,7 @@ impl PivKey {
     pub fn new(public_key: Vec<u8>) -> Result<Self, &'static str> {
         PivPublicKey::new(public_key).map(Self)
     }
-    pub fn public_key(&self) -> &[u8] {
-        self.0.as_bytes()
-    }
-    pub(crate) fn piv_public_key(&self) -> &PivPublicKey {
+    pub fn public_key(&self) -> &PivPublicKey {
         &self.0
     }
     pub fn algorithm(&self) -> PivKeyAlgorithm {
@@ -69,9 +66,10 @@ impl PivKey {
         }
     }
     pub fn to_ssh_public_key(&self) -> SshPublicKey {
+        let bytes = self.public_key().as_bytes();
         match self.algorithm() {
-            PivKeyAlgorithm::EccP256 => SshPublicKey::from_ecdsa_p256_pubkey(self.public_key()),
-            PivKeyAlgorithm::EccP384 => SshPublicKey::from_ecdsa_p384_pubkey(self.public_key()),
+            PivKeyAlgorithm::EccP256 => SshPublicKey::from_ecdsa_p256_pubkey(bytes),
+            PivKeyAlgorithm::EccP384 => SshPublicKey::from_ecdsa_p384_pubkey(bytes),
         }
         .expect("validated PIV key")
     }

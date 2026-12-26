@@ -22,7 +22,7 @@ impl Default for WizardSettings {
             location: RoamingKeyLocation::default(),
             signature_draft: None,
             usb_method: UsbKeyMethod::default(),
-            piv_algorithm: PivKeyAlgorithm::default(),
+            piv_algorithm: PivKeyAlgorithm::EccP256,
             passkey_signature_algorithm: SshSignatureAlgorithm::SkEcdsaSha2NistP256,
             local_auth: false,
         }

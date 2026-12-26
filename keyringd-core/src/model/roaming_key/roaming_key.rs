@@ -24,7 +24,7 @@ impl RoamingKey {
     pub fn public_key(&self) -> &[u8] {
         match self {
             Self::Passkey(key) => key.public_key(),
-            Self::Piv(key) => key.public_key(),
+            Self::Piv(key) => key.public_key().as_bytes(),
         }
     }
     pub fn to_ssh_public_key(&self) -> SshPublicKey {

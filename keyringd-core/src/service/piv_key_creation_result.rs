@@ -1,4 +1,4 @@
-use crate::application::PivWaitReason;
+use super::PivWaitReason;
 use keyringd_piv::PivPublicKey;
 
 /// Only Waiting permits another attempt without a new user request.
