@@ -1,5 +1,5 @@
 use super::{PinPromptCommand, PinPromptEvent, SecurityKeyPinPrompt};
-use crate::ComponentModel;
+use crate::{ComponentModel, text};
 use keyringd_fido::ctap::Pin;
 use zeroize::Zeroize;
 
@@ -88,26 +88,28 @@ impl PinPromptState {
                 if !(6..=8).contains(&self.pin.len())
                     || !self.pin.bytes().all(|b| b.is_ascii_graphic() || b == b' ')
                 {
-                    Some("Use 6 to 8 printable ASCII characters.")
+                    Some(text::PIN_PROMPT_PIV_FORMAT)
                 } else if matches!(self.pin.as_str(), "123456" | "12345678") {
-                    Some("Choose a PIN different from the default PIN and PUK.")
+                    Some(text::PIN_PROMPT_PIV_DEFAULT)
                 } else {
                     None
                 }
             }
-            PinMode::ExistingPiv => (!(1..=8).contains(&self.pin.len()))
-                .then_some("A PIV PIN can contain at most 8 bytes."),
+            PinMode::ExistingPiv => {
+                (!(1..=8).contains(&self.pin.len())).then_some(text::PIN_PROMPT_PIV_LENGTH)
+            }
             PinMode::NewFido { minimum_length } | PinMode::ExistingFido { minimum_length } => {
                 Pin::from_text_with_minimum(&self.pin, minimum_length)
                     .is_err()
-                    .then_some("The PIN does not meet the authenticator's length requirements.")
+                    .then_some(text::PIN_PROMPT_FIDO_LENGTH)
             }
         };
         if let Some(message) = error {
             return (false, (!self.pin.is_empty()).then_some(message));
         }
         let matches = !self.requires_confirmation() || self.confirmation == self.pin;
-        let message = (!matches && !self.confirmation.is_empty()).then_some("PINs do not match.");
+        let message =
+            (!matches && !self.confirmation.is_empty()).then_some(text::PIN_PROMPT_MISMATCH);
         (matches, message)
     }
 }
@@ -202,7 +204,7 @@ mod tests {
             }
             case "PIV PIN length is measured in bytes" {
                 verify "accept at most eight bytes" {
-                    let mut state=PinPromptState::for_prompt(&SecurityKeyPinPrompt::Piv{reason:String::new()});
+                    let mut state = PinPromptState::for_prompt(&SecurityKeyPinPrompt::Piv { warn_about_factory_defaults: false });
                     state.update(PinPromptEvent::PinChanged("12345678".into()));
                     assert!(state.can_submit());
                     state.update(PinPromptEvent::PinChanged("1234567é".into()));

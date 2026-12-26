@@ -4,26 +4,11 @@ use keyringd_core::application::{PivWaitReason, ProfileSetupProgress};
 
 pub(super) fn piv_wait_message(reason: PivWaitReason) -> (&'static str, &'static str) {
     match reason {
-        PivWaitReason::NotConnected => (
-            "Connect your YubiKey",
-            "Connect a USB YubiKey with PIV enabled to continue.",
-        ),
-        PivWaitReason::Multiple => (
-            "Multiple YubiKeys detected",
-            "Unplug all YubiKeys except the one you want to use.",
-        ),
-        PivWaitReason::Disabled => (
-            "PIV is disabled",
-            "Enable PIV for USB in Yubico Authenticator, then reconnect your YubiKey.",
-        ),
-        PivWaitReason::Unsupported => (
-            "This key is not compatible",
-            "Use a YubiKey that supports PIV and runs firmware 5.3 or later, or go back and choose Passkey.",
-        ),
-        PivWaitReason::Unavailable => (
-            "Cannot access your YubiKey",
-            "Close other apps using the key, check that the smart card service is running, then reconnect your YubiKey.",
-        ),
+        PivWaitReason::NotConnected => text::SETUP_PIV_NOT_CONNECTED,
+        PivWaitReason::Multiple => text::SETUP_PIV_MULTIPLE,
+        PivWaitReason::Disabled => text::SETUP_PIV_DISABLED,
+        PivWaitReason::Unsupported => text::SETUP_PIV_UNSUPPORTED,
+        PivWaitReason::Unavailable => text::SETUP_PIV_UNAVAILABLE,
     }
 }
 

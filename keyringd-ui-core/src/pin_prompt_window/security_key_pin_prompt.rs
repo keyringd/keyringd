@@ -1,8 +1,10 @@
+use crate::text;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SecurityKeyPinPrompt {
     NewPiv,
     Piv {
-        reason: String,
+        warn_about_factory_defaults: bool,
     },
     Existing {
         reason: String,
@@ -17,22 +19,22 @@ pub enum SecurityKeyPinPrompt {
 impl SecurityKeyPinPrompt {
     pub fn submit_label(&self) -> &'static str {
         match self {
-            Self::NewPiv => "Set Up PIV",
-            _ => crate::text::CONTINUE,
+            Self::NewPiv => text::PIN_PROMPT_SETUP_PIV,
+            _ => text::CONTINUE,
         }
     }
 
     pub fn heading(&self) -> &'static str {
         match self {
-            Self::NewPiv => "Set up PIV on your YubiKey",
-            Self::Piv { .. } => "Enter your PIV PIN",
+            Self::NewPiv => text::PIN_PROMPT_NEW_PIV_HEADING,
+            Self::Piv { .. } => text::PIN_PROMPT_PIV_HEADING,
             _ => super::pin_heading(self.is_new()),
         }
     }
     pub fn field_label(&self) -> &'static str {
         match self {
-            Self::NewPiv => "New PIV PIN",
-            _ => crate::text::PIN_PROMPT_PIN_LABEL,
+            Self::NewPiv => text::PIN_PROMPT_NEW_PIV_LABEL,
+            _ => text::PIN_PROMPT_PIN_LABEL,
         }
     }
     pub(crate) fn with_reason(self, reason: impl Into<String>) -> Self {
@@ -52,12 +54,14 @@ impl SecurityKeyPinPrompt {
 
     pub fn reason(&self) -> &str {
         match self {
-            Self::NewPiv => {
-                "Choose 6–8 printable ASCII characters. This sets the PIN and recovery code (PUK) to the same value and protects the management key with your PIN for all PIV apps. If you forget it, you may lose access to your keys."
-            }
-            Self::Piv { reason, .. } | Self::Existing { reason, .. } | Self::New { reason, .. } => {
-                reason
-            }
+            Self::NewPiv => text::PIN_PROMPT_NEW_PIV_REASON,
+            Self::Piv {
+                warn_about_factory_defaults: true,
+            } => text::PIN_PROMPT_PIV_FACTORY_WARNING,
+            Self::Piv {
+                warn_about_factory_defaults: false,
+            } => text::PIN_PROMPT_PIV_REASON,
+            Self::Existing { reason, .. } | Self::New { reason, .. } => reason,
         }
     }
 
