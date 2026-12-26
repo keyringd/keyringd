@@ -2705,6 +2705,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "keyringd-test-usbip-server"
+version = "0.7.4"
+dependencies = [
+ "anyhow",
+ "keyringd-testkit",
+ "tokio",
+]
+
+[[package]]
 name = "keyringd-testkit"
 version = "0.7.4"
 dependencies = [
