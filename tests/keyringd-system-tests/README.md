@@ -16,6 +16,12 @@ Windows/macOS `TestApp` manages process, startup settings, stopped mock credenti
 
 The Windows wait API takes observations as `Result<Option<T>>` and retries only `Ok(None)` until the deadline. It returns `Err` immediately as an observation failure. Element lookups use one-shot APIs to avoid nested waits. Finding more than one match is an error.
 
+## Virtual PIV reader
+
+Use the native runner with `--filter profile_setup::piv`. Each case owns a fresh card. Linux imports the virtual CCID reader through USB/IP and uses the operating system's PC/SC stack.
+
+The Windows and macOS test applications connect YubiKit to the same CCID reader through a userspace USB/IP client. This exercises the applet, USB protocol and application UI. It isolates the tests from physical readers and does not exercise native PC/SC discovery or driver installation.
+
 ## Responsibilities and Placement
 
 ```text

@@ -7,18 +7,23 @@ use keyringd_system_tests::{
             ProfileSetupWindowDriver, ProfileSetupWizardDriver,
         },
     },
-    authenticator::linux::PivReader,
+    authenticator::PivReader,
     environment::{NativeSystemTestEnvironment, SystemTestEnvironment},
 };
 use keyringd_testkit::scenario;
 
 scenario! {
     group "Profile Setup / PIV" {
-        case "Enroll a factory-state USB PIV key through PC/SC" {
-            given "One virtual CCID reader in the Linux test container" {
+        case "Enroll a factory-state USB PIV key" {
+            given "One virtual CCID reader connected to the test application" {
                 let mut environment = NativeSystemTestEnvironment::new().unwrap();
                 let reader = PivReader::attach().unwrap();
-                environment.application().start(ApplicationConfiguration::default()).unwrap();
+                let config = ApplicationConfiguration {
+                    #[cfg(not(target_os = "linux"))]
+                    piv_reader: Some(reader.address()),
+                    ..Default::default()
+                };
+                environment.application().start(config).unwrap();
                 environment.application().profile_setup_window().open().unwrap();
             }
             when "Set the initial PIN and create the Roaming Key" {
@@ -31,12 +36,12 @@ scenario! {
                     page.submit().unwrap();
                 }
                 environment.application().profile_setup_window().wizard().unwrap()
-                        .interaction_page().unwrap().pin_view().unwrap().enter_piv("654321", true).unwrap();
+                        .interaction_page().unwrap().enter_piv_pin("654321", true).unwrap();
             }
             when "Authorize the Device Key using the newly configured PIN" {
                 form::create_device_key(&mut environment, false).unwrap();
                 environment.application().profile_setup_window().wizard().unwrap()
-                        .interaction_page().unwrap().pin_view().unwrap().enter_piv("654321", false).unwrap();
+                        .interaction_page().unwrap().enter_piv_pin("654321", false).unwrap();
                 completion::wait_for(&mut environment).unwrap();
                 environment.application().profile_setup_window().capture_screenshot("PIV profile created").unwrap();
                 environment.application().profile_setup_window().wizard().unwrap()

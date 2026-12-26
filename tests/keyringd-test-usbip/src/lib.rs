@@ -14,3 +14,4 @@
 //! endpoints and does not depend on the server manager or HTTP client.
 pub mod authenticator_server;
 pub mod usbip_hid_backend;
+pub use usbip_hid_backend::UsbIpCcidConnection;

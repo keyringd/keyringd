@@ -25,7 +25,7 @@ impl UsbIpHidBackend {
         let mut result = Vec::new();
         for server in &self.servers {
             let devices =
-                tokio::time::timeout(Duration::from_secs(5), management::enumerate(*server))
+                tokio::time::timeout(Duration::from_secs(5), management::enumerate(*server, 3))
                     .await
                     .map_err(|_| UsbIpError::TimedOut)?;
             match devices {
@@ -55,7 +55,7 @@ impl UsbIpHidBackend {
             return Err(UsbIpError::DeviceNotFound);
         }
         tokio::time::timeout(Duration::from_secs(10), async {
-            let device = management::enumerate(server)
+            let device = management::enumerate(server, 3)
                 .await?
                 .into_iter()
                 .find(|d| d.bus_id == bus)

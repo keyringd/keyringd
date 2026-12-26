@@ -2539,6 +2539,7 @@ dependencies = [
  "keyringd-core",
  "keyringd-fido",
  "keyringd-fido-client",
+ "keyringd-piv",
  "keyringd-ssh-agent-protocol",
  "keyringd-test-usbip",
  "keyringd-testkit",
@@ -2614,7 +2615,9 @@ dependencies = [
  "gethostname",
  "image",
  "keyringd-core",
+ "keyringd-test-piv",
  "keyringd-test-usbip",
+ "keyringd-test-usbip-server",
  "keyringd-testkit",
  "keyringd-ui-core",
  "serde",
@@ -2719,6 +2722,7 @@ dependencies = [
  "time",
  "tokio",
  "tokio-tungstenite",
+ "yubikit",
 ]
 
 [[package]]
@@ -2795,7 +2799,9 @@ dependencies = [
  "keyringd-core",
  "keyringd-fido",
  "keyringd-fido-client",
+ "keyringd-piv",
  "keyringd-ssh-agent-protocol",
+ "keyringd-test-usbip",
  "keyringd-testkit",
  "keyringd-ui-core",
  "krates",

@@ -10,6 +10,8 @@
 mod usb_ip_error;
 mod usb_ip_hid_backend;
 
+mod usb_ip_ccid_connection;
+pub use usb_ip_ccid_connection::UsbIpCcidConnection;
 mod connection;
 mod hid;
 mod protocol;

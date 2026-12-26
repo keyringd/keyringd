@@ -19,6 +19,10 @@ pub struct PivDeviceSession {
 
 impl PivDeviceSession {
     pub(super) fn open(reader: &str) -> Result<Self, PivError> {
+        #[cfg(feature = "test-support")]
+        if let Some(connect) = crate::piv_client::TEST_READER.get() {
+            return Self::from_connection(connect()?);
+        }
         // Hold exclusive access across inspection and generation. Do not fall back to shared access.
         let connection = PcscSmartCardConnection::new(reader, true).map_err(PivError::backend)?;
         Self::from_connection(Box::new(connection))

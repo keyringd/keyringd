@@ -13,5 +13,11 @@ pub use approval_mode::ApprovalMode;
 pub use authenticator_control::AuthenticatorControl;
 pub use authenticators::Authenticators;
 pub use hybrid_phone::HybridPhone;
+#[cfg(target_os = "linux")]
+pub use linux::PivReader;
 pub(crate) use usb_connection::UsbConnection;
 pub use usb_security_key::UsbSecurityKey;
+#[cfg(not(target_os = "linux"))]
+mod piv_reader;
+#[cfg(not(target_os = "linux"))]
+pub use piv_reader::PivReader;

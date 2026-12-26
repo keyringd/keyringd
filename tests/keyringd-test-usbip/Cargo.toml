@@ -6,6 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+yubikit.workspace = true
 futures-util.workspace = true
 rcgen = { workspace = true, features = ["crypto", "ring", "pem"] }
 time.workspace = true

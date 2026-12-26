@@ -52,6 +52,15 @@ pub(crate) fn run() -> anyhow::Result<()> {
     crate::system::open_ssh::FIXTURE_SSH_CONFIG
         .set(state_directory.join(".ssh/config"))
         .map_err(|_| anyhow::anyhow!("fixture SSH configuration already initialized"))?;
+    let reader = state_directory.join("piv-reader");
+    if reader.try_exists()? {
+        let address = std::fs::read_to_string(reader)?.parse()?;
+        keyringd_piv::PivClient::install_test_reader(move || {
+            let connection = keyringd_test_usbip::UsbIpCcidConnection::open(address)
+                .map_err(|e| keyringd_piv::PivError::Backend(e.into()))?;
+            Ok(Box::new(connection))
+        });
+    }
     let original_socket = state_directory.join("original-agent.sock");
     crate::system::open_ssh::FIXTURE_AGENT_SOCKET
         .set(original_socket)

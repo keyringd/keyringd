@@ -103,6 +103,7 @@ impl SystemTestApplication for MacosSystemTestApplication {
                 configuration.test_fido_mode,
                 configuration.accept_remote_hybrid_advertisements,
                 configuration.device_key_unavailable,
+                configuration.piv_reader,
             )?);
             Ok(())
         }

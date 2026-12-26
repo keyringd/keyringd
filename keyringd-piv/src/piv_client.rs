@@ -12,10 +12,39 @@ use yubikit::{
 /// Entry point for USB PIV device discovery.
 pub struct PivClient;
 
+#[cfg(feature = "test-support")]
+type TestReader = dyn Fn() -> Result<Box<dyn yubikit::smartcard::SmartCardConnection + Send>, PivError>
+    + Send
+    + Sync;
+
+#[cfg(feature = "test-support")]
+pub(crate) static TEST_READER: std::sync::OnceLock<Box<TestReader>> = std::sync::OnceLock::new();
+
 impl PivClient {
+    /// Isolate a dedicated system-test process from the host's physical readers.
+    #[cfg(feature = "test-support")]
+    pub fn install_test_reader(
+        reader: impl Fn() -> Result<Box<dyn yubikit::smartcard::SmartCardConnection + Send>, PivError>
+        + Send
+        + Sync
+        + 'static,
+    ) {
+        assert!(
+            TEST_READER.set(Box::new(reader)).is_ok(),
+            "test reader already installed"
+        );
+    }
+
     /// Scan USB YubiKeys without prompting for a PIN.
     /// A failed probe affects only that device.
     pub fn scan_devices() -> Result<PivDeviceScanResult, PivError> {
+        #[cfg(feature = "test-support")]
+        if TEST_READER.get().is_some() {
+            return Ok(PivDeviceScanResult {
+                devices: vec![PivDevice::probe("Test CCID reader".into())?],
+                ..Default::default()
+            });
+        }
         let readers = match list_readers() {
             Ok(readers) => readers,
             Err(PcscError::Pcsc(pcsc::Error::NoService | pcsc::Error::ServiceStopped)) => vec![],
