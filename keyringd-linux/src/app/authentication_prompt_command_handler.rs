@@ -223,6 +223,9 @@ impl AuthenticationPromptCommandHandler {
                     ),
                 ));
             }
+            KeyOperationCommand::RejectStalePin(response) => {
+                let _ = response.send(None);
+            }
             KeyOperationCommand::AnswerPin { value, response } => {
                 self.close_active_prompt();
                 let _ = response.send(value);

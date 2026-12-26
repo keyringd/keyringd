@@ -26,13 +26,10 @@ pub struct KeyOperationCoordinator {
 
 impl PivInteractionHandler for KeyOperationCoordinator {
     fn request_pin(&self, request: keyringd_piv::PinInteraction) -> Result<PivPin, PivError> {
-        let mut reason =
-            String::from("Enter the PIV PIN for your YubiKey, then touch it when it flashes.");
-        if request.warn_about_factory_defaults() {
-            reason.push_str(" Some PIV credentials still use factory defaults. You can change them in Yubico Authenticator.");
-        }
-        let input =
-            self.request_piv_pin_input(request.id(), SecurityKeyPinPrompt::Piv { reason })?;
+        let prompt = SecurityKeyPinPrompt::Piv {
+            warn_about_factory_defaults: request.warn_about_factory_defaults(),
+        };
+        let input = self.request_piv_pin_input(request.id(), prompt)?;
         Ok(PivPin::new(&input)?)
     }
 

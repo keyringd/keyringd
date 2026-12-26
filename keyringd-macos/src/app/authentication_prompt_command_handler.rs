@@ -95,6 +95,9 @@ impl AuthenticationPromptCommandHandler {
                 prompt,
                 response,
             } => self.request_pin(request_id, prompt, response, source_flow),
+            KeyOperationCommand::RejectStalePin(response) => {
+                let _ = response.send(None);
+            }
             KeyOperationCommand::AnswerPin { value, response } => {
                 let _ = response.send(value);
             }

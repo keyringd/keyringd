@@ -157,6 +157,9 @@ impl ProfileSetupWindowCommandHandler {
                 use keyringd_ui_core::key_operation::KeyOperationCommand;
                 match command {
                     KeyOperationCommand::CloseOperationStatus => {}
+                    KeyOperationCommand::RejectStalePin(response) => {
+                        let _ = response.send(None);
+                    }
                     KeyOperationCommand::AnswerPin { value, response }
                     | KeyOperationCommand::AnswerDeviceKeyPassword { value, response } => {
                         let _ = response.send(value);
