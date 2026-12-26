@@ -17,7 +17,7 @@ required-features = ["test-support"]
 # UI tests only. Adds the fixture entry point that shows the product UI with
 # test backends, plus the in-process accessibility driver it is operated by.
 # Never enabled for a distributed build.
-test-support = ["dep:keyringd-testkit", "keyringd-core/test-support", "keyringd-ui-core/test-support", "dep:keyringd-test-usbip", "keyringd-fido-client/test-support"]
+test-support = ["dep:keyringd-piv", "keyringd-piv/test-support", "dep:keyringd-testkit", "keyringd-core/test-support", "keyringd-ui-core/test-support", "dep:keyringd-test-usbip", "keyringd-fido-client/test-support"]
 
 [dependencies]
 futures-util.workspace = true
@@ -53,6 +53,7 @@ libc.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
+keyringd-piv = { path = "../keyringd-piv", optional = true }
 keyringd-test-usbip = { path = "../tests/keyringd-test-usbip", optional = true }
 keyringd-testkit = { path = "../tests/keyringd-testkit", optional = true }
 

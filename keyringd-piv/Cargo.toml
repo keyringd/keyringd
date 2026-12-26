@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+test-support = []
+
 [dependencies]
 pcsc.workspace = true
 thiserror.workspace = true
@@ -16,9 +19,10 @@ anyhow.workspace = true
 getrandom.workspace = true
 sha2.workspace = true
 x509-cert.workspace = true
-yubikit.workspace = true
+yubikit = { workspace = true, features = ["pcsc", "hid"] }
 zeroize.workspace = true
 
 [dev-dependencies]
+keyringd-test-piv = { path = "../tests/keyringd-test-piv" }
 aes.workspace = true
 keyringd-testkit = { path = "../tests/keyringd-testkit" }

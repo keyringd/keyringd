@@ -17,7 +17,7 @@ use super::UsbIpAttachment;
 use crate::environment::testbed::{ContainerCommand, TestbedExecutionRequest};
 
 /// Privileged USB/IP imports owned by the case's live fixture connection.
-/// The authenticator itself remains owned by the unprivileged common fixture.
+/// FIDO devices use the shared fixture. Each PIV case owns its card across imports.
 pub(crate) struct UsbIpBroker {
     socket: PathBuf,
     _directory: tempfile::TempDir,
@@ -148,6 +148,7 @@ fn serve(
     let client = AuthenticatorServerClient::from_endpoint(&request.authenticator_control_url)?;
     let mut owner = None;
     let mut attachment = None;
+    let mut card = None;
     let mut line = String::new();
     let result = (|| -> Result<()> {
         while !stop.load(Ordering::SeqCst) {
@@ -170,7 +171,6 @@ fn serve(
                 let id = command["id"]
                     .as_str()
                     .context("USB/IP request is missing authenticator id")?;
-                let key = client.authenticator(id)?;
                 if let Some(owner) = &owner {
                     ensure!(
                         owner == id,
@@ -196,14 +196,31 @@ fn serve(
                             }
                         }
                         if attachment.is_none() {
-                            let info = runtime.block_on(key.info())?;
-                            let imported = UsbIpAttachment::attach(
-                                stop,
-                                "127.0.0.1",
-                                &info.bus_id,
-                                Arc::clone(pending_removals),
-                            )?;
-                            imported.allow_e2e_user(request.owner_uid, request.owner_gid)?;
+                            let imported = if id == "piv" {
+                                let device = card.get_or_insert_with(|| {
+                                    Arc::new(keyringd_test_piv::VirtualYubiKey::new(
+                                        super::usb_ip_attachment::PIV_SERIAL,
+                                    ))
+                                });
+                                let reader = keyringd_test_usbip_server::Server::start()?;
+                                reader.attach(1, device.clone())?;
+                                UsbIpAttachment::attach(
+                                    stop,
+                                    "1-1",
+                                    Some(reader),
+                                    Arc::clone(pending_removals),
+                                )?
+                            } else {
+                                let info = runtime.block_on(client.authenticator(id)?.info())?;
+                                let imported = UsbIpAttachment::attach(
+                                    stop,
+                                    &info.bus_id,
+                                    None,
+                                    Arc::clone(pending_removals),
+                                )?;
+                                imported.allow_e2e_user(request.owner_uid, request.owner_gid)?;
+                                imported
+                            };
                             crate::util::command::require_success(
                                 "dynamic USB authenticator bind",
                                 "machinectl",
@@ -211,14 +228,23 @@ fn serve(
                                     "--mkdir".to_owned(),
                                     "bind".to_owned(),
                                     request.machine.clone(),
-                                    imported.hidraw().display().to_string(),
-                                    imported.hidraw().display().to_string(),
+                                    imported.node().display().to_string(),
+                                    imported.node().display().to_string(),
                                 ],
                                 Path::new("/"),
                             )?;
                             attachment = Some((imported, true));
+                            let device = &attachment.as_ref().unwrap().0;
+                            if device.is_reader() {
+                                start_reader(request, device)?;
+                            }
                         }
-                        Ok(json!({"hidraw": attachment.as_ref().unwrap().0.hidraw()}))
+                        let device = &attachment.as_ref().unwrap().0;
+                        if device.is_reader() {
+                            Ok(json!({"ccid":device.node()}))
+                        } else {
+                            Ok(json!({"hidraw":device.node()}))
+                        }
                     }
                     Some("detach") => {
                         disconnect(&mut attachment, request)?;
@@ -246,6 +272,36 @@ fn serve(
     result.and(cleanup)
 }
 
+fn start_reader(request: &TestbedExecutionRequest, device: &UsbIpAttachment) -> Result<()> {
+    let container = ContainerCommand::new(&request.machine, request.owner_uid, request.owner_gid);
+    container.run_as_root(
+        "allow the test user to access PC/SC",
+        [
+            "install",
+            "-D",
+            "-m",
+            "0644",
+            "/workspace/tests/keyringd-system-tests-linux-runner/testbed/49-keyringd-pcsc.rules",
+            "/etc/polkit-1/rules.d/49-keyringd-pcsc.rules",
+        ],
+    )?;
+    container.run_as_root(
+        "assign the virtual CCID reader to pcscd",
+        [
+            "sh",
+            "-ec",
+            "if id pcscd >/dev/null 2>&1; then chown pcscd \"$1\"; fi",
+            "sh",
+            device.node().to_str().context("non-UTF8 CCID path")?,
+        ],
+    )?;
+    container.run_as_root(
+        "rescan the virtual CCID reader",
+        ["systemctl", "restart", "pcscd.service"],
+    )?;
+    Ok(())
+}
+
 fn disconnect(
     attachment: &mut Option<(UsbIpAttachment, bool)>,
     request: &TestbedExecutionRequest,
@@ -254,16 +310,27 @@ fn disconnect(
         return Ok(());
     };
     if *bound {
-        ContainerCommand::new(&request.machine, request.owner_uid, request.owner_gid)
-            .run_as_root_with_timeout(
-                "dynamic USB authenticator unbind",
-                Duration::from_secs(5),
-                [
-                    "umount",
-                    "--",
-                    imported.hidraw().to_str().context("non-UTF8 hidraw path")?,
-                ],
+        let container =
+            ContainerCommand::new(&request.machine, request.owner_uid, request.owner_gid);
+        if imported.is_reader() {
+            container.run_as_root_with_timeout(
+                "release the test reader",
+                Duration::from_secs(8),
+                ["systemctl", "stop", "pcscd.socket", "pcscd.service"],
             )?;
+        }
+        container.run_as_root_with_timeout(
+            "dynamic USB authenticator unbind",
+            Duration::from_secs(5),
+            [
+                "umount",
+                "--",
+                imported
+                    .node()
+                    .to_str()
+                    .context("non-UTF8 USB device path")?,
+            ],
+        )?;
         *bound = false;
     }
     imported.detach()?;

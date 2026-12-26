@@ -46,6 +46,10 @@ serde = { workspace = true, features = ["derive"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+keyringd-test-piv = { path = "../keyringd-test-piv" }
+keyringd-test-usbip-server = { path = "../keyringd-test-usbip-server" }
+
 [target.'cfg(target_os = "windows")'.dependencies]
 tokio = { workspace = true, features = ["rt", "time"] }
 serde = { workspace = true, features = ["derive"] }

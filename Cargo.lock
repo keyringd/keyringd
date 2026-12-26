@@ -2539,6 +2539,7 @@ dependencies = [
  "keyringd-core",
  "keyringd-fido",
  "keyringd-fido-client",
+ "keyringd-piv",
  "keyringd-ssh-agent-protocol",
  "keyringd-test-usbip",
  "keyringd-testkit",
@@ -2574,6 +2575,7 @@ dependencies = [
  "anyhow",
  "ecdsa",
  "getrandom 0.4.4",
+ "keyringd-test-piv",
  "keyringd-testkit",
  "p256",
  "p384",
@@ -2613,7 +2615,9 @@ dependencies = [
  "gethostname",
  "image",
  "keyringd-core",
+ "keyringd-test-piv",
  "keyringd-test-usbip",
+ "keyringd-test-usbip-server",
  "keyringd-testkit",
  "keyringd-ui-core",
  "serde",
@@ -2632,7 +2636,9 @@ version = "0.7.4"
 dependencies = [
  "anyhow",
  "ctrlc",
+ "keyringd-test-piv",
  "keyringd-test-usbip",
+ "keyringd-test-usbip-server",
  "keyringd-testkit",
  "serde_json",
  "sha2",
@@ -2684,6 +2690,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "keyringd-test-piv"
+version = "0.7.4"
+dependencies = [
+ "aes",
+ "anyhow",
+ "ecdsa",
+ "getrandom 0.4.4",
+ "keyringd-test-usbip-server",
+ "p256",
+ "p384",
+ "yubikit",
+]
+
+[[package]]
 name = "keyringd-test-usbip"
 version = "0.7.4"
 dependencies = [
@@ -2702,6 +2722,16 @@ dependencies = [
  "time",
  "tokio",
  "tokio-tungstenite",
+ "yubikit",
+]
+
+[[package]]
+name = "keyringd-test-usbip-server"
+version = "0.7.4"
+dependencies = [
+ "anyhow",
+ "keyringd-testkit",
+ "tokio",
 ]
 
 [[package]]
@@ -2769,7 +2799,9 @@ dependencies = [
  "keyringd-core",
  "keyringd-fido",
  "keyringd-fido-client",
+ "keyringd-piv",
  "keyringd-ssh-agent-protocol",
+ "keyringd-test-usbip",
  "keyringd-testkit",
  "keyringd-ui-core",
  "krates",

@@ -73,6 +73,7 @@ jobs:
           -p keyringd-fido-client
           -p keyringd-test-authenticator
           -p keyringd-test-usbip
+          -p keyringd-test-usbip-server
           -p keyringd-testkit
           -p keyringd-ssh-agent-protocol
           -p keyringd-ui-core
@@ -141,6 +142,7 @@ jobs:
           -p keyringd-fido-client
           -p keyringd-test-authenticator
           -p keyringd-test-usbip
+          -p keyringd-test-usbip-server
           -p keyringd-testkit
           -p keyringd-ssh-agent-protocol
           -p keyringd-ui-core
@@ -265,6 +267,7 @@ jobs:
           -p keyringd-fido-client
           -p keyringd-test-authenticator
           -p keyringd-test-usbip
+          -p keyringd-test-usbip-server
           -p keyringd-testkit
           -p keyringd-ssh-agent-protocol
           -p keyringd-ui-core

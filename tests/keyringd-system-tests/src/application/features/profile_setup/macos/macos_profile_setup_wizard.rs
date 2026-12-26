@@ -72,7 +72,13 @@ impl ProfileSetupWizardDriver for MacosProfileSetupWizard<'_> {
         })
     }
     fn passkey_selection_page(&mut self) -> Result<Self::PasskeySelectionPage<'_>> {
-        self.driver.wait_value(HEADING, "Choose Passkey")?;
+        self.driver
+            .wait_until(HEADING, "to show the Roaming Key choices", |e| {
+                matches!(
+                    e.value.as_deref(),
+                    Some("Choose Passkey" | "Choose a PIV key")
+                )
+            })?;
         self.driver.wait_for("profile-setup.credential.0")?;
         Ok(PasskeySelectionPage {
             driver: self.driver.in_window(HEADING),

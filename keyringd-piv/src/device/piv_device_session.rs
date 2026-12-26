@@ -19,6 +19,10 @@ pub struct PivDeviceSession {
 
 impl PivDeviceSession {
     pub(super) fn open(reader: &str) -> Result<Self, PivError> {
+        #[cfg(feature = "test-support")]
+        if let Some(connect) = crate::piv_client::TEST_READER.get() {
+            return Self::from_connection(connect()?);
+        }
         // Hold exclusive access across inspection and generation. Do not fall back to shared access.
         let connection = PcscSmartCardConnection::new(reader, true).map_err(PivError::backend)?;
         Self::from_connection(Box::new(connection))
@@ -137,6 +141,40 @@ impl PivDeviceSession {
 
 #[cfg(test)]
 mod tests {
+    struct TestPin;
+
+    impl PivInteractionHandler for TestPin {
+        fn request_pin(&self, _: crate::PinInteraction) -> Result<PivPin, PivError> {
+            Ok(PivPin::new("654321")?)
+        }
+
+        fn request_new_pin(&self, _: crate::NewPinInteraction) -> Result<PivPin, PivError> {
+            Ok(PivPin::new("654321")?)
+        }
+    }
+
+    keyringd_testkit::scenario! {
+        group "Virtual PIV card" {
+            case "Enroll two keys on the same YubiKit session" {
+                verify "recover both certificates and verify each signature" {
+                    let mut session = PivDeviceSession::from_connection(
+                        Box::new(keyringd_test_piv::Card::new(42))
+                    ).unwrap();
+                    let cancel = CancellationToken::new();
+                    for algorithm in [PivKeyAlgorithm::EccP256, PivKeyAlgorithm::EccP384] {
+                        session.create_key(algorithm, &TestPin, &cancel).unwrap();
+                    }
+                    let keys = session.list_keys().unwrap();
+                    assert_eq!(keys.len(), 2);
+                    for (key, _) in keys {
+                        let signature = session.sign(&key, b"message", &TestPin, &cancel).unwrap();
+                        key.verify(b"message", &signature).unwrap();
+                    }
+                }
+            }
+        }
+    }
+
     use super::*;
     use p256::elliptic_curve::sec1::ToSec1Point;
     use yubikit::core::{Connection, Transport};

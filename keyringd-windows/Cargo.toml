@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-test-support = ["keyringd-ui-core/test-support", "keyringd-core/test-support", "keyringd-fido-client/test-support"]
+test-support = ["dep:keyringd-piv", "dep:keyringd-test-usbip", "keyringd-ui-core/test-support", "keyringd-core/test-support", "keyringd-fido-client/test-support"]
 
 [[bin]]
 name = "keyringd-windows-ui-test-app"
@@ -17,6 +17,8 @@ name = "keyringd"
 path = "src/main.rs"
 
 [dependencies]
+keyringd-test-usbip = { path = "../tests/keyringd-test-usbip", optional = true }
+keyringd-piv = { path = "../keyringd-piv", features = ["test-support"], optional = true }
 keyringd-core = { path = "../keyringd-core" }
 keyringd-ui-core = { path = "../keyringd-ui-core" }
 keyringd-fido = { path = "../keyringd-fido" }

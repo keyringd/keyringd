@@ -51,4 +51,7 @@ impl super::super::ProfileSetupInteractionPageDriver for LinuxProfileSetupIntera
             session: self.session.clone(),
         })
     }
+    fn enter_piv_pin(&mut self, value: &str, new_pin: bool) -> Result<()> {
+        self.pin_view()?.enter_piv(value, new_pin)
+    }
 }

@@ -4,6 +4,12 @@ This host runner installs the Linux package in an isolated systemd-nspawn enviro
 
 The runner builds one `scenarios` executable from `keyringd-system-tests` and filters and reconciles results for shared and Linux-specific cases. The crate keeps UI operation types under `src/application/features/<feature>/linux/` and test environment ownership under `src/environment/linux/`.
 
+## Run the PIV setup scenario
+
+Run `cargo linux-system-test-with-report --distribution ubuntu --filter profile_setup::piv` from the workspace root after preparing the host.
+
+The host broker imports a virtual CCID reader over loopback USB/IP and mounts its USB device node inside the test container. The container runs its own pcscd and grants the test user access through a local polkit rule. The installed application uses its normal PC/SC and YubiKit code. The virtual card starts with factory settings and simulates touch automatically. No physical security key is required.
+
 ## Prepare a host
 
 On Ubuntu Host, prepare the following: Requires a Linux environment that can handle systemd-nspawn and USB/IP, sudo, Rust, and JDK.

@@ -27,7 +27,7 @@ impl LinuxUsbConnection {
         })
     }
 
-    fn request(&mut self, op: &str) -> Result<Value> {
+    pub(super) fn request(&mut self, op: &str) -> Result<Value> {
         if self.stream.is_none() {
             let stream = UnixStream::connect(&self.socket).with_context(|| {
                 format!("connect to Linux USB/IP control {}", self.socket.display())

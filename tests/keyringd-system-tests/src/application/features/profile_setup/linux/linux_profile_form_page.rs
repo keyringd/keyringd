@@ -2,7 +2,13 @@ use crate::application::platform::linux::{ELEMENT_TIMEOUT, UiDriver};
 use anyhow::Result;
 use tokio::runtime::Runtime;
 
-const SUBMIT_LABELS: [&str; 4] = ["Next", "Show QR Code", "Try again", "Create Device Key"];
+const SUBMIT_LABELS: [&str; 5] = [
+    "Next",
+    "Show QR Code",
+    "Try again",
+    "Create Device Key",
+    "Create PIV Key",
+];
 
 pub struct LinuxProfileFormPage<'a> {
     pub(crate) runtime: &'a Runtime,
