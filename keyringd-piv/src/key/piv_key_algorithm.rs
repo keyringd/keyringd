@@ -1,9 +1,8 @@
 use sha2::{Digest, Sha256, Sha384};
 use yubikit::piv::{HashAlgorithm, KeyType};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PivKeyAlgorithm {
-    #[default]
     EccP256,
     EccP384,
 }

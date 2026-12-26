@@ -1310,7 +1310,7 @@ mod tests {
                     assert_eq!(state.submit_label(), "Create PIV Key");
                     assert!(state.guidance().contains("stays on the YubiKey"));
                     assert!(matches!(state.update(Input::SetupRequested.into()),Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest{roaming_key:RoamingKeySetup::CreatePiv{algorithm:keyringd_core::model::roaming_key::PivKeyAlgorithm::EccP384},..}))));
-                    use keyringd_core::application::PivWaitReason::*;
+                    use keyringd_core::service::PivWaitReason::*;
                     for (reason, instruction) in [(NotConnected, "Connect"), (Multiple, "Unplug"), (Disabled, "Enable"), (Unsupported, "Use"), (Unavailable, "Close")] {
                         state.update(ProfileSetupWindowEvent::Progressed(ProfileSetupProgress::WaitingForPiv { reason }));
                         assert!(state.roaming_key_selection().is_none());
@@ -1367,7 +1367,7 @@ mod tests {
                     state.update(Input::UsbMethodSelected(UsbKeyMethod::Piv).into());
                     assert!(matches!(state.update(Input::SetupRequested.into()), Some(ProfileSetupWindowCommand::Start(_))));
                     state.update(ProfileSetupWindowEvent::Progressed(ProfileSetupProgress::WaitingForPiv {
-                        reason: keyringd_core::application::PivWaitReason::NotConnected,
+                        reason: keyringd_core::service::PivWaitReason::NotConnected,
                     }));
                     let id = request_id(3);
                     state.update(ProfileSetupWindowEvent::PinRequested {

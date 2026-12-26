@@ -18,7 +18,7 @@ pub enum ProfileSetupInteractionPresentation {
         status: &'static str,
     },
     WaitingForPiv {
-        reason: keyringd_core::application::PivWaitReason,
+        reason: keyringd_core::service::PivWaitReason,
         status: &'static str,
     },
     WaitingForAuthenticator {

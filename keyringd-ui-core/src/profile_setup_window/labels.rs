@@ -1,6 +1,7 @@
 use crate::text;
 use crate::text::PROFILE_SETUP_REGISTRATION_REQUIRED as REGISTRATION_REQUIRED;
-use keyringd_core::application::{PivWaitReason, ProfileSetupProgress};
+use keyringd_core::application::ProfileSetupProgress;
+use keyringd_core::service::PivWaitReason;
 
 pub(super) fn piv_wait_message(reason: PivWaitReason) -> (&'static str, &'static str) {
     match reason {

@@ -1,9 +1,7 @@
 use super::fixture::*;
 use super::signature_algorithms::userauth;
-use crate::application::PivWaitReason;
 use crate::model::roaming_key::{PivKey, PivKeyAlgorithm, RoamingKey};
-use crate::service::PivKeyCreationResult;
-use crate::service::PivService;
+use crate::service::{PivKeyCreationResult, PivService, PivWaitReason};
 use keyringd_piv::{PivError, PivPublicKey, PivSignature};
 use keyringd_ssh_agent_protocol::SshAgentSignRequest;
 use p256::ecdsa::signature::Signer;
