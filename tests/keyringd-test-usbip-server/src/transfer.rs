@@ -1,4 +1,4 @@
-use crate::device::Export;
+use crate::export::Export;
 use anyhow::{Result, ensure};
 use std::time::Duration;
 use tokio::{
@@ -23,22 +23,22 @@ impl Transfer {
         let mut next = Box::pin(Self::read(&mut input));
         loop {
             tokio::select! {
-                frame=&mut next=>{
-                    let (transfer,unlink)=frame?;
+                frame = &mut next => {
+                    let (transfer, unlink) = frame?;
                     drop(next);
-                    next=Box::pin(Self::read(&mut input));
-                    if let Some(target)=unlink {
-                        let status=if let Some(index)=pending.iter().position(|t|t.seq==target) {
+                    next = Box::pin(Self::read(&mut input));
+                    if let Some(target) = unlink {
+                        let status = if let Some(index) = pending.iter().position(|t| t.seq == target) {
                             pending.remove(index);
                             -104 // ECONNRESET
-                        } else {0};
-                        output.write_all(&transfer.reply(4,status,&[])).await?;
+                        } else { 0 };
+                        output.write_all(&transfer.reply(4, status, &[])).await?;
                     } else {
-                        ensure!(pending.len()<256,"too many outstanding transfers");
+                        ensure!(pending.len() < 256, "too many outstanding transfers");
                         pending.push(transfer);
                     }
                 }
-                _=tokio::time::sleep(Duration::from_millis(10)),if !pending.is_empty()=>{}
+                _ = tokio::time::sleep(Duration::from_millis(10)), if !pending.is_empty() => {}
             }
             let mut blocked = [false; 256];
             let mut index = 0;
@@ -79,7 +79,8 @@ impl Transfer {
         } else {
             word(24) as usize
         };
-        ensure!(length <= 65536);
+        // libccid posts 65,556-byte IN buffers. Only OUT allocates a payload here.
+        ensure!(word(12) == 1 || length <= 65536);
         let ep = (word(16) | word(12) << 7) as u8;
         let mut data = vec![0; if ep & 128 == 0 { length } else { 0 }];
         input.read_exact(&mut data).await?;

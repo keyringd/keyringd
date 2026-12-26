@@ -2689,8 +2689,10 @@ name = "keyringd-test-piv"
 version = "0.7.4"
 dependencies = [
  "aes",
+ "anyhow",
  "ecdsa",
  "getrandom 0.4.4",
+ "keyringd-test-usbip-server",
  "p256",
  "p384",
  "yubikit",

@@ -28,6 +28,7 @@ pub struct Card {
     verified: bool,
     admin: bool,
     witness: Option<[u8; 16]>,
+    put_data: Vec<u8>,
 }
 
 impl Card {
@@ -43,12 +44,14 @@ impl Card {
             verified: false,
             admin: false,
             witness: None,
+            put_data: Vec::new(),
         }
     }
     pub fn reset_session(&mut self) {
         self.verified = false;
         self.admin = false;
         self.witness = None;
+        self.put_data.clear();
     }
     pub fn transmit(&mut self, apdu: &[u8]) -> (Vec<u8>, u16) {
         match self.execute(apdu) {
@@ -58,7 +61,7 @@ impl Card {
     }
 
     fn execute(&mut self, apdu: &[u8]) -> Result<Vec<u8>, u16> {
-        let [_, ins, param, id, rest @ ..] = apdu else {
+        let [cla, ins, param, id, rest @ ..] = apdu else {
             return Err(INVALID);
         };
         let data = match rest {
@@ -67,6 +70,21 @@ impl Card {
                 .get(..u16::from_be_bytes([*hi, *lo]) as usize)
                 .ok_or(INVALID)?,
             [len, tail @ ..] => tail.get(..*len as usize).ok_or(INVALID)?,
+        };
+        // PC/SC can split certificate writes into chained short APDUs.
+        let mut chained = std::mem::take(&mut self.put_data);
+        let data = if *ins == 0xdb && (*cla & 0x10 != 0 || !chained.is_empty()) {
+            if !self.admin || chained.len() + data.len() > 8192 {
+                return Err(DENIED);
+            }
+            chained.extend_from_slice(data);
+            if *cla & 0x10 != 0 {
+                self.put_data = chained;
+                return Ok(vec![]);
+            }
+            &chained[..]
+        } else {
+            data
         };
         let id = *id;
         match (*ins, id) {
