@@ -29,14 +29,14 @@ static PASSKEY_CHOICES: &[SignatureChoice] = &[
 static PIV_CHOICES: &[SignatureChoice] = &[
     SignatureChoice {
         value: SignatureSettings::Piv(PivKeyAlgorithm::EccP256),
-        label: "PIV · P-256",
-        description: "ecdsa-sha2-nistp256 · Check that your SSH servers accept P-256 CA signatures.",
+        label: text::SETUP_CA_PIV_P256,
+        description: text::SETUP_CA_PIV_P256_HELP,
         identifier: "profile-setup.ca-p256",
     },
     SignatureChoice {
         value: SignatureSettings::Piv(PivKeyAlgorithm::EccP384),
-        label: "PIV · P-384",
-        description: "ecdsa-sha2-nistp384 · Requires P-384 support on your YubiKey and SSH servers.",
+        label: text::SETUP_CA_PIV_P384,
+        description: text::SETUP_CA_PIV_P384_HELP,
         identifier: "profile-setup.ca-p384",
     },
 ];

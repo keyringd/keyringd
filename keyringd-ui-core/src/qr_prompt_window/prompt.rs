@@ -7,8 +7,8 @@ pub fn heading(purpose: &AuthenticatorPromptPurpose) -> &'static str {
         return step.heading();
     }
     match purpose {
-        AuthenticatorPromptPurpose::CreatePiv => "Create a PIV key",
-        AuthenticatorPromptPurpose::ApproveWithPiv => "Approve this computer",
+        AuthenticatorPromptPurpose::CreatePiv => text::SETUP_CREATE_PIV_HEADING,
+        AuthenticatorPromptPurpose::ApproveWithPiv => text::SECURITY_KEY_AUTHORIZE_HEADING,
         AuthenticatorPromptPurpose::DeviceKeyProtectionChange { .. } => {
             text::QR_PROMPT_PROTECTION_HEADING
         }
@@ -25,12 +25,8 @@ pub fn description(purpose: &AuthenticatorPromptPurpose) -> String {
         return step.description().into();
     }
     match purpose {
-        AuthenticatorPromptPurpose::CreatePiv => {
-            "Keep the YubiKey connected until its recovery certificate is saved.".into()
-        }
-        AuthenticatorPromptPurpose::ApproveWithPiv => {
-            "Use your YubiKey to sign this computer’s Device Key certificate.".into()
-        }
+        AuthenticatorPromptPurpose::CreatePiv => text::SETUP_CREATE_PIV_DESCRIPTION.into(),
+        AuthenticatorPromptPurpose::ApproveWithPiv => text::SETUP_APPROVE_PIV_DESCRIPTION.into(),
         AuthenticatorPromptPurpose::DeviceKeyProtectionChange { profile_name } => format!(
             "Scan this QR code with the phone or tablet that contains the Passkey for “{profile_name}”. The Passkey must authorize the replacement Device Key before it can be used."
         ),

@@ -25,6 +25,12 @@ pub const TRUST_ENTRIES_TPM_KEY_DESCRIPTION: &str =
     "TPM-backed key for this PC. Its entry changes when the Device Key is replaced.";
 pub const TRUST_ENTRIES_SECURE_ENCLAVE_KEY_DESCRIPTION: &str =
     "Secure Enclave key for this Mac. Its entry changes when the Device Key is replaced.";
+pub const TRUST_ENTRIES_PIV_TITLE: &str = "PIV Public Key";
+pub const TRUST_ENTRIES_DEVICE_AND_PIV_TITLE: &str = "Device + PIV Public Keys";
+pub const TRUST_ENTRIES_COPY_PIV: &str = "Copy PIV Public Key";
+pub const TRUST_ENTRIES_COPY_DEVICE_AND_PIV: &str = "Copy Device + PIV Public Keys";
+pub const TRUST_ENTRIES_PIV_COPIED: &str = "PIV Public Key copied";
+pub const TRUST_ENTRIES_DEVICE_AND_PIV_COPIED: &str = "Device and PIV Public Keys copied";
 pub const TRUST_ENTRIES_MENU_ACTION: &str = "Public Keys…";
 pub const TOAST_DISMISS: &str = "Dismiss notification";
 pub const SSH_CONNECTION_TEST_WINDOW_TITLE: &str = "Test SSH Connection";
@@ -107,6 +113,26 @@ pub const SETUP_USB_PIV: (&str, &str) = (
     YUBIKEY_PIV,
     "Use a PIV PIN and touch on a USB YubiKey with firmware 5.3 or later.",
 );
+pub const SETUP_PIV_NOT_CONNECTED: (&str, &str) = (
+    "Connect your YubiKey",
+    "Connect a USB YubiKey with PIV enabled to continue.",
+);
+pub const SETUP_PIV_MULTIPLE: (&str, &str) = (
+    "Multiple YubiKeys detected",
+    "Unplug all YubiKeys except the one you want to use.",
+);
+pub const SETUP_PIV_DISABLED: (&str, &str) = (
+    "PIV is disabled",
+    "Enable PIV for USB in Yubico Authenticator, then reconnect your YubiKey.",
+);
+pub const SETUP_PIV_UNSUPPORTED: (&str, &str) = (
+    "This key is not compatible",
+    "Use a YubiKey that supports PIV and runs firmware 5.3 or later, or go back and choose Passkey.",
+);
+pub const SETUP_PIV_UNAVAILABLE: (&str, &str) = (
+    "Cannot access your YubiKey",
+    "Close other apps using the key, check that the smart card service is running, then reconnect your YubiKey.",
+);
 pub const SETUP_USB: (&str, &str) = (
     "USB security key",
     "Use a Passkey or a PIV key on a connected security key.",
@@ -121,6 +147,12 @@ pub const SETUP_CA_P384: &str = "Passkey · P-384";
 pub const SETUP_CA_DEFAULT_HELP: &str =
     "sk-ecdsa-sha2-nistp256@openssh.com · Default for broad compatibility.";
 pub const SETUP_CA_P384_HELP: &str = "sk-ecdsa-sha2-nistp384@openssh.com · Check SK P-384 support on your authenticator and every SSH server.";
+pub const SETUP_CA_PIV_P256: &str = "PIV · P-256";
+pub const SETUP_CA_PIV_P256_HELP: &str =
+    "ecdsa-sha2-nistp256 · Check that your SSH servers accept P-256 CA signatures.";
+pub const SETUP_CA_PIV_P384: &str = "PIV · P-384";
+pub const SETUP_CA_PIV_P384_HELP: &str =
+    "ecdsa-sha2-nistp384 · Requires P-384 support on your YubiKey and SSH servers.";
 pub const SETUP_LOCAL_AUTH: &str = "Local authentication";
 pub const PROFILE_SETUP_ADVANCED_TITLE: &str = "Signature format";
 pub const PROFILE_SETUP_ADVANCED: &str = "Signature format…";
@@ -171,6 +203,17 @@ pub const PROFILE_SETUP_AUTHORIZE_NEW_DESCRIPTION: &str =
     "Your new Passkey will sign this computer’s Device Key. This is the final step.";
 pub const PROFILE_SETUP_AUTHORIZE_DESCRIPTION: &str =
     "Your Passkey will sign this computer’s Device Key. This is the final step.";
+pub const PROFILE_SETUP_PIV_GUIDANCE: &str =
+    "Your new key stays on the YubiKey even if you delete this Profile.";
+pub const PROFILE_SETUP_CREATE_PIV: &str = "Create PIV Key";
+pub const PROFILE_SETUP_CHOOSE_PIV: &str = "Choose a PIV key";
+pub const PROFILE_SETUP_CHOOSE_PIV_DESCRIPTION: &str =
+    "Choose the PIV key for the profile you want to recover.";
+pub const SETUP_CREATE_PIV_HEADING: &str = "Create a PIV key";
+pub const SETUP_CREATE_PIV_DESCRIPTION: &str =
+    "Keep the YubiKey connected until its recovery certificate is saved.";
+pub const SETUP_APPROVE_PIV_DESCRIPTION: &str =
+    "Use your YubiKey to sign this computer’s Device Key certificate.";
 pub const PROFILE_SETUP_PIN: &str = "PIN";
 pub const PROFILE_SETUP_CONFIRM_PIN: &str = "Confirm PIN";
 pub const PROFILE_SETUP_PIN_TITLE: &str = "Security Key PIN";
@@ -261,6 +304,20 @@ pub const REPLACE_DEVICE_KEY_CANCELLED: &str =
     "Replacement canceled. The current Device Key is unchanged.";
 pub const REPLACE_DEVICE_KEY_REPLACE: &str = "Replace";
 pub const REPLACE_DEVICE_KEY_RETRY: &str = "Try again";
+pub const PIN_PROMPT_SETUP_PIV: &str = "Set Up PIV";
+pub const PIN_PROMPT_NEW_PIV_HEADING: &str = "Set up PIV on your YubiKey";
+pub const PIN_PROMPT_PIV_HEADING: &str = "Enter your PIV PIN";
+pub const PIN_PROMPT_NEW_PIV_LABEL: &str = "New PIV PIN";
+pub const PIN_PROMPT_NEW_PIV_REASON: &str = "Choose 6–8 printable ASCII characters. This sets the PIN and recovery code (PUK) to the same value and protects the management key with your PIN for all PIV apps. If you forget it, you may lose access to your keys.";
+pub const PIN_PROMPT_PIV_REASON: &str =
+    "Enter the PIV PIN for your YubiKey, then touch it when it flashes.";
+pub const PIN_PROMPT_PIV_FACTORY_WARNING: &str = "Enter the PIV PIN for your YubiKey, then touch it when it flashes. Some PIV credentials still use factory defaults. You can change them in Yubico Authenticator.";
+pub const PIN_PROMPT_PIV_FORMAT: &str = "Use 6 to 8 printable ASCII characters.";
+pub const PIN_PROMPT_PIV_DEFAULT: &str = "Choose a PIN different from the default PIN and PUK.";
+pub const PIN_PROMPT_PIV_LENGTH: &str = "A PIV PIN can contain at most 8 bytes.";
+pub const PIN_PROMPT_FIDO_LENGTH: &str =
+    "The PIN does not meet the authenticator's length requirements.";
+pub const PIN_PROMPT_MISMATCH: &str = "PINs do not match.";
 pub const PIN_PROMPT_PIN_LABEL: &str = "PIN";
 pub const PIN_PROMPT_CONFIRM_PIN_LABEL: &str = "Confirm PIN";
 pub const PIN_PROMPT_PIN_REASON: &str = "Enter the PIN for this security key.";
@@ -317,6 +374,8 @@ pub const SECURITY_KEY_SETUP_ACTION: &str = "approve this setup step";
 
 pub const SECURITY_KEY_SSH_ACTION: &str = "approve this SSH operation";
 
+pub const SECURITY_KEY_PIV_TOUCH_HEADING: &str = "Touch your YubiKey";
+pub const SECURITY_KEY_PIV_TOUCH_DESCRIPTION: &str = "Touch your YubiKey when it flashes.";
 pub const SECURITY_KEY_CREATE_PIN: &str = "Enter your security key PIN to create the Passkey.";
 
 pub const SECURITY_KEY_AUTHORIZE_NEW_PIN: &str =

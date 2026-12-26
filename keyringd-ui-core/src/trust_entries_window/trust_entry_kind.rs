@@ -1,3 +1,5 @@
+use crate::text;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TrustEntryKind {
     CertificateAuthority,
@@ -13,8 +15,8 @@ impl TrustEntryKind {
         match self {
             Self::CertificateAuthority => "Certificate Authority Public Key",
             Self::DeviceKey => "Device Key Public Key",
-            Self::PivKey => "PIV Public Key",
-            Self::DeviceAndPiv => "Device + PIV Public Keys",
+            Self::PivKey => text::TRUST_ENTRIES_PIV_TITLE,
+            Self::DeviceAndPiv => text::TRUST_ENTRIES_DEVICE_AND_PIV_TITLE,
             Self::Passkey => "Passkey Public Key",
             Self::DeviceAndPasskey => "Device + Passkey Public Keys",
         }
@@ -23,8 +25,8 @@ impl TrustEntryKind {
         match self {
             Self::CertificateAuthority => "Copy Certificate Authority Public Key",
             Self::DeviceKey => "Copy Device Key Public Key",
-            Self::PivKey => "Copy PIV Public Key",
-            Self::DeviceAndPiv => "Copy Device + PIV Public Keys",
+            Self::PivKey => text::TRUST_ENTRIES_COPY_PIV,
+            Self::DeviceAndPiv => text::TRUST_ENTRIES_COPY_DEVICE_AND_PIV,
             Self::Passkey => "Copy Passkey Public Key",
             Self::DeviceAndPasskey => "Copy Device + Passkey Public Keys",
         }
@@ -33,8 +35,8 @@ impl TrustEntryKind {
         match self {
             Self::CertificateAuthority => "Certificate Authority Public Key copied",
             Self::DeviceKey => "Device Key Public Key copied",
-            Self::PivKey => "PIV Public Key copied",
-            Self::DeviceAndPiv => "Device and PIV Public Keys copied",
+            Self::PivKey => text::TRUST_ENTRIES_PIV_COPIED,
+            Self::DeviceAndPiv => text::TRUST_ENTRIES_DEVICE_AND_PIV_COPIED,
             Self::Passkey => "Passkey Public Key copied",
             Self::DeviceAndPasskey => "Device and Passkey Public Keys copied",
         }

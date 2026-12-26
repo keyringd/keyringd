@@ -1,6 +1,5 @@
 use super::{SignatureSettings, StepStatus};
 use super::{UsbKeyMethod, WizardPage, WizardSettings};
-#[cfg(test)]
 use crate::text;
 use keyringd_core::application::ProfileSetupFailure;
 use keyringd_core::application::{DeviceKeySetupConfig, RoamingKeyLocation};
@@ -205,7 +204,7 @@ impl ProfileSetupWindowState {
                 "Set up your Roaming Key"
             }
             WizardPage::Device => "Set up your Device Key",
-            WizardPage::Approval => "Approve this computer",
+            WizardPage::Approval => text::SECURITY_KEY_AUTHORIZE_HEADING,
             WizardPage::Done => "Profile created",
         }
     }
@@ -233,9 +232,7 @@ impl ProfileSetupWindowState {
             WizardPage::UsbMethod if !self.show_ca() => {
                 "Your existing key keeps its original signature format."
             }
-            WizardPage::UsbMethod if self.using_piv() => {
-                "Your new key stays on the YubiKey even if you delete this Profile."
-            }
+            WizardPage::UsbMethod if self.using_piv() => text::PROFILE_SETUP_PIV_GUIDANCE,
             WizardPage::UsbMethod => "Choose a key type that your SSH servers support.",
             WizardPage::Source if self.show_ca() => {
                 "You’ll need this device again to approve this computer. The new key stays on it even if you close setup."
@@ -419,9 +416,9 @@ impl ProfileSetupWindowState {
                 WizardPage::Source | WizardPage::UsbMethod | WizardPage::PhonePreparation
             )
         {
-            crate::text::PROFILE_SETUP_RETRY
+            text::PROFILE_SETUP_RETRY
         } else if self.page() == WizardPage::UsbMethod && self.using_piv() && self.show_ca() {
-            "Create PIV Key"
+            text::PROFILE_SETUP_CREATE_PIV
         } else if self.page() == WizardPage::PhonePreparation {
             "Show QR Code"
         } else {
@@ -467,17 +464,17 @@ impl ProfileSetupWindowState {
 
     pub fn selection_heading(&self) -> &'static str {
         if self.using_piv() {
-            "Choose a PIV key"
+            text::PROFILE_SETUP_CHOOSE_PIV
         } else {
-            crate::text::PROFILE_SETUP_CHOOSE_PASSKEY
+            text::PROFILE_SETUP_CHOOSE_PASSKEY
         }
     }
 
     pub fn selection_description(&self) -> &'static str {
         if self.using_piv() {
-            "Choose the PIV key for the profile you want to recover."
+            text::PROFILE_SETUP_CHOOSE_PIV_DESCRIPTION
         } else {
-            crate::text::PROFILE_SETUP_CHOOSE_PASSKEY_DESCRIPTION
+            text::PROFILE_SETUP_CHOOSE_PASSKEY_DESCRIPTION
         }
     }
 

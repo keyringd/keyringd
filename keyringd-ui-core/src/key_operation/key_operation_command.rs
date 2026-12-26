@@ -39,6 +39,8 @@ pub enum KeyOperationCommand {
         prompt: SecurityKeyPinPrompt,
         response: tokio::sync::oneshot::Sender<Option<String>>,
     },
+    /// Reply to the old request without dismissing the current prompt.
+    RejectStalePin(tokio::sync::oneshot::Sender<Option<String>>),
     AnswerPin {
         value: Option<String>,
         response: tokio::sync::oneshot::Sender<Option<String>>,

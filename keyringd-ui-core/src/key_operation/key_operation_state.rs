@@ -121,8 +121,7 @@ impl ComponentModel for KeyOperationState {
                 response,
             } => {
                 if self.pin_request != Some(request_id) {
-                    let _ = response.send(None);
-                    return None;
+                    return Some(KeyOperationCommand::RejectStalePin(response));
                 }
                 self.pin_request = None;
                 KeyOperationCommand::AnswerPin { value, response }
@@ -217,15 +216,16 @@ mod tests {
                         let mut state = KeyOperationState::default();
                         let (old, mut old_result) = request_pin(&mut state, first);
                         let (current, mut current_result) = request_pin(&mut state, current_id);
-                        assert!(
-                            state
-                                .update(KeyOperationEvent::PinAnswered {
-                                    request_id: first,
-                                    value: Some("old".into()),
-                                    response: old,
-                                })
-                                .is_none()
-                        );
+                        let Some(KeyOperationCommand::RejectStalePin(response)) =
+                            state.update(KeyOperationEvent::PinAnswered {
+                                request_id: first,
+                                value: Some("old".into()),
+                                response: old,
+                            })
+                        else {
+                            panic!("expected a command to reject the stale PIN");
+                        };
+                        response.send(None).unwrap();
                         assert_eq!(old_result.try_recv().unwrap(), None);
                         let Some(KeyOperationCommand::AnswerPin { value, response }) =
                             state.update(KeyOperationEvent::PinAnswered {
@@ -239,15 +239,16 @@ mod tests {
                         response.send(value).unwrap();
                         assert_eq!(current_result.try_recv().unwrap(), Some("current".into()));
                         let (response, mut duplicate) = tokio::sync::oneshot::channel();
-                        assert!(
-                            state
-                                .update(KeyOperationEvent::PinAnswered {
-                                    request_id: current_id,
-                                    value: Some("duplicate".into()),
-                                    response
-                                })
-                                .is_none()
-                        );
+                        let Some(KeyOperationCommand::RejectStalePin(response)) =
+                            state.update(KeyOperationEvent::PinAnswered {
+                                request_id: current_id,
+                                value: Some("duplicate".into()),
+                                response,
+                            })
+                        else {
+                            panic!("expected a command to reject the stale PIN");
+                        };
+                        response.send(None).unwrap();
                         assert_eq!(duplicate.try_recv().unwrap(), None);
                     }
                 }
@@ -267,15 +268,16 @@ mod tests {
                         let request_id = InteractionId::new(OperationId::new(1), 2).into();
                         let (response, mut receiver) = request_pin(&mut state, request_id);
                         state.update(terminal);
-                        assert!(
-                            state
-                                .update(KeyOperationEvent::PinAnswered {
-                                    request_id,
-                                    value: Some("late".into()),
-                                    response
-                                })
-                                .is_none()
-                        );
+                        let Some(KeyOperationCommand::RejectStalePin(response)) =
+                            state.update(KeyOperationEvent::PinAnswered {
+                                request_id,
+                                value: Some("late".into()),
+                                response,
+                            })
+                        else {
+                            panic!("expected a command to reject the stale PIN");
+                        };
+                        response.send(None).unwrap();
                         assert_eq!(receiver.try_recv().unwrap(), None);
                     }
                 }

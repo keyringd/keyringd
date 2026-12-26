@@ -154,6 +154,9 @@ impl AuthenticationPromptCommandHandler {
                     session.dismiss();
                 }
             }
+            KeyOperationCommand::RejectStalePin(response) => {
+                let _ = response.send(None);
+            }
             KeyOperationCommand::AnswerPin { value, response } => {
                 let _ = response.send(value);
             }
