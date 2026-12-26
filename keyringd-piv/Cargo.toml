@@ -20,5 +20,6 @@ yubikit.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+keyringd-test-piv = { path = "../tests/keyringd-test-piv" }
 aes.workspace = true
 keyringd-testkit = { path = "../tests/keyringd-testkit" }

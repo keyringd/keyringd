@@ -13,6 +13,7 @@ members = [
     "tests/keyringd-test-authenticator",
     "tests/keyringd-test-usbip",
     "tests/keyringd-test-usbip-server",
+    "tests/keyringd-test-piv",
     "tests/keyringd-system-tests",
     "tests/keyringd-system-tests-linux-runner",
     "tests/keyringd-system-tests-macos-runner",
@@ -34,6 +35,7 @@ default-members = [
     "tests/keyringd-test-authenticator",
     "tests/keyringd-test-usbip",
     "tests/keyringd-test-usbip-server",
+    "tests/keyringd-test-piv",
     "tests/keyringd-testkit",
     "tests/keyringd-testkit-macros",
 ]
