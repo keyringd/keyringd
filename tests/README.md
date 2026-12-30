@@ -37,6 +37,7 @@ The test modules are read from `mod.rs` to the regular `mod`, and the shared aux
 | --- | --- |
 | [test-authenticator](keyringd-test-authenticator/README.md) | Authenticator model responding to CTAP requests in Process |
 | [test-usbip](keyringd-test-usbip/README.md) | Virtual AuthenticatorServer, USB/IP, Build and Control of Hybrid Tunnel |
+| [test-usbip-server](keyringd-test-usbip-server/src/lib.rs) | Loopback USB/IP server for Rust test devices |
 | [testkit](keyringd-testkit/README.md) | Common Fixture, Recording Test Results/Trails, Generating HTML Reports |
 | [testkit-macros](keyringd-testkit-macros/README.md) | Macros for Scenario and Evidence |
 
