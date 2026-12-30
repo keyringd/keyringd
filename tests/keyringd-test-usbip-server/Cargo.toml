@@ -1,0 +1,13 @@
+[package]
+name = "keyringd-test-usbip-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+tokio = { workspace = true, features = ["rt", "net", "io-util", "sync", "macros", "time"] }
+
+[dev-dependencies]
+keyringd-testkit = { path = "../keyringd-testkit" }

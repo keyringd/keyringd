@@ -12,6 +12,7 @@ members = [
     "keyringd-ssh-agent-protocol",
     "tests/keyringd-test-authenticator",
     "tests/keyringd-test-usbip",
+    "tests/keyringd-test-usbip-server",
     "tests/keyringd-system-tests",
     "tests/keyringd-system-tests-linux-runner",
     "tests/keyringd-system-tests-macos-runner",
@@ -32,6 +33,7 @@ default-members = [
     "keyringd-ssh-agent-protocol",
     "tests/keyringd-test-authenticator",
     "tests/keyringd-test-usbip",
+    "tests/keyringd-test-usbip-server",
     "tests/keyringd-testkit",
     "tests/keyringd-testkit-macros",
 ]
