@@ -16,7 +16,7 @@ use keyringd_ui_core::text as ui_text;
 use std::sync::Arc;
 pub(crate) struct SshClientConfigurationWindow {
     runtime: ComponentRuntime<SshClientConfigurationState>,
-    command_handler: SshClientConfigurationCommandHandler,
+    ssh_client_configuration_command_handler: SshClientConfigurationCommandHandler,
     window: Retained<NSWindow>,
     status: Retained<NSTextField>,
     configure: Retained<NSButton>,
@@ -24,7 +24,7 @@ pub(crate) struct SshClientConfigurationWindow {
 }
 impl SshClientConfigurationWindow {
     pub(crate) fn new(
-        selection: Arc<crate::app::SshAgentSelectionService>,
+        ssh_agent_selection_manager: Arc<crate::app::SshAgentSelectionManager>,
         task_runtime: tokio::runtime::Handle,
         mtm: MainThreadMarker,
     ) -> (Self, UiEventReceiver<SshClientConfigurationEvent>) {
@@ -121,8 +121,8 @@ impl SshClientConfigurationWindow {
             NSSize::new(184.0, 34.0),
         ));
         integration.addSubview(&configure);
-        let command_handler = SshClientConfigurationCommandHandler::new(
-            selection,
+        let ssh_client_configuration_command_handler = SshClientConfigurationCommandHandler::new(
+            ssh_agent_selection_manager,
             task_runtime,
             events,
             window.clone(),
@@ -130,9 +130,9 @@ impl SshClientConfigurationWindow {
         (
             Self {
                 runtime: ComponentRuntime::new(SshClientConfigurationState::new(
-                    command_handler.has_managed_agent_configuration(),
+                    ssh_client_configuration_command_handler.has_managed_agent_configuration(),
                 )),
-                command_handler,
+                ssh_client_configuration_command_handler,
                 window,
                 status,
                 configure,
@@ -151,14 +151,18 @@ impl SshClientConfigurationWindow {
             let _ = self
                 .runtime
                 .dispatch(SshClientConfigurationEvent::ConfigurationChecked(
-                    self.command_handler.has_managed_agent_configuration(),
+                    self.ssh_client_configuration_command_handler
+                        .has_managed_agent_configuration(),
                 ));
         }
         let command = self.runtime.dispatch(event);
         self.render();
         if let Some(command) = command {
-            self.command_handler
-                .handle(command, self.runtime.state().configured(), _mtm);
+            self.ssh_client_configuration_command_handler.handle(
+                command,
+                self.runtime.state().configured(),
+                _mtm,
+            );
         }
     }
     fn render(&self) {

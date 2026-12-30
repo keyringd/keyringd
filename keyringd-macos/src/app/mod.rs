@@ -36,5 +36,5 @@ pub(crate) use authentication_prompt_command_handler::AuthenticationPromptComman
 mod mac_os_key_operation_session;
 pub(crate) use mac_os_key_operation_session::MacOsKeyOperationSession;
 mod ssh_agent_selection;
-mod ssh_agent_selection_service;
-pub(crate) use ssh_agent_selection_service::SshAgentSelectionService;
+mod ssh_agent_selection_manager;
+pub(crate) use ssh_agent_selection_manager::SshAgentSelectionManager;

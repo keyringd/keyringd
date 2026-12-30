@@ -23,8 +23,8 @@ use keyringd_ui_core::text as ui_text;
 use std::{cell::RefCell, sync::Arc};
 pub(crate) struct SshConnectionTestWindow {
     runtime: tokio::runtime::Handle,
-    application: Arc<crate::app::MacOsApplication>,
-    open_ssh: Arc<crate::system::open_ssh::MacOsOpenSshService>,
+    mac_os_application: Arc<crate::app::MacOsApplication>,
+    mac_os_open_ssh_service: Arc<crate::system::open_ssh::MacOsOpenSshService>,
     events: UiEventSender<SshConnectionTestEvent>,
     parent: Retained<NSWindow>,
     sheet: Retained<NSWindow>,
@@ -38,14 +38,13 @@ pub(crate) struct SshConnectionTestWindow {
     _static_targets: Vec<Retained<SshConnectionTestActionTarget>>,
     identity_targets: Vec<Retained<SshConnectionTestActionTarget>>,
     _host_delegate: Retained<SshHostFieldDelegate>,
-    command_handler: Option<SshConnectionTestCommandHandler>,
+    ssh_connection_test_command_handler: Option<SshConnectionTestCommandHandler>,
 }
 impl SshConnectionTestWindow {
     pub(crate) fn mount(
         runtime: tokio::runtime::Handle,
-        application: Arc<crate::app::MacOsApplication>,
-        socket_path: String,
-        home: std::path::PathBuf,
+        mac_os_application: Arc<crate::app::MacOsApplication>,
+        mac_os_open_ssh_service: Arc<crate::system::open_ssh::MacOsOpenSshService>,
         parent: Retained<NSWindow>,
         mtm: MainThreadMarker,
     ) -> Arc<MainThreadBound<RefCell<Self>>> {
@@ -136,11 +135,8 @@ impl SshConnectionTestWindow {
         let component = Arc::new(MainThreadBound::new(
             RefCell::new(Self {
                 runtime: runtime.clone(),
-                application,
-                open_ssh: Arc::new(crate::system::open_ssh::MacOsOpenSshService::new(
-                    home,
-                    socket_path.into(),
-                )),
+                mac_os_application,
+                mac_os_open_ssh_service,
                 events,
                 parent,
                 sheet,
@@ -154,7 +150,7 @@ impl SshConnectionTestWindow {
                 _static_targets: vec![submit_target, cancel_target],
                 identity_targets: Vec::new(),
                 _host_delegate: host_delegate,
-                command_handler: None,
+                ssh_connection_test_command_handler: None,
             }),
             mtm,
         ));
@@ -186,9 +182,9 @@ impl SshConnectionTestWindow {
             return;
         }
         let state = SshConnectionTestState::new(identities);
-        self.command_handler = Some(SshConnectionTestCommandHandler::new(
-            Arc::clone(&self.open_ssh),
-            Arc::clone(&self.application),
+        self.ssh_connection_test_command_handler = Some(SshConnectionTestCommandHandler::new(
+            Arc::clone(&self.mac_os_open_ssh_service),
+            Arc::clone(&self.mac_os_application),
             props.profile.id().clone(),
             self.runtime.clone(),
             self.events.clone(),
@@ -243,13 +239,14 @@ impl SshConnectionTestWindow {
         let command = state.dispatch(event);
         self.render();
         if let Some(command) = command
-            && let Some(handler) = &mut self.command_handler
+            && let Some(ssh_connection_test_command_handler) =
+                &mut self.ssh_connection_test_command_handler
         {
-            handler.handle(command, mtm);
+            ssh_connection_test_command_handler.handle(command, mtm);
         }
         if self.sheet.sheetParent().is_none() {
             self.state = None;
-            self.command_handler = None;
+            self.ssh_connection_test_command_handler = None;
         }
     }
     fn render(&self) {

@@ -20,12 +20,12 @@ impl MacOsEntryPoint {
             .enable_all()
             .build()?;
         let data_dir = home.join("Library/Application Support/keyringd");
-        let socket = {
+        let unix_socket_handler = {
             let _guard = runtime.enter();
             UnixSocketHandler::bind(&data_dir.join("agent.sock"))
         };
-        let socket = match socket {
-            Ok(socket) => socket,
+        let unix_socket_handler = match unix_socket_handler {
+            Ok(unix_socket_handler) => unix_socket_handler,
             Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
                 return super::finder_launch::open(&home);
             }
@@ -36,7 +36,7 @@ impl MacOsEntryPoint {
         let profile_repository = Arc::new(FileProfileRepository::new(Arc::new(
             crate::system::persistence::MacOsAtomicFile::new(&data_dir.join("profiles.json")),
         )));
-        let settings = Arc::new(keyringd_core::application::SettingStore::new(Arc::new(
+        let setting_store = Arc::new(keyringd_core::application::SettingStore::new(Arc::new(
             keyringd_core::persistence::FileSettingRepository::new(Arc::new(
                 crate::system::persistence::MacOsAtomicFile::new(&data_dir.join("setting.json")),
             )),
@@ -62,15 +62,21 @@ impl MacOsEntryPoint {
             profile_repository,
             InteractivePivService::new(interaction.clone()),
         )?;
+        let mac_os_open_ssh_service = crate::system::open_ssh::MacOsOpenSshService::new(
+            &home,
+            unix_socket_handler.path(),
+            crate::system::open_ssh::LaunchctlSshAgentSocketProvider,
+            None,
+        );
         MacOsDesktop::new(
             runtime,
             interaction,
             keyringd,
             events,
-            socket,
+            unix_socket_handler,
             home,
-            settings,
+            setting_store,
         )
-        .run()
+        .run(mac_os_open_ssh_service)
     }
 }

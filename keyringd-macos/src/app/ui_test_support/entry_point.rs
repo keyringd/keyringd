@@ -49,14 +49,6 @@ pub(crate) fn run() -> anyhow::Result<()> {
         .parent()
         .context("state file needs a directory")?
         .to_path_buf();
-    crate::system::open_ssh::FIXTURE_SSH_CONFIG
-        .set(state_directory.join(".ssh/config"))
-        .map_err(|_| anyhow::anyhow!("fixture SSH configuration already initialized"))?;
-    let original_socket = state_directory.join("original-agent.sock");
-    crate::system::open_ssh::FIXTURE_AGENT_SOCKET
-        .set(original_socket)
-        .map_err(|_| anyhow::anyhow!("fixture agent socket already initialized"))?;
-
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -66,7 +58,7 @@ pub(crate) fn run() -> anyhow::Result<()> {
             &arguments.state_file,
         ))),
     ));
-    let settings = Arc::new(keyringd_core::application::SettingStore::new(Arc::new(
+    let setting_store = Arc::new(keyringd_core::application::SettingStore::new(Arc::new(
         keyringd_core::persistence::FileSettingRepository::new(Arc::new(
             crate::system::persistence::MacOsAtomicFile::new(&state_directory.join("setting.json")),
         )),
@@ -137,11 +129,11 @@ pub(crate) fn run() -> anyhow::Result<()> {
     // A case-private agent socket, short enough for the sun_path limit and
     // never the user's own.
     let socket_path = state_directory.join("agent.sock");
-    let socket = {
+    let unix_socket_handler = {
         let _guard = runtime.enter();
         UnixSocketHandler::bind_fixture(&socket_path, remote_advertisements)?
     };
-    let agent_socket = socket.path().display().to_string();
+    let agent_socket = unix_socket_handler.path().display().to_string();
 
     let listener = runtime.block_on(TcpListener::bind(("127.0.0.1", 0)))?;
     let address = listener.local_addr()?;
@@ -183,16 +175,24 @@ pub(crate) fn run() -> anyhow::Result<()> {
     // AppKit main queue before treating the fixture as ready.
     std::fs::write(&arguments.control_file, address.to_string())?;
 
+    let mac_os_open_ssh_service = crate::system::open_ssh::MacOsOpenSshService::new(
+        &state_directory,
+        unix_socket_handler.path(),
+        super::test_ssh_agent_socket_provider::TestSshAgentSocketProvider(
+            state_directory.join("original-agent.sock"),
+        ),
+        Some(state_directory.join(".ssh/config")),
+    );
     MacOsDesktop::new(
         runtime,
         interaction,
         application,
         events,
-        socket,
+        unix_socket_handler,
         state_directory,
-        settings,
+        setting_store,
     )
-    .run()
+    .run(mac_os_open_ssh_service)
 }
 
 async fn handle_command(

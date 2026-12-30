@@ -1,12 +1,8 @@
 mod agent_socket_matches;
-mod connection_test;
+mod launchctl_ssh_agent_socket_provider;
 mod mac_os_open_ssh_service;
-mod mac_os_ssh_agent_configuration;
 mod ssh_agent_socket;
-#[cfg(feature = "test-support")]
-pub(crate) use connection_test::FIXTURE_SSH_CONFIG;
-use connection_test::test_open_ssh_connection;
+mod ssh_agent_socket_provider;
+pub(crate) use launchctl_ssh_agent_socket_provider::LaunchctlSshAgentSocketProvider;
 pub(crate) use mac_os_open_ssh_service::MacOsOpenSshService;
-#[cfg(feature = "test-support")]
-pub(crate) use mac_os_ssh_agent_configuration::FIXTURE_AGENT_SOCKET;
-pub(crate) use mac_os_ssh_agent_configuration::MacOsSshAgentConfiguration;
+pub(crate) use ssh_agent_socket_provider::SshAgentSocketProvider;

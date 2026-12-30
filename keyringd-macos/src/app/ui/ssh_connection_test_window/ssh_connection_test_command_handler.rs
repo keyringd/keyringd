@@ -15,8 +15,8 @@ use objc2_foundation::NSString;
 use std::sync::Arc;
 
 pub(super) struct SshConnectionTestCommandHandler {
-    open_ssh: Arc<MacOsOpenSshService>,
-    application: Arc<MacOsApplication>,
+    mac_os_open_ssh_service: Arc<MacOsOpenSshService>,
+    mac_os_application: Arc<MacOsApplication>,
     profile_id: ProfileId,
     runtime: tokio::runtime::Handle,
     events: UiEventSender<SshConnectionTestEvent>,
@@ -27,8 +27,8 @@ pub(super) struct SshConnectionTestCommandHandler {
 
 impl SshConnectionTestCommandHandler {
     pub(super) fn new(
-        open_ssh: Arc<MacOsOpenSshService>,
-        application: Arc<MacOsApplication>,
+        mac_os_open_ssh_service: Arc<MacOsOpenSshService>,
+        mac_os_application: Arc<MacOsApplication>,
         profile_id: ProfileId,
         runtime: tokio::runtime::Handle,
         events: UiEventSender<SshConnectionTestEvent>,
@@ -36,8 +36,8 @@ impl SshConnectionTestCommandHandler {
         sheet: Retained<NSWindow>,
     ) -> Self {
         Self {
-            open_ssh,
-            application,
+            mac_os_open_ssh_service,
+            mac_os_application,
             profile_id,
             runtime,
             events,
@@ -50,15 +50,20 @@ impl SshConnectionTestCommandHandler {
     pub(super) fn handle(&mut self, command: SshConnectionTestCommand, mtm: MainThreadMarker) {
         match command {
             SshConnectionTestCommand::Test { target, identity } => {
-                let application = Arc::clone(&self.application);
-                let open_ssh = Arc::clone(&self.open_ssh);
+                let mac_os_application = Arc::clone(&self.mac_os_application);
+                let mac_os_open_ssh_service = Arc::clone(&self.mac_os_open_ssh_service);
                 let profile_id = self.profile_id.clone();
                 let events = self.events.clone();
                 self.runtime
                     .spawn(
                         keyringd_core::application::ActionId::generate().scope(async move {
-                            let result = application
-                                .test_ssh_connection(&profile_id, identity, target, &*open_ssh)
+                            let result = mac_os_application
+                                .test_ssh_connection(
+                                    &profile_id,
+                                    identity,
+                                    target,
+                                    &*mac_os_open_ssh_service,
+                                )
                                 .await
                                 .map_err(|error| error.report_user_error(&error.user_message()));
                             events.send(SshConnectionTestEvent::TestFinished(result));
