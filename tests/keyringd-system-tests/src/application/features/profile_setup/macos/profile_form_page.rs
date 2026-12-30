@@ -1,4 +1,5 @@
 use crate::application::features::profile_setup::ProfileFormPageDriver;
+use crate::application::features::profile_setup::UsbKeyMethod;
 use crate::application::platform::macos::UiDriver;
 use anyhow::Result;
 use anyhow::ensure;
@@ -30,8 +31,8 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
         self.driver.press(id)?;
         self.driver.wait_value(id, if expected { "1" } else { "0" })
     }
-    fn select_usb_method(&self, piv: bool) -> Result<()> {
-        let id = if piv {
+    fn select_usb_method(&self, method: UsbKeyMethod) -> Result<()> {
+        let id = if method == UsbKeyMethod::Piv {
             "profile-setup.usb-piv"
         } else {
             "profile-setup.usb-passkey"
@@ -112,11 +113,11 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
             messages,
         })
     }
-    fn select_new_passkey(&self) -> Result<()> {
+    fn select_new_roaming_key(&self) -> Result<()> {
         self.driver.press("profile-setup.create-new-passkey")
     }
 
-    fn select_existing_passkey(&self) -> Result<()> {
+    fn select_existing_roaming_key(&self) -> Result<()> {
         self.driver.press(USE_EXISTING_PASSKEY)
     }
 }

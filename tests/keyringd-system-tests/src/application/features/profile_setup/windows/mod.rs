@@ -1,5 +1,5 @@
-mod passkey_selection_page;
-pub use passkey_selection_page::PasskeySelectionPage;
+mod roaming_key_selection_page;
+pub use roaming_key_selection_page::RoamingKeySelectionPage;
 mod windows_profile_setup_wizard;
 pub use windows_profile_setup_wizard::WindowsProfileSetupWizard;
 mod profile_form_page;

@@ -1,4 +1,5 @@
 use super::ProfileSetupForm;
+use crate::application::features::profile_setup::UsbKeyMethod;
 use anyhow::Result;
 
 pub trait ProfileFormPageDriver {
@@ -10,9 +11,9 @@ pub trait ProfileFormPageDriver {
     fn close_settings(&self, apply: bool) -> Result<()>;
     fn select_p384_ca_format(&self) -> Result<()>;
     fn select_p384_signature_format(&self) -> Result<()>;
-    fn select_new_passkey(&self) -> Result<()>;
-    fn select_existing_passkey(&self) -> Result<()>;
-    fn select_usb_method(&self, piv: bool) -> Result<()>;
+    fn select_new_roaming_key(&self) -> Result<()>;
+    fn select_existing_roaming_key(&self) -> Result<()>;
+    fn select_usb_method(&self, method: UsbKeyMethod) -> Result<()>;
     fn select_location(&self, phone: bool) -> Result<()>;
     #[cfg(target_os = "macos")]
     fn toggle_local_authentication(&self, expected: bool) -> Result<()>;

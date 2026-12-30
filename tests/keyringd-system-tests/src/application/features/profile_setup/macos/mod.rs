@@ -1,7 +1,7 @@
 mod completion_page;
 pub use completion_page::CompletionPage;
-mod passkey_selection_page;
-pub use passkey_selection_page::PasskeySelectionPage;
+mod roaming_key_selection_page;
+pub use roaming_key_selection_page::RoamingKeySelectionPage;
 mod profile_form_page;
 pub use profile_form_page::ProfileFormPage;
 mod passkey_not_found_page;

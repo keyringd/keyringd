@@ -1,3 +1,4 @@
+use crate::application::features::profile_setup::UsbKeyMethod;
 use crate::application::platform::linux::{ELEMENT_TIMEOUT, UiDriver};
 use anyhow::Result;
 use tokio::runtime::Runtime;
@@ -77,25 +78,29 @@ impl super::super::ProfileFormPageDriver for LinuxProfileFormPage<'_> {
         )
     }
 
-    fn select_new_passkey(&self) -> Result<()> {
+    fn select_new_roaming_key(&self) -> Result<()> {
         self.runtime.block_on(
             self.session
                 .select_radio_button("Create a new key", ELEMENT_TIMEOUT),
         )
     }
 
-    fn select_existing_passkey(&self) -> Result<()> {
+    fn select_existing_roaming_key(&self) -> Result<()> {
         self.runtime.block_on(
             self.session
                 .select_radio_button("Use an existing key", ELEMENT_TIMEOUT),
         )
     }
 
-    fn select_usb_method(&self, piv: bool) -> Result<()> {
-        self.runtime.block_on(
-            self.session
-                .select_radio_button(if piv { "YubiKey PIV" } else { "Passkey" }, ELEMENT_TIMEOUT),
-        )
+    fn select_usb_method(&self, method: UsbKeyMethod) -> Result<()> {
+        self.runtime.block_on(self.session.select_radio_button(
+            if method == UsbKeyMethod::Piv {
+                "YubiKey PIV"
+            } else {
+                "Passkey"
+            },
+            ELEMENT_TIMEOUT,
+        ))
     }
     fn select_location(&self, phone: bool) -> Result<()> {
         self.runtime.block_on(self.session.select_radio_button(

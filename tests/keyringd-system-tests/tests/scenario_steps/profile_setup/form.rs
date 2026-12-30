@@ -3,6 +3,7 @@ use keyringd_system_tests::application::SystemTestApplication;
 use keyringd_system_tests::application::features::profile_setup::ProfileFormPageDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
+use keyringd_system_tests::application::features::profile_setup::UsbKeyMethod;
 use keyringd_system_tests::environment::SystemTestEnvironment;
 use std::time::{Duration, Instant};
 
@@ -132,7 +133,7 @@ pub fn start(
     let mut window = environment.application().profile_setup_window();
     let mut setup = window.wizard()?;
     let mut page = setup.profile_form_page()?;
-    page.select_usb_method(false)?;
+    page.select_usb_method(UsbKeyMethod::Passkey)?;
     page.submit()
 }
 
@@ -159,9 +160,9 @@ pub fn choose_location(
     page.enter_profile_name(name)?;
     page.submit()?;
     if existing {
-        page.select_existing_passkey()?;
+        page.select_existing_roaming_key()?;
     } else {
-        page.select_new_passkey()?;
+        page.select_new_roaming_key()?;
     }
     page.submit()?;
     page.select_location(phone)?;

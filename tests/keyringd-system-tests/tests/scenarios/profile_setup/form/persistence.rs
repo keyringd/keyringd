@@ -3,6 +3,7 @@ use keyringd_system_tests::application::ApplicationConfiguration;
 use keyringd_system_tests::application::SystemTestApplication;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
+use keyringd_system_tests::application::features::profile_setup::UsbKeyMethod;
 use keyringd_system_tests::application::features::profile_setup::{
     CompletionPageDriver, ProfileFormPageDriver,
 };
@@ -51,7 +52,7 @@ scenario! {
                 let mut window = environment.application().profile_setup_window();
                 let mut wizard = window.wizard().unwrap();
                 let mut form = wizard.profile_form_page().unwrap();
-                form.select_new_passkey().unwrap();
+                form.select_new_roaming_key().unwrap();
                 form.submit().unwrap();
             }
             capture_page(&mut environment, "Where do you want to create your Roaming Key?", "Roaming Key location").unwrap();
@@ -61,7 +62,7 @@ scenario! {
                 let mut form = wizard.profile_form_page().unwrap();
                 form.select_location(false).unwrap();
                 form.submit().unwrap();
-                form.select_usb_method(true).unwrap();
+                form.select_usb_method(UsbKeyMethod::Piv).unwrap();
                 form.show_ca_settings().unwrap();
                 form.capture_settings("PIV CA advanced settings").unwrap();
                 form.close_settings(false).unwrap();
@@ -71,7 +72,7 @@ scenario! {
                 let mut window = environment.application().profile_setup_window();
                 let mut wizard = window.wizard().unwrap();
                 let form = wizard.profile_form_page().unwrap();
-                form.select_usb_method(false).unwrap();
+                form.select_usb_method(UsbKeyMethod::Passkey).unwrap();
                 form.show_ca_settings().unwrap();
                 form.capture_settings("CA advanced settings").unwrap();
                 form.close_settings(true).unwrap();

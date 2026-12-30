@@ -1,6 +1,6 @@
 use super::{
-    CompletionPageDriver, PasskeyNotFoundPageDriver, PasskeySelectionPageDriver,
-    ProfileFormPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupProgress,
+    CompletionPageDriver, PasskeyNotFoundPageDriver, ProfileFormPageDriver,
+    ProfileSetupInteractionPageDriver, ProfileSetupProgress, RoamingKeySelectionPageDriver,
 };
 use anyhow::Result;
 
@@ -9,7 +9,7 @@ pub trait ProfileSetupWizardDriver: Sized {
     type ProfileFormPage<'a>: ProfileFormPageDriver
     where
         Self: 'a;
-    type PasskeySelectionPage<'a>: PasskeySelectionPageDriver
+    type RoamingKeySelectionPage<'a>: RoamingKeySelectionPageDriver
     where
         Self: 'a;
     type PasskeyNotFoundPage<'a>: PasskeyNotFoundPageDriver
@@ -25,7 +25,7 @@ pub trait ProfileSetupWizardDriver: Sized {
     /// Observe without requiring a particular page, including during transitions.
     fn observe(&mut self) -> Result<ProfileSetupProgress>;
     fn profile_form_page(&mut self) -> Result<Self::ProfileFormPage<'_>>;
-    fn passkey_selection_page(&mut self) -> Result<Self::PasskeySelectionPage<'_>>;
+    fn roaming_key_selection_page(&mut self) -> Result<Self::RoamingKeySelectionPage<'_>>;
     fn passkey_not_found_page(&mut self) -> Result<Self::PasskeyNotFoundPage<'_>>;
     fn interaction_page(&mut self) -> Result<Self::InteractionPage<'_>>;
     fn completion_page(&mut self) -> Result<Self::CompletionPage<'_>>;

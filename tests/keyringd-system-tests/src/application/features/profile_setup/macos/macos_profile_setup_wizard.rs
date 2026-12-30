@@ -1,6 +1,6 @@
 use super::{
-    CompletionPage, PasskeyNotFoundPage, PasskeySelectionPage, ProfileFormPage,
-    ProfileSetupInteractionPage,
+    CompletionPage, PasskeyNotFoundPage, ProfileFormPage, ProfileSetupInteractionPage,
+    RoamingKeySelectionPage,
 };
 use crate::application::features::profile_setup::{ProfileSetupProgress, ProfileSetupWizardDriver};
 use crate::application::platform::macos::UiDriver;
@@ -39,8 +39,8 @@ impl ProfileSetupWizardDriver for MacosProfileSetupWizard<'_> {
         = ProfileFormPage<'a>
     where
         Self: 'a;
-    type PasskeySelectionPage<'a>
-        = PasskeySelectionPage<'a>
+    type RoamingKeySelectionPage<'a>
+        = RoamingKeySelectionPage<'a>
     where
         Self: 'a;
     type PasskeyNotFoundPage<'a>
@@ -71,10 +71,10 @@ impl ProfileSetupWizardDriver for MacosProfileSetupWizard<'_> {
             driver: self.driver.in_window(HEADING),
         })
     }
-    fn passkey_selection_page(&mut self) -> Result<Self::PasskeySelectionPage<'_>> {
+    fn roaming_key_selection_page(&mut self) -> Result<Self::RoamingKeySelectionPage<'_>> {
         self.driver.wait_value(HEADING, "Choose Passkey")?;
         self.driver.wait_for("profile-setup.credential.0")?;
-        Ok(PasskeySelectionPage {
+        Ok(RoamingKeySelectionPage {
             driver: self.driver.in_window(HEADING),
         })
     }

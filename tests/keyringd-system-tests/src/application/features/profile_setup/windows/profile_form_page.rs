@@ -1,4 +1,5 @@
 use super::super::ProfileFormPageDriver;
+use crate::application::features::profile_setup::UsbKeyMethod;
 use crate::application::platform::windows::UiDriver;
 use anyhow::{Context, Result};
 use windows::Win32::UI::Accessibility::IUIAutomationElement;
@@ -55,23 +56,29 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
             .select_option(&self.settings()?, "signature-options", 1)
             .context("select P-384 in signature settings")
     }
-    fn select_new_passkey(&self) -> Result<()> {
+    fn select_new_roaming_key(&self) -> Result<()> {
         self.driver
             .wait_visible(&self.window, "profile-setup-passkey-choice")?;
         self.driver
             .select_option(&self.window, "profile-setup-passkey-choice", 0)
     }
-    fn select_existing_passkey(&self) -> Result<()> {
+    fn select_existing_roaming_key(&self) -> Result<()> {
         self.driver
             .wait_visible(&self.window, "profile-setup-passkey-choice")?;
         self.driver
             .select_option(&self.window, "profile-setup-passkey-choice", 1)
     }
-    fn select_usb_method(&self, piv: bool) -> Result<()> {
+    fn select_usb_method(&self, method: UsbKeyMethod) -> Result<()> {
         self.driver
             .wait_visible(&self.window, "profile-setup-usb-method")?;
-        self.driver
-            .select_option(&self.window, "profile-setup-usb-method", i32::from(piv))
+        self.driver.select_option(
+            &self.window,
+            "profile-setup-usb-method",
+            match method {
+                UsbKeyMethod::Passkey => 0,
+                UsbKeyMethod::Piv => 1,
+            },
+        )
     }
     fn select_location(&self, phone: bool) -> Result<()> {
         self.driver

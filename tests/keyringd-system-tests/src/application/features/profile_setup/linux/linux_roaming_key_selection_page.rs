@@ -2,19 +2,19 @@ use crate::application::platform::linux::{ELEMENT_TIMEOUT, UiDriver};
 use anyhow::Result;
 use tokio::runtime::Runtime;
 
-pub struct LinuxPasskeySelectionPage<'a> {
+pub struct LinuxRoamingKeySelectionPage<'a> {
     pub(crate) runtime: &'a Runtime,
     pub(crate) session: UiDriver,
 }
 
-impl super::super::PasskeySelectionPageDriver for LinuxPasskeySelectionPage<'_> {
+impl super::super::RoamingKeySelectionPageDriver for LinuxRoamingKeySelectionPage<'_> {
     fn candidate_labels(&self) -> Result<Vec<String>> {
         self.runtime.block_on(
             self.session
                 .visible_names_with_role(atspi::Role::RadioButton),
         )
     }
-    fn select_passkey(&self, label: &str) -> Result<()> {
+    fn select_roaming_key(&self, label: &str) -> Result<()> {
         self.runtime
             .block_on(self.session.select_radio_button(label, ELEMENT_TIMEOUT))
     }
