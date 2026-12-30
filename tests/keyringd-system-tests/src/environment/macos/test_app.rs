@@ -30,10 +30,12 @@ impl TestApp {
         test_fido_mode: Option<TestFidoMode>,
         accept_remote_hybrid_advertisements: bool,
         device_key_unavailable: bool,
+        piv_reader: Option<SocketAddr>,
     ) -> Result<Self> {
         let directory = tempfile::Builder::new()
             .prefix("p4s-ui-")
             .tempdir_in("/tmp")?;
+        Self::configure_reader(directory.path(), piv_reader)?;
         let original_agent =
             std::os::unix::net::UnixListener::bind(directory.path().join("original-agent.sock"))?;
         Self::register_directory(directory.path())?;
@@ -97,12 +99,23 @@ impl TestApp {
         self.control_address = None;
         Ok(())
     }
+    fn configure_reader(directory: &std::path::Path, address: Option<SocketAddr>) -> Result<()> {
+        // Keep the fixture endpoint when restart_with_empty_profiles clears the profile store.
+        let path = directory.join("piv-reader");
+        match address {
+            Some(reader) => std::fs::write(path, reader.to_string())?,
+            None => remove_if_present(&path)?,
+        }
+        Ok(())
+    }
+
     pub(crate) fn start_with_configuration(
         &mut self,
         configuration: &crate::application::ApplicationConfiguration,
         authenticator_usb_endpoint: SocketAddr,
     ) -> Result<()> {
         ensure!(!self.is_running()?, "application is already started");
+        Self::configure_reader(self.directory.path(), configuration.piv_reader)?;
         self.authenticator_usb = configuration
             .test_fido_mode
             .is_none()

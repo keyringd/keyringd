@@ -72,10 +72,10 @@ impl RecoverySources {
         .unwrap();
         assert_ne!(first.ca, second.ca);
         assert_ne!(
-            AgentIdentity::from_openssh(&first.passkey)
+            AgentIdentity::from_openssh(&first.roaming_key)
                 .unwrap()
                 .public_key,
-            AgentIdentity::from_openssh(&second.passkey)
+            AgentIdentity::from_openssh(&second.roaming_key)
                 .unwrap()
                 .public_key
         );

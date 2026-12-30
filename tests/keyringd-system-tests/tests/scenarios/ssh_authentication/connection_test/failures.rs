@@ -47,7 +47,7 @@ scenario! {
                 );
             }
             when "Connect from the same host setting without using the agent" {
-                let mut server = environment.ssh_servers().start(&trust.passkey).unwrap();
+                let mut server = environment.ssh_servers().start(&trust.roaming_key).unwrap();
                 let mut configuration = server.client_configuration().unwrap();
                 configuration.use_agent = false;
                 environment
@@ -90,7 +90,7 @@ scenario! {
                 server.stop().unwrap();
             }
             when "Select with the same Host to connect Identity to an untrusted server" {
-                let mut server = environment.ssh_servers().start(&trust.passkey).unwrap();
+                let mut server = environment.ssh_servers().start(&trust.roaming_key).unwrap();
                 let configuration = server.client_configuration().unwrap();
                 environment
                     .application()
@@ -139,7 +139,7 @@ scenario! {
                 let rejected_log = server.log().unwrap();
             }
             when "Stop and connect the same host server" {
-                let mut server = environment.ssh_servers().start(&trust.passkey).unwrap();
+                let mut server = environment.ssh_servers().start(&trust.roaming_key).unwrap();
                 let configuration = server.client_configuration().unwrap();
                 server.stop().unwrap();
                 environment
@@ -225,7 +225,7 @@ scenario! {
                 );
             }
             when "Select with the same Host to connect Identity to an untrusted server" {
-                let mut server = environment.ssh_servers().start(&trust.passkey).unwrap();
+                let mut server = environment.ssh_servers().start(&trust.roaming_key).unwrap();
                 let configuration = server.client_configuration().unwrap();
                 environment
                     .application()

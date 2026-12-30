@@ -182,10 +182,10 @@ scenario! {
                 .unwrap();
                 assert_eq!(recovered.ca, original.ca);
                 assert_eq!(
-                    AgentIdentity::from_openssh(&recovered.passkey)
+                    AgentIdentity::from_openssh(&recovered.roaming_key)
                         .unwrap()
                         .public_key,
-                    AgentIdentity::from_openssh(&original.passkey)
+                    AgentIdentity::from_openssh(&original.roaming_key)
                         .unwrap()
                         .public_key
                 );

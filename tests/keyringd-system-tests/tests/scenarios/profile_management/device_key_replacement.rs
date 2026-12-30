@@ -85,10 +85,10 @@ scenario! {
                 .unwrap();
                 assert_eq!(replacement.ca, original.ca);
                 assert_eq!(
-                    AgentIdentity::from_openssh(&replacement.passkey)
+                    AgentIdentity::from_openssh(&replacement.roaming_key)
                         .unwrap()
                         .public_key,
-                    AgentIdentity::from_openssh(&original.passkey)
+                    AgentIdentity::from_openssh(&original.roaming_key)
                         .unwrap()
                         .public_key
                 );

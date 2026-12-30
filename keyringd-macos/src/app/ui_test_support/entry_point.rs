@@ -114,6 +114,14 @@ pub(crate) fn run() -> anyhow::Result<()> {
             key_operation_coordinator.clone(),
         )
     };
+    let reader = state_directory.join("piv-reader");
+    let address = if reader.try_exists()? {
+        Some(std::fs::read_to_string(reader)?.parse()?)
+    } else {
+        None
+    };
+    let usb_ip_piv_client =
+        keyringd_test_usbip::ccid::UsbIpPivClient::new(runtime.handle().clone(), address)?;
     let mac_os_application = KeyringdApplication::new(
         MacOsDeviceKeyBackend::Test(
             if std::env::var_os("KEYRINGD_UI_TEST_DEVICE_KEY_UNAVAILABLE").is_some() {
@@ -124,10 +132,7 @@ pub(crate) fn run() -> anyhow::Result<()> {
         ),
         passkey_backend,
         store.clone(),
-        InteractivePivService::new(
-            keyringd_piv::SystemPivClient,
-            key_operation_coordinator.clone(),
-        ),
+        InteractivePivService::new(usb_ip_piv_client, key_operation_coordinator.clone()),
     )?;
 
     // A case-private agent socket, short enough for the sun_path limit and

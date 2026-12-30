@@ -38,7 +38,14 @@ impl crate::application::features::profiles::TrustEntriesWindowDriver for TrustE
         [
             "Certificate Authority Public Key",
             "Device Key Public Key",
-            "Passkey Public Key",
+            if self
+                .driver
+                .contains_automation_id(&self.window, "trust-entry-value-PIV Public Key")?
+            {
+                "PIV Public Key"
+            } else {
+                "Passkey Public Key"
+            },
         ]
         .into_iter()
         .map(|name| self.entry_value(name))

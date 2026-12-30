@@ -59,6 +59,8 @@ impl SystemContainer {
             usb_control_socket.display()
         ));
         command.arg("--property=DeviceAllow=char-hidraw rw");
+        // Only the broker's individual virtual reader node is mounted in /dev.
+        command.arg("--property=DeviceAllow=char-usb_device rw");
         if bluetooth.is_some() {
             command.arg("--capability=CAP_NET_ADMIN");
         }

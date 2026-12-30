@@ -40,4 +40,10 @@ impl crate::application::features::profile_setup::ProfileSetupInteractionPageDri
             driver: self.driver.in_window(HEADING),
         })
     }
+    fn set_piv_pin(&mut self, value: &str) -> Result<()> {
+        self.pin_view()?.submit(value)
+    }
+    fn enter_piv_pin(&mut self, value: &str) -> Result<()> {
+        self.pin_view()?.submit(value)
+    }
 }

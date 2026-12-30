@@ -113,10 +113,10 @@ scenario! {
                     .unwrap();
                     assert_eq!(trust.ca, sources.trust[index].ca);
                     assert_eq!(
-                        AgentIdentity::from_openssh(&trust.passkey)
+                        AgentIdentity::from_openssh(&trust.roaming_key)
                             .unwrap()
                             .public_key,
-                        AgentIdentity::from_openssh(&sources.trust[index].passkey)
+                        AgentIdentity::from_openssh(&sources.trust[index].roaming_key)
                             .unwrap()
                             .public_key
                     );

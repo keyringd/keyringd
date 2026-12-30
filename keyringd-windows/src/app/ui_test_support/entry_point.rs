@@ -190,14 +190,17 @@ pub(crate) fn run() -> Result<()> {
         };
     let ssh = Arc::new(ControlledOpenSsh::new());
     let profiles_ssh = Arc::clone(&ssh);
+    let address = std::env::var("KEYRINGD_UI_TEST_PIV_READER")
+        .ok()
+        .map(|address| address.parse())
+        .transpose()?;
+    let usb_ip_piv_client =
+        keyringd_test_usbip::ccid::UsbIpPivClient::new(runtime.handle().clone(), address)?;
     let application = KeyringdApplication::new(
         device_key_backend,
         passkey_backend,
         store.clone(),
-        InteractivePivService::new(
-            keyringd_piv::SystemPivClient,
-            key_operation_coordinator.clone(),
-        ),
+        InteractivePivService::new(usb_ip_piv_client, key_operation_coordinator.clone()),
     )?;
     let pipe = crate::system::agent_pipe_name()?;
     let agent_application = Arc::clone(&application);

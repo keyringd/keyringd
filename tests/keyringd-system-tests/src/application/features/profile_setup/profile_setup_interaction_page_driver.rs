@@ -17,6 +17,8 @@ pub trait ProfileSetupInteractionPageDriver {
     fn pin_view(&mut self) -> Result<Self::PinView<'_>>;
     #[cfg(unix)]
     fn waiting_view(&mut self) -> Result<Self::WaitingView<'_>>;
+    fn set_piv_pin(&mut self, value: &str) -> Result<()>;
+    fn enter_piv_pin(&mut self, value: &str) -> Result<()>;
     fn content(&mut self) -> Result<ProfileSetupProgress>;
     fn qr_view(&mut self) -> Result<Self::QrView<'_>>;
 }

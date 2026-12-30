@@ -3,6 +3,7 @@ pub(super) use usb_ip_broker::UsbIpBroker;
 mod attached_usb_ip_port;
 mod authenticator_environment;
 mod usb_ip_attachment;
+mod usb_ip_export;
 mod usbip_executable;
 
 pub(crate) use authenticator_environment::AuthenticatorEnvironment;

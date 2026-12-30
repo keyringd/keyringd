@@ -523,6 +523,10 @@ fn fixture_command(
         .arg("--ssh-configuration-registry-key")
         .arg(registry_key)
         .stdin(Stdio::null());
+    command.env_remove("KEYRINGD_UI_TEST_PIV_READER");
+    if let Some(reader) = configuration.piv_reader {
+        command.env("KEYRINGD_UI_TEST_PIV_READER", reader.to_string());
+    }
     command.env_remove("KEYRINGD_UI_TEST_FIDO_BACKEND");
     if let Some(backend) = passkey_backend(configuration) {
         command.env("KEYRINGD_UI_TEST_FIDO_BACKEND", backend);
