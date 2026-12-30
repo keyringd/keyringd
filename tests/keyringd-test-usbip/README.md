@@ -11,6 +11,7 @@ Provides build, start, HTTP control of the virtual AuthenticatorServer, and prov
 | `authenticator_server::manager::AuthenticatorServerManager` | Java Process, Ready Wait, Stop/Collect |
 | `authenticator_server::client::AuthenticatorServerClient` | HTTP control |
 | `authenticator_server::client::AuthenticatorHandle` | Operate a device and a Consent |
+| `ccid::UsbIpPivClient` | Open virtual CCID readers using the application runtime (test-support) |
 | `hid::UsbIpHidBackend` | Connect to FIDO HID from DevList/Import |
 
 Build, Certificate, HTTP Client and HID Backend are independent entrances. Manager combines startup settings and health checks, OS Runner owns the entire resource and cleanup.
