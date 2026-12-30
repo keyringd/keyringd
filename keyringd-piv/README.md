@@ -2,8 +2,10 @@
 
 This crate supports USB YubiKeys running firmware 5.3 or later.
 
-- `PivClient::scan_devices()` returns a `PivDeviceScanResult` with available
+- `SystemPivClient.scan_devices()` returns a `PivDeviceScanResult` with available
   devices and counts of disabled, unsupported and unavailable keys.
+- The PivClient trait defines discovery. SystemPivClient uses PC/SC and FIDO HID.
+  Other clients can call PivDevice::probe with a PivReader to identify each device.
 - `PivDevice` identifies one device. Scanning briefly opens each reader to
   read its serial number, then releases the connection.
 - `device.use_session(...)` opens an exclusive connection, checks the serial
@@ -25,10 +27,10 @@ keys requires a PIN.
 
 ```rust,no_run
 use anyhow::{Result, bail};
-use keyringd_piv::{PivClient, PivPublicKey};
+use keyringd_piv::{PivClient, PivPublicKey, SystemPivClient};
 
 fn list_keys_on_single_device() -> Result<Vec<(PivPublicKey, std::time::SystemTime)>> {
-    let scan = PivClient::scan_devices()?;
+    let scan = SystemPivClient.scan_devices()?;
     let (1, [yubikey]) = (scan.device_count(), scan.devices.as_slice()) else {
         bail!("Connect exactly one YubiKey with PIV enabled");
     };

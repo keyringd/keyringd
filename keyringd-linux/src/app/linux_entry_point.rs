@@ -134,7 +134,7 @@ impl LinuxEntryPoint {
             device_key_service,
             passkey_service,
             store,
-            InteractivePivService::new(key_operation_coordinator),
+            InteractivePivService::new(keyringd_piv::SystemPivClient, key_operation_coordinator),
         )?)
     }
 }

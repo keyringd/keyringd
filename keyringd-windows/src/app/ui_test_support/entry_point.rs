@@ -194,7 +194,10 @@ pub(crate) fn run() -> Result<()> {
         device_key_backend,
         passkey_backend,
         store.clone(),
-        InteractivePivService::new(key_operation_coordinator.clone()),
+        InteractivePivService::new(
+            keyringd_piv::SystemPivClient,
+            key_operation_coordinator.clone(),
+        ),
     )?;
     let pipe = crate::system::agent_pipe_name()?;
     let agent_application = Arc::clone(&application);

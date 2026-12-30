@@ -1,14 +1,17 @@
+use crate::PivReader;
 use crate::{PivDeviceSession, PivError};
+use std::sync::Arc;
 
 /// Identifies a USB YubiKey without holding a connection open.
 pub struct PivDevice {
-    reader: String,
+    reader: Arc<dyn PivReader>,
     serial: u32,
 }
 
 impl PivDevice {
-    pub(crate) fn probe(reader: String) -> Result<Self, PivError> {
-        let serial = PivDeviceSession::open(&reader)?.read_serial()?;
+    /// Read the serial number and release the connection until the next operation.
+    pub fn probe(reader: Arc<dyn PivReader>) -> Result<Self, PivError> {
+        let serial = PivDeviceSession::new(reader.open()?)?.read_serial()?;
         Ok(Self { reader, serial })
     }
 
@@ -30,7 +33,7 @@ impl PivDevice {
         &self,
         operation: impl FnOnce(&mut PivDeviceSession) -> Result<T, PivError>,
     ) -> Result<T, PivError> {
-        let mut session = PivDeviceSession::open(&self.reader)?;
+        let mut session = PivDeviceSession::new(self.reader.open()?)?;
         if session.read_serial()? != self.serial {
             return Err(PivError::Changed);
         }

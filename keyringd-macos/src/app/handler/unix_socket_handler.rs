@@ -96,7 +96,7 @@ mod tests {
                     ));
                     #[cfg(feature = "test-support")]
                     let (device_key_service, passkey_service) = (device_key_service.into(), passkey_service.into());
-                    let mac_os_application = KeyringdApplication::new(device_key_service, passkey_service, profiles, InteractivePivService::new(key_operation_coordinator.clone()))
+                    let mac_os_application = KeyringdApplication::new(device_key_service, passkey_service, profiles, InteractivePivService::new(keyringd_piv::SystemPivClient, key_operation_coordinator.clone()))
                         .unwrap();
                     let server = tokio::spawn(handler.run(mac_os_application, key_operation_coordinator.clone()));
                     let mut client = tokio::net::UnixStream::from_std(waiting_client).unwrap();
