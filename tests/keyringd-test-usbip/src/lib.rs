@@ -1,4 +1,4 @@
-//! Virtual AuthenticatorServer support and a userspace USB/IP HID adapter.
+//! Virtual AuthenticatorServer support and userspace USB/IP HID and CCID adapters.
 //!
 //! Entry points:
 //! - [`authenticator_server::build::AuthenticatorServerBuild::prepare`]: prepare the JAR.
@@ -13,6 +13,8 @@
 //! Runners compose these modules. The HID backend depends only on USB/IP
 //! endpoints and does not depend on the server manager or HTTP client.
 pub mod authenticator_server;
+#[cfg(feature = "test-support")]
+pub mod ccid;
 pub mod hid;
 mod usbip;
 pub use usbip::UsbIpError;
