@@ -1,5 +1,5 @@
 use super::{SshClientConfigurationCommand, SshClientConfigurationEvent};
-use crate::app::SshAgentSelectionService;
+use crate::app::SshAgentSelectionManager;
 use block2::RcBlock;
 use keyringd_ui_core::{runtime::UiEventSender, text as ui_text};
 use objc2::{MainThreadMarker, rc::Retained};
@@ -8,27 +8,27 @@ use objc2_foundation::NSString;
 use std::sync::Arc;
 
 pub(super) struct SshClientConfigurationCommandHandler {
-    selection: Arc<SshAgentSelectionService>,
+    ssh_agent_selection_manager: Arc<SshAgentSelectionManager>,
     runtime: tokio::runtime::Handle,
     events: UiEventSender<SshClientConfigurationEvent>,
     window: Retained<NSWindow>,
 }
 impl SshClientConfigurationCommandHandler {
     pub(super) fn new(
-        selection: Arc<SshAgentSelectionService>,
+        ssh_agent_selection_manager: Arc<SshAgentSelectionManager>,
         runtime: tokio::runtime::Handle,
         events: UiEventSender<SshClientConfigurationEvent>,
         window: Retained<NSWindow>,
     ) -> Self {
         Self {
-            selection,
+            ssh_agent_selection_manager,
             runtime,
             events,
             window,
         }
     }
     pub(super) fn has_managed_agent_configuration(&self) -> Result<bool, String> {
-        self.selection
+        self.ssh_agent_selection_manager
             .has_managed_agent_configuration()
             .map_err(|error| {
                 keyringd_core::util::report_user_error(
@@ -48,10 +48,10 @@ impl SshClientConfigurationCommandHandler {
                 self.confirm_configuration(configured, mtm)
             }
             SshClientConfigurationCommand::Configure(configured) => {
-                let selection = Arc::clone(&self.selection);
+                let ssh_agent_selection_manager = Arc::clone(&self.ssh_agent_selection_manager);
                 let events = self.events.clone();
                 self.runtime.spawn(async move {
-                    events.send(Self::configure(selection, configured).await);
+                    events.send(Self::configure(ssh_agent_selection_manager, configured).await);
                 });
             }
             SshClientConfigurationCommand::ConfirmCopy(_)
@@ -108,14 +108,14 @@ impl SshClientConfigurationCommandHandler {
         alert.beginSheetModalForWindow_completionHandler(&self.window, Some(&completion));
     }
     async fn configure(
-        service: Arc<SshAgentSelectionService>,
+        ssh_agent_selection_manager: Arc<SshAgentSelectionManager>,
         configured: bool,
     ) -> SshClientConfigurationEvent {
         let result = tokio::task::spawn_blocking(move || {
             if configured {
-                service.configure()
+                ssh_agent_selection_manager.configure()
             } else {
-                service.unconfigure()
+                ssh_agent_selection_manager.unconfigure()
             }
             .map_err(|error| {
                 keyringd_core::util::report_user_error(

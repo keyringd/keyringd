@@ -15,6 +15,10 @@ impl SshAgentSocket {
         Self { directory, socket }
     }
 
+    pub(super) fn path(&self) -> &Path {
+        &self.socket
+    }
+
     fn backup_path(source: &Path) -> PathBuf {
         let mut name = source.as_os_str().to_owned();
         name.push(".keyringd-original");

@@ -40,8 +40,7 @@ pub(crate) struct ProfilesWindowCommandHandler {
     shell: Retained<AppShell>,
     events: UiEventSender<ProfilesWindowEvent>,
     runtime: tokio::runtime::Handle,
-    socket_path: String,
-    home: std::path::PathBuf,
+    mac_os_open_ssh_service: Arc<crate::system::open_ssh::MacOsOpenSshService>,
     interaction: Arc<KeyOperationCoordinator>,
     toast: ToastOverlay,
 }
@@ -51,8 +50,7 @@ impl ProfilesWindowCommandHandler {
     pub(crate) fn new(
         profile_application: Arc<MacOsApplication>,
         runtime: tokio::runtime::Handle,
-        socket_path: String,
-        home: std::path::PathBuf,
+        mac_os_open_ssh_service: Arc<crate::system::open_ssh::MacOsOpenSshService>,
         parent: Retained<NSWindow>,
         setup: Arc<dispatch2::MainThreadBound<std::cell::RefCell<ProfileSetupWindow>>>,
         shell: Retained<AppShell>,
@@ -77,8 +75,7 @@ impl ProfilesWindowCommandHandler {
             shell,
             events,
             runtime,
-            socket_path,
-            home,
+            mac_os_open_ssh_service,
             interaction,
             toast,
         }
@@ -193,8 +190,7 @@ impl ProfilesWindowCommandHandler {
                 let component = SshConnectionTestWindow::mount(
                     self.runtime.clone(),
                     Arc::clone(&self.profile_application),
-                    self.socket_path.clone(),
-                    self.home.clone(),
+                    Arc::clone(&self.mac_os_open_ssh_service),
                     self.parent.clone(),
                     mtm,
                 );

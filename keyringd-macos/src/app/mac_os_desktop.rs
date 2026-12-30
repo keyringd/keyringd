@@ -30,9 +30,9 @@ pub(crate) struct MacOsDesktop {
     interaction: Arc<KeyOperationCoordinator>,
     keyringd: Arc<MacOsApplication>,
     events: UiEventReceiver<(ActionId, KeyOperationEvent)>,
-    socket: UnixSocketHandler,
+    unix_socket_handler: UnixSocketHandler,
     home: std::path::PathBuf,
-    settings: Arc<keyringd_core::application::SettingStore>,
+    setting_store: Arc<keyringd_core::application::SettingStore>,
 }
 
 impl MacOsDesktop {
@@ -41,22 +41,25 @@ impl MacOsDesktop {
         interaction: Arc<KeyOperationCoordinator>,
         keyringd: Arc<MacOsApplication>,
         events: UiEventReceiver<(ActionId, KeyOperationEvent)>,
-        socket: UnixSocketHandler,
+        unix_socket_handler: UnixSocketHandler,
         home: std::path::PathBuf,
-        settings: Arc<keyringd_core::application::SettingStore>,
+        setting_store: Arc<keyringd_core::application::SettingStore>,
     ) -> Self {
         Self {
             runtime,
             interaction,
             keyringd,
             events,
-            socket,
+            unix_socket_handler,
             home,
-            settings,
+            setting_store,
         }
     }
 
-    pub(crate) fn run(self) -> anyhow::Result<()> {
+    pub(crate) fn run(
+        self,
+        mac_os_open_ssh_service: crate::system::open_ssh::MacOsOpenSshService,
+    ) -> anyhow::Result<()> {
         let mtm = MainThreadMarker::new()
             .ok_or_else(|| anyhow::anyhow!("AppKit must run on the main thread"))?;
         let application = NSApplication::sharedApplication(mtm);
@@ -64,7 +67,7 @@ impl MacOsDesktop {
             self.runtime.handle(),
             self.keyringd.subscribe_profile_changes(),
         );
-        let socket_path = self.socket.path().display().to_string();
+
         let (menu_component, menu_events) = MenuBarComponent::mount(initial_profiles.clone(), mtm)?;
         let configure_ssh = UiEventTarget::from_sender(menu_component.events()).map(|()| {
             AppMenuLifecycleEvent::ActionRequested(AppMenuEvent::ShowSshClientConfiguration)
@@ -73,7 +76,12 @@ impl MacOsDesktop {
             ProfilesWindow::new(initial_profiles, configure_ssh, mtm);
         let profiles_window = Arc::new(MainThreadBound::new(RefCell::new(profiles_component), mtm));
         let shell = Arc::new(MainThreadBound::new(
-            AppShell::install(mtm, &self.home, menu_component.events(), self.socket.path()),
+            AppShell::install(
+                mtm,
+                &self.home,
+                menu_component.events(),
+                self.unix_socket_handler.path(),
+            ),
             mtm,
         ));
         let setup_window = ProfileSetupWindow::new(
@@ -83,59 +91,59 @@ impl MacOsDesktop {
             mtm,
         );
         let menu_bar = Arc::new(MainThreadBound::new(RefCell::new(menu_component), mtm));
-        let selection = Arc::new(super::SshAgentSelectionService::new(
-            Arc::clone(&self.settings),
-            crate::system::open_ssh::MacOsSshAgentConfiguration::new(
-                self.home.clone(),
-                self.socket.path().to_path_buf(),
-            ),
+        let mac_os_open_ssh_service = Arc::new(mac_os_open_ssh_service);
+        let ssh_agent_selection_manager = Arc::new(super::SshAgentSelectionManager::new(
+            Arc::clone(&self.setting_store),
+            Arc::clone(&mac_os_open_ssh_service),
         ));
-        let (ssh_client_configuration_window, ssh_client_configuration_events) =
+        let (ssh_client_configuration_window, ssh_client_configuration_window_events) =
             SshClientConfigurationWindow::new(
-                Arc::clone(&selection),
+                Arc::clone(&ssh_agent_selection_manager),
                 self.runtime.handle().clone(),
                 mtm,
             );
-        let ssh_client_configuration =
+        let ssh_client_configuration_window =
             Arc::new(MainThreadBound::new(ssh_client_configuration_window, mtm));
-        {
-            let configuration = selection;
-            self.runtime.spawn(async move {
-                loop {
-                    match configuration.reconcile() {
-                        Ok(()) => break,
-                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-                        }
-                        Err(error) => {
-                            tracing::error!(%error, "could not apply the saved SSH agent selection");
-                            DispatchQueue::main().exec_async(move || {
-                                let mtm = MainThreadMarker::new().expect("AppKit main queue");
-                                let alert = NSAlert::new(mtm);
-                                alert.setMessageText(&NSString::from_str("SSH client configuration could not be applied"));
-                                alert.setInformativeText(&NSString::from_str(&error.to_string()));
-                                alert.runModal();
-                            });
-                            break;
-                        }
+        self.runtime.spawn(async move {
+            loop {
+                match ssh_agent_selection_manager.reconcile() {
+                    Ok(()) => break,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    }
+                    Err(error) => {
+                        tracing::error!(%error, "could not apply the saved SSH agent selection");
+                        DispatchQueue::main().exec_async(move || {
+                            let mtm = MainThreadMarker::new().expect("AppKit main queue");
+                            let alert = NSAlert::new(mtm);
+                            alert.setMessageText(&NSString::from_str(
+                                "SSH client configuration could not be applied",
+                            ));
+                            alert.setInformativeText(&NSString::from_str(&error.to_string()));
+                            alert.runModal();
+                        });
+                        break;
                     }
                 }
-            });
-        }
-        let ssh_client_configuration_for_events = Arc::clone(&ssh_client_configuration);
-        ssh_client_configuration_events.spawn_on_main(self.runtime.handle(), move |event, mtm| {
-            ssh_client_configuration_for_events
-                .get(mtm)
-                .dispatch(event, mtm);
+            }
         });
+        let ssh_client_configuration_window_for_events =
+            Arc::clone(&ssh_client_configuration_window);
+        ssh_client_configuration_window_events.spawn_on_main(
+            self.runtime.handle(),
+            move |event, mtm| {
+                ssh_client_configuration_window_for_events
+                    .get(mtm)
+                    .dispatch(event, mtm);
+            },
+        );
         let (profiles_events, profiles_event_receiver) = UiEventSender::channel();
         let profiles_parent = profiles_window.get(mtm).borrow().window_handle();
         let profiles_command_handler = Arc::new(MainThreadBound::new(
             RefCell::new(ProfilesWindowCommandHandler::new(
                 Arc::clone(&self.keyringd),
                 self.runtime.handle().clone(),
-                socket_path.clone(),
-                self.home.clone(),
+                mac_os_open_ssh_service,
                 profiles_parent,
                 Arc::clone(&setup_window),
                 shell.get(mtm).clone(),
@@ -229,7 +237,7 @@ impl MacOsDesktop {
         });
         let profiles_for_menu = Arc::clone(&profiles_window);
         let profiles_events_for_menu = profiles_events.clone();
-        let ssh_client_configuration_for_menu = Arc::clone(&ssh_client_configuration);
+        let ssh_client_configuration_window_for_menu = Arc::clone(&ssh_client_configuration_window);
         let shell_for_menu = Arc::clone(&shell);
         let menu_for_actions = Arc::clone(&menu_bar);
         menu_events.spawn_on_main(self.runtime.handle(), move |event, mtm| {
@@ -252,7 +260,7 @@ impl MacOsDesktop {
                 }
                 AppMenuEvent::ShowSshClientConfiguration => {
                     shell_for_menu.get(mtm).activate_for_window();
-                    ssh_client_configuration_for_menu
+                    ssh_client_configuration_window_for_menu
                         .get(mtm)
                         .dispatch(SshClientConfigurationEvent::OpenRequested, mtm);
                 }
@@ -320,7 +328,7 @@ impl MacOsDesktop {
         let agent_coordinator = self.interaction.clone();
         let keyringd = self.keyringd;
         self.runtime.spawn(async move {
-            if let Err(error) = self.socket.run(keyringd, agent_coordinator).await {
+            if let Err(error) = self.unix_socket_handler.run(keyringd, agent_coordinator).await {
                 keyringd_core::util::FailureDiagnostics::record_error("SSH Agent listener task", &error);
                 DispatchQueue::main().exec_async(move || {
                     let mtm = MainThreadMarker::new()
@@ -342,7 +350,7 @@ impl MacOsDesktop {
             self.interaction,
             prompts,
             profiles_command_handler,
-            ssh_client_configuration,
+            ssh_client_configuration_window,
             profiles_window,
             menu_bar,
             setup_window,
