@@ -20,7 +20,7 @@ pub(super) struct DeviceKeyProtectionWindowCommandHandler {
 impl DeviceKeyProtectionWindowCommandHandler {
     pub(super) fn new(
         application: Arc<WindowsApplication>,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         id: ProfileId,
         owner: usize,
         runtime: tokio::runtime::Handle,
@@ -36,7 +36,7 @@ impl DeviceKeyProtectionWindowCommandHandler {
         let prompts = crate::app::AuthenticationPromptCommandHandler::new(
             dispatcher,
             runtime,
-            coordinator.clone(),
+            key_operation_coordinator.clone(),
         );
         Ok(Self {
             application,
@@ -63,8 +63,9 @@ impl DeviceKeyProtectionWindowCommandHandler {
     {
         match command {
             DeviceKeyProtectionCommand::Change(change) => {
-                let coordinator = self.prompts.coordinator.clone();
-                let mut flow = coordinator.begin_device_key_protection_change(self.name.clone());
+                let key_operation_coordinator = self.prompts.key_operation_coordinator.clone();
+                let mut flow =
+                    key_operation_coordinator.begin_device_key_protection_change(self.name.clone());
                 let flow_id = flow.id();
                 let events = flow.take_events();
                 let notifications = self

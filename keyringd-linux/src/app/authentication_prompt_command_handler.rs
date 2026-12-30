@@ -35,7 +35,7 @@ impl AuthenticationPromptHandle {
 pub(in crate::app) struct AuthenticationPromptCommandHandler {
     application: libadwaita::Application,
     owner: Option<gtk4::Window>,
-    interaction: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
     flow_id: Option<ActionId>,
     events: keyringd_ui_core::runtime::UiEventSender<(ActionId, KeyOperationEvent)>,
     active_prompt: Option<AuthenticationPromptHandle>,
@@ -46,14 +46,14 @@ impl AuthenticationPromptCommandHandler {
     pub(in crate::app) fn new(
         application: libadwaita::Application,
         owner: Option<gtk4::Window>,
-        interaction: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         flow_id: Option<ActionId>,
         events: keyringd_ui_core::runtime::UiEventSender<(ActionId, KeyOperationEvent)>,
     ) -> Self {
         Self {
             application,
             owner,
-            interaction,
+            key_operation_coordinator,
             flow_id,
             events,
             active_prompt: None,
@@ -65,7 +65,7 @@ impl AuthenticationPromptCommandHandler {
     pub(in crate::app) async fn run_action<T: Send + 'static>(
         application: libadwaita::Application,
         owner: gtk4::Window,
-        interaction: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         mut action: Action,
         operation: impl std::future::Future<Output = T> + Send + 'static,
     ) -> Option<T> {
@@ -80,7 +80,7 @@ impl AuthenticationPromptCommandHandler {
         let mut handler = Self::new(
             application,
             Some(owner.clone()),
-            interaction,
+            key_operation_coordinator,
             Some(id),
             ui_events,
         );
@@ -139,7 +139,8 @@ impl AuthenticationPromptCommandHandler {
         self.dismiss_hybrid();
     }
     pub(in crate::app) fn accepts(&self, id: ActionId) -> bool {
-        self.interaction.accepts_input(self.flow_id, id)
+        self.key_operation_coordinator
+            .accepts_input(self.flow_id, id)
     }
 
     fn prompt_events(
@@ -150,14 +151,14 @@ impl AuthenticationPromptCommandHandler {
     }
 
     pub(in crate::app) fn handle(&mut self, command: KeyOperationCommand, target_flow: ActionId) {
-        let span = self
-            .interaction
-            .log_span(target_flow, None, command.interaction_id());
+        let span =
+            self.key_operation_coordinator
+                .log_span(target_flow, None, command.interaction_id());
         let _entered = span.enter();
         tracing::debug!("processing authentication UI command");
         match command {
             KeyOperationCommand::CancelOperation => {
-                self.interaction.cancel_action(target_flow);
+                self.key_operation_coordinator.cancel_action(target_flow);
             }
             KeyOperationCommand::UpdateOperation { .. } => {}
             KeyOperationCommand::PresentHybridQr {
@@ -229,7 +230,7 @@ impl AuthenticationPromptCommandHandler {
             }
             KeyOperationCommand::ActivateUsb(operation_id) => {
                 if self
-                    .interaction
+                    .key_operation_coordinator
                     .fido_operations
                     .activate_usb(target_flow, operation_id)
                     && let Some(prompt) = &self.active_hybrid_prompt

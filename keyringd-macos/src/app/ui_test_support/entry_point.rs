@@ -52,7 +52,7 @@ pub(crate) fn run() -> anyhow::Result<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    let (interaction, events) = KeyOperationCoordinator::channel();
+    let (key_operation_coordinator, events) = KeyOperationCoordinator::channel();
     let store = Arc::new(SaveFailureProfileRepository::new(
         FileProfileRepository::new(Arc::new(crate::system::persistence::MacOsAtomicFile::new(
             &arguments.state_file,
@@ -64,7 +64,8 @@ pub(crate) fn run() -> anyhow::Result<()> {
         )),
     ))?);
     let fido = arguments.test_fido_mode.map(|mode| {
-        let service = TestPasskeyService::new().with_interaction_handler(interaction.clone());
+        let service =
+            TestPasskeyService::new().with_interaction_handler(key_operation_coordinator.clone());
         service.set_mode(mode);
         Arc::new(service)
     });
@@ -97,23 +98,23 @@ pub(crate) fn run() -> anyhow::Result<()> {
             remote_advertisements = Some(relay);
         }
         let client = Arc::new(InteractivePasskeyService::new(
-            keyringd_fido_client::FidoClient::new(interaction.clone())
+            keyringd_fido_client::FidoClient::new(key_operation_coordinator.clone())
                 .with_usb_backend(keyringd_fido_client::backend::UsbBackend::Hid(
                     std::sync::Arc::new(
                         keyringd_test_usbip::usbip_hid_backend::UsbIpHidBackend::new([usb_address]),
                     ),
                 ))
                 .with_hybrid_connector(hybrid_connector),
-            interaction.clone(),
+            key_operation_coordinator.clone(),
         ));
         MacOsPasskeyBackend::Native(client)
     } else {
         MacOsPasskeyBackend::Test(
             Arc::clone(fido.as_ref().context("test FIDO mode is required")?),
-            interaction.clone(),
+            key_operation_coordinator.clone(),
         )
     };
-    let application = KeyringdApplication::new(
+    let mac_os_application = KeyringdApplication::new(
         MacOsDeviceKeyBackend::Test(
             if std::env::var_os("KEYRINGD_UI_TEST_DEVICE_KEY_UNAVAILABLE").is_some() {
                 SoftwareDeviceKey::unavailable()
@@ -123,7 +124,7 @@ pub(crate) fn run() -> anyhow::Result<()> {
         ),
         passkey_backend,
         store.clone(),
-        InteractivePivService::new(interaction.clone()),
+        InteractivePivService::new(key_operation_coordinator.clone()),
     )?;
 
     // A case-private agent socket, short enough for the sun_path limit and
@@ -185,8 +186,8 @@ pub(crate) fn run() -> anyhow::Result<()> {
     );
     MacOsDesktop::new(
         runtime,
-        interaction,
-        application,
+        key_operation_coordinator,
+        mac_os_application,
         events,
         unix_socket_handler,
         state_directory,

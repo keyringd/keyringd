@@ -46,9 +46,9 @@ pub(crate) struct ProfileDetailsWindow {
 
 impl ProfileDetailsWindow {
     pub(crate) fn mount(
-        profile_application: Arc<MacOsApplication>,
+        mac_os_application: Arc<MacOsApplication>,
         runtime_handle: tokio::runtime::Handle,
-        interaction: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         shell: Retained<AppShell>,
         mtm: MainThreadMarker,
     ) -> Arc<MainThreadBound<RefCell<Self>>> {
@@ -181,13 +181,13 @@ impl ProfileDetailsWindow {
         Layout::pin(&stack, &content, 28.0, 28.0, 20.0, 28.0);
         Layout::width(&stack, 544.0);
         let command_handler = ProfileDetailsWindowCommandHandler::new(
-            Arc::clone(&profile_application),
+            Arc::clone(&mac_os_application),
             runtime_handle.clone(),
-            interaction,
+            key_operation_coordinator,
             shell,
             mtm,
         );
-        let snapshot = profile_application.subscribe_profile_changes();
+        let snapshot = mac_os_application.subscribe_profile_changes();
         let (_, changes) = UiEventReceiver::from_tokio_watch(&runtime_handle, snapshot.clone());
         let component = Arc::new(MainThreadBound::new(
             RefCell::new(Self {

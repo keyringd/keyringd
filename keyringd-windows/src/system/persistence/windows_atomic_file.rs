@@ -87,18 +87,21 @@ mod tests {
             ),
         ));
         let path = directory.path().join("setting.json");
-        let store = SettingStore::new(Arc::new(FileSettingRepository::new(Arc::new(
+        let setting_store = SettingStore::new(Arc::new(FileSettingRepository::new(Arc::new(
             WindowsAtomicFile::new(&path),
         ))))
         .unwrap();
         profiles.save(&ProfilesDocument::default()).unwrap();
-        store.set("selected", &true).unwrap();
+        setting_store.set("selected", &true).unwrap();
         profiles.save(&ProfilesDocument::default()).unwrap();
-        let reopened = SettingStore::new(Arc::new(FileSettingRepository::new(Arc::new(
-            WindowsAtomicFile::new(&path),
-        ))))
+        let reopened_setting_store = SettingStore::new(Arc::new(FileSettingRepository::new(
+            Arc::new(WindowsAtomicFile::new(&path)),
+        )))
         .unwrap();
-        assert_eq!(reopened.get::<bool>("selected").unwrap(), Some(true));
+        assert_eq!(
+            reopened_setting_store.get::<bool>("selected").unwrap(),
+            Some(true)
+        );
         assert!(profiles.load().unwrap().is_empty());
         assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 2);
     }

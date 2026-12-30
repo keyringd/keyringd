@@ -16,11 +16,11 @@ use objc2_app_kit::NSWindow;
 use std::{cell::RefCell, sync::Arc};
 
 pub(super) struct DeviceKeyProtectionWindowCommandHandler {
-    profile_application: Arc<MacOsApplication>,
+    mac_os_application: Arc<MacOsApplication>,
     runtime: tokio::runtime::Handle,
     parent: Retained<NSWindow>,
     events: UiEventSender<DeviceKeyProtectionEvent>,
-    interaction: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
     shell: Retained<AppShell>,
     key_operation: Option<Arc<MainThreadBound<RefCell<Option<MacOsKeyOperationSession>>>>>,
     window: Option<Retained<NSWindow>>,
@@ -28,20 +28,20 @@ pub(super) struct DeviceKeyProtectionWindowCommandHandler {
 }
 impl DeviceKeyProtectionWindowCommandHandler {
     pub(super) fn new(
-        profile_application: Arc<MacOsApplication>,
+        mac_os_application: Arc<MacOsApplication>,
         runtime: tokio::runtime::Handle,
         parent: Retained<NSWindow>,
         events: UiEventSender<DeviceKeyProtectionEvent>,
-        interaction: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         shell: Retained<AppShell>,
         mtm: MainThreadMarker,
     ) -> Self {
         Self {
-            profile_application,
+            mac_os_application,
             runtime,
             parent,
             events,
-            interaction,
+            key_operation_coordinator,
             shell,
             mtm,
             window: None,
@@ -91,22 +91,22 @@ impl DeviceKeyProtectionWindowCommandHandler {
     }
     fn start(&mut self, props: &DeviceKeyProtectionProps, change: DeviceKeyProtectionChange) {
         let mut flow = self
-            .interaction
+            .key_operation_coordinator
             .begin_device_key_protection_change(props.profile_name.clone());
         let session = MacOsKeyOperationSession::start(
             &self.runtime,
             self.mtm,
-            Arc::clone(&self.interaction),
+            Arc::clone(&self.key_operation_coordinator),
             &mut flow,
             self.shell.clone(),
         );
         self.key_operation = Some(Arc::clone(&session));
-        let application = Arc::clone(&self.profile_application);
+        let mac_os_application = Arc::clone(&self.mac_os_application);
         let profile_id = props.profile_id.clone();
         let (finished, receiver) = UiEventSender::channel();
         self.runtime.spawn(async move {
             let event = flow
-                .run(Self::execute(application, profile_id, change))
+                .run(Self::execute(mac_os_application, profile_id, change))
                 .await;
 
             finished.send(event);
@@ -118,16 +118,16 @@ impl DeviceKeyProtectionWindowCommandHandler {
         });
     }
     async fn execute(
-        profile_application: Arc<MacOsApplication>,
+        mac_os_application: Arc<MacOsApplication>,
         id: ProfileId,
         change: DeviceKeyProtectionChange,
     ) -> DeviceKeyProtectionEvent {
         let operation = async {
-            let previous = profile_application.profile(&id)?;
-            profile_application
+            let previous = mac_os_application.profile(&id)?;
+            mac_os_application
                 .change_device_key_protection(&(), &id, change)
                 .await?;
-            let current = profile_application.profile(&id)?;
+            let current = mac_os_application.profile(&id)?;
             Ok(DeviceKeyProtectionResult::between(
                 change, &previous, &current,
             ))

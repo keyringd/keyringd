@@ -18,7 +18,7 @@ use keyringd_ui_core::qr_prompt_window::HybridQrPresentation;
 pub(crate) struct AuthenticationPromptCommandHandler {
     mtm: MainThreadMarker,
     shell: Retained<AppShell>,
-    interaction: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
     flow_id: Option<ActionId>,
     inputs: UiEventSender<(ActionId, KeyOperationEvent)>,
     hybrid: QrPromptWindow,
@@ -29,7 +29,7 @@ pub(crate) struct AuthenticationPromptCommandHandler {
 impl AuthenticationPromptCommandHandler {
     pub(crate) fn new(
         mtm: MainThreadMarker,
-        interaction: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         flow_id: Option<ActionId>,
         shell: Retained<AppShell>,
         inputs: UiEventSender<(ActionId, KeyOperationEvent)>,
@@ -37,7 +37,7 @@ impl AuthenticationPromptCommandHandler {
         Self {
             mtm,
             shell: shell.clone(),
-            interaction,
+            key_operation_coordinator,
             flow_id,
             inputs,
             hybrid: QrPromptWindow::new(mtm, shell.clone()),
@@ -47,7 +47,8 @@ impl AuthenticationPromptCommandHandler {
     }
 
     pub(crate) fn accepts(&self, id: ActionId) -> bool {
-        self.interaction.accepts_input(self.flow_id, id)
+        self.key_operation_coordinator
+            .accepts_input(self.flow_id, id)
     }
 
     fn events(&self, id: ActionId) -> Option<UiEventSender<KeyOperationEvent>> {
@@ -58,14 +59,14 @@ impl AuthenticationPromptCommandHandler {
     }
 
     pub(crate) fn handle(&mut self, command: KeyOperationCommand, source_flow: ActionId) {
-        let span = self
-            .interaction
-            .log_span(source_flow, None, command.interaction_id());
+        let span =
+            self.key_operation_coordinator
+                .log_span(source_flow, None, command.interaction_id());
         let _entered = span.enter();
         tracing::debug!("processing authentication UI command");
         match command {
             KeyOperationCommand::CancelOperation => {
-                self.interaction.cancel_action(source_flow);
+                self.key_operation_coordinator.cancel_action(source_flow);
             }
             KeyOperationCommand::PresentHybridQr {
                 prompt_id,
@@ -127,7 +128,7 @@ impl AuthenticationPromptCommandHandler {
             }
             KeyOperationCommand::ActivateUsb(operation_id) => {
                 let activated = self
-                    .interaction
+                    .key_operation_coordinator
                     .fido_operations
                     .activate_usb(source_flow, operation_id);
                 if activated {

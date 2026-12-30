@@ -22,7 +22,7 @@ impl MacOsKeyOperationSession {
     pub(crate) fn start(
         runtime: &tokio::runtime::Handle,
         mtm: MainThreadMarker,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         flow: &mut Action,
         shell: Retained<AppShell>,
     ) -> Arc<MainThreadBound<RefCell<Option<Self>>>> {
@@ -30,8 +30,13 @@ impl MacOsKeyOperationSession {
         let events = flow.take_events();
         let cancellation = flow.cancellation_token();
         let (inputs, input_receiver) = UiEventSender::channel();
-        let command_handler =
-            AuthenticationPromptCommandHandler::new(mtm, coordinator, Some(id), shell, inputs);
+        let command_handler = AuthenticationPromptCommandHandler::new(
+            mtm,
+            key_operation_coordinator,
+            Some(id),
+            shell,
+            inputs,
+        );
         let session = Arc::new(MainThreadBound::new(
             RefCell::new(Some(Self {
                 id,

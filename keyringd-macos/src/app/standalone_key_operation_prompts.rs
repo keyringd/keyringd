@@ -16,7 +16,7 @@ pub(crate) struct StandaloneKeyOperationPrompts {
 impl StandaloneKeyOperationPrompts {
     pub(crate) fn new(
         mtm: MainThreadMarker,
-        interaction: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         shell: Retained<AppShell>,
     ) -> (Self, UiEventReceiver<(ActionId, KeyOperationEvent)>) {
         let (inputs, receiver) = UiEventSender::channel();
@@ -25,7 +25,7 @@ impl StandaloneKeyOperationPrompts {
                 runtime: ComponentRuntime::new(KeyOperationState::default()),
                 command_handler: AuthenticationPromptCommandHandler::new(
                     mtm,
-                    interaction,
+                    key_operation_coordinator,
                     None,
                     shell,
                     inputs,

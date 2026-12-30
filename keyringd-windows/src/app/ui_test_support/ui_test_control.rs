@@ -11,7 +11,7 @@ pub(super) struct UiTestControl<'a> {
     pub ssh: &'a ControlledOpenSsh,
     pub pipe: &'a str,
     pub uses_test_passkey_service: bool,
-    pub mock_interaction: &'a KeyOperationCoordinator,
+    pub key_operation_coordinator: &'a KeyOperationCoordinator,
 }
 
 impl UiTestControl<'_> {
@@ -29,7 +29,7 @@ impl UiTestControl<'_> {
             .and_then(serde_json::Value::as_bool)
             == Some(true)
         {
-            self.mock_interaction.cancel_all_operations();
+            self.key_operation_coordinator.cancel_all_operations();
         }
 
         if let Some(mode) = command.get("fido_mode") {

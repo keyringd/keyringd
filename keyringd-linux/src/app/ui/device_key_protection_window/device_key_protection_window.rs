@@ -22,7 +22,7 @@ impl DeviceKeyProtectionWindow {
         props: DeviceKeyProtectionProps,
         application: libadwaita::Application,
         profile_application: Arc<LinuxApplication>,
-        prompts: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         on_completed: UiEventTarget<DeviceKeyProtectionResult>,
     ) {
         let state = ComponentRuntime::new(DeviceKeyProtectionState::ready(props.change));
@@ -31,7 +31,7 @@ impl DeviceKeyProtectionWindow {
             props,
             application,
             profile_application,
-            prompts,
+            key_operation_coordinator,
             on_completed,
         );
         gtk4::glib::MainContext::ref_thread_default().spawn_local(async move {

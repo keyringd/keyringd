@@ -77,8 +77,8 @@ impl ReplaceDeviceKeyWindowCommandHandler {
         profile_name: String,
         owner: usize,
     ) -> DeviceKeyReplacementOutcome {
-        let coordinator = prompts.coordinator.clone();
-        let mut flow = coordinator.begin_device_key_replacement(profile_name);
+        let key_operation_coordinator = prompts.key_operation_coordinator.clone();
+        let mut flow = key_operation_coordinator.begin_device_key_replacement(profile_name);
         let flow_id = flow.id();
         let events = flow.take_events();
         let notifications = prompts

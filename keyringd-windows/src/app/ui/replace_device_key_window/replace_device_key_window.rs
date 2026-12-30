@@ -27,7 +27,7 @@ pub(crate) struct ReplaceDeviceKeyWindow;
 impl ReplaceDeviceKeyWindow {
     pub(crate) fn open(
         profile_application: Arc<WindowsApplication>,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         runtime: tokio::runtime::Handle,
         id: ProfileId,
         parent: usize,
@@ -45,7 +45,7 @@ impl ReplaceDeviceKeyWindow {
                         .expect("replacement rendering runs on the native UI thread")
                         .marshaller(),
                     runtime.clone(),
-                    coordinator.clone(),
+                    key_operation_coordinator.clone(),
                 );
                 let handler = ReplaceDeviceKeyWindowCommandHandler {
                     profile_application: Arc::clone(&profile_application),

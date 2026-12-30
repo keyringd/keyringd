@@ -14,7 +14,7 @@ pub(super) struct ReplaceDeviceKeyCommandHandler {
     props: ReplaceDeviceKeyProps,
     application: libadwaita::Application,
     profile_application: Arc<LinuxApplication>,
-    prompts: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
 }
 
 impl ReplaceDeviceKeyCommandHandler {
@@ -23,14 +23,14 @@ impl ReplaceDeviceKeyCommandHandler {
         props: ReplaceDeviceKeyProps,
         application: libadwaita::Application,
         profile_application: Arc<LinuxApplication>,
-        prompts: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
     ) -> Self {
         Self {
             parent,
             props,
             application,
             profile_application,
-            prompts,
+            key_operation_coordinator,
         }
     }
 
@@ -60,15 +60,16 @@ impl ReplaceDeviceKeyCommandHandler {
     fn start(&self, on_event: Rc<dyn Fn(ReplaceDeviceKeyEvent)>) {
         let parent = self.parent.clone();
         let application = self.application.clone();
-        let prompts = Arc::clone(&self.prompts);
+        let key_operation_coordinator = Arc::clone(&self.key_operation_coordinator);
         let profile_application = Arc::clone(&self.profile_application);
         let profile_id = self.props.profile_id.clone();
-        let action = prompts.begin_device_key_replacement(self.props.profile_name.clone());
+        let action =
+            key_operation_coordinator.begin_device_key_replacement(self.props.profile_name.clone());
         gtk4::glib::MainContext::ref_thread_default().spawn_local(async move {
             let event = AuthenticationPromptCommandHandler::run_action(
                 application,
                 parent,
-                prompts,
+                key_operation_coordinator,
                 action,
                 async move {
                     ReplaceDeviceKeyEvent::ReplacementFinished(DeviceKeyReplacementOutcome::from(

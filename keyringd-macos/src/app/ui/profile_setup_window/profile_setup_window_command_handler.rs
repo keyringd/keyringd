@@ -14,23 +14,23 @@ use std::{
 
 #[derive(Clone)]
 pub(super) struct ProfileSetupWindowCommandHandler {
-    application: Arc<MacOsApplication>,
+    mac_os_application: Arc<MacOsApplication>,
     runtime: tokio::runtime::Handle,
-    interaction: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
     // The event receiver must not keep its own sender alive through the session.
     session: Arc<Mutex<Weak<ProfileSetupSession>>>,
 }
 
 impl ProfileSetupWindowCommandHandler {
     pub(super) fn new(
-        application: Arc<MacOsApplication>,
+        mac_os_application: Arc<MacOsApplication>,
         runtime: tokio::runtime::Handle,
-        interaction: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
     ) -> Self {
         Self {
-            application,
+            mac_os_application,
             runtime,
-            interaction,
+            key_operation_coordinator,
             session: Arc::new(Mutex::new(Weak::new())),
         }
     }
@@ -41,12 +41,13 @@ impl ProfileSetupWindowCommandHandler {
         mtm: MainThreadMarker,
         setup: Arc<MainThreadBound<RefCell<ProfileSetupWindow>>>,
     ) {
-        let application = self.application.clone();
+        let mac_os_application = self.mac_os_application.clone();
         let runtime = self.runtime.clone();
-        let interaction = self.interaction.clone();
+        let key_operation_coordinator = self.key_operation_coordinator.clone();
         match command {
             ProfileSetupWindowCommand::Start(command) => {
-                let mut flow = interaction.begin_profile_setup(command.roaming_key.choice());
+                let mut flow =
+                    key_operation_coordinator.begin_profile_setup(command.roaming_key.choice());
                 let flow_id = flow.id();
                 let updates = flow.take_events();
                 let cancellation = flow.cancellation_token();
@@ -62,7 +63,7 @@ impl ProfileSetupWindowCommandHandler {
                     .borrow_mut()
                     .bind_flow(flow_id, cancellation.drop_guard());
                 let notifications = runtime.spawn(session.clone().receive_authentication(
-                    interaction.clone(),
+                    key_operation_coordinator.clone(),
                     flow_id,
                     updates,
                 ));
@@ -94,7 +95,7 @@ impl ProfileSetupWindowCommandHandler {
                 });
                 runtime.clone().spawn(async move {
                     let result = flow
-                        .run(session.setup_profile(&application, &(), command))
+                        .run(session.setup_profile(&mac_os_application, &(), command))
                         .await;
 
                     let _ = notifications.await;
@@ -119,10 +120,11 @@ impl ProfileSetupWindowCommandHandler {
                 }
             }
             ProfileSetupWindowCommand::UseUsb(operation_id) => {
-                let activated =
-                    setup.get(mtm).borrow().flow_id().is_some_and(|id| {
-                        interaction.fido_operations.activate_usb(id, operation_id)
-                    });
+                let activated = setup.get(mtm).borrow().flow_id().is_some_and(|id| {
+                    key_operation_coordinator
+                        .fido_operations
+                        .activate_usb(id, operation_id)
+                });
                 if !activated {
                     setup
                         .get(mtm)
@@ -135,7 +137,7 @@ impl ProfileSetupWindowCommandHandler {
                     session.cancel();
                 }
                 if let Some(id) = setup.get(mtm).borrow().flow_id() {
-                    interaction.cancel_action(id);
+                    key_operation_coordinator.cancel_action(id);
                 }
             }
             ProfileSetupWindowCommand::CloseWindow => setup.get(mtm).borrow().hide(),

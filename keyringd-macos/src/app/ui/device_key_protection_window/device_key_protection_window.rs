@@ -28,10 +28,10 @@ pub(crate) struct DeviceKeyProtectionWindow {
 impl DeviceKeyProtectionWindow {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn mount(
-        profile_application: Arc<MacOsApplication>,
+        mac_os_application: Arc<MacOsApplication>,
         runtime: tokio::runtime::Handle,
         parent: Retained<NSWindow>,
-        interaction: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         shell: Retained<AppShell>,
         on_completed: UiEventTarget<
             keyringd_ui_core::device_key_protection_window::DeviceKeyProtectionResult,
@@ -40,11 +40,11 @@ impl DeviceKeyProtectionWindow {
     ) -> Arc<MainThreadBound<RefCell<Self>>> {
         let (events, receiver) = UiEventSender::channel();
         let handler = DeviceKeyProtectionWindowCommandHandler::new(
-            profile_application,
+            mac_os_application,
             runtime.clone(),
             parent.clone(),
             events.clone(),
-            interaction,
+            key_operation_coordinator,
             shell,
             mtm,
         );

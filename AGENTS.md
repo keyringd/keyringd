@@ -9,6 +9,13 @@
 - For supported build and test commands, follow `xtask/README.md`.
 - Keep specification tests under `src/tests/spec/<specification>/`.
 
+## Rust naming
+
+- By default, name fields, parameters, and local variables after their type in snake_case. Keep that name as the value moves between layers. For example, use `mac_os_open_ssh_service` for `Arc<MacOsOpenSshService>`.
+- Ignore references and wrappers such as `Arc`, `Box`, and `Option` when deriving the name.
+- Use a role qualifier to distinguish multiple instances of the same type.
+- For primitives and general-purpose types such as `String` and `PathBuf`, name the value by its meaning.
+
 ## Rust source layout
 
 - Use one primary type per file by default. Name the file after that type in snake_case.

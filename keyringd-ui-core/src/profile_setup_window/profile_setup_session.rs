@@ -125,12 +125,12 @@ impl ProfileSetupSession {
 
     pub fn authentication_event(
         &self,
-        coordinator: &KeyOperationCoordinator,
+        key_operation_coordinator: &KeyOperationCoordinator,
         flow: ActionId,
         source: ActionId,
         event: KeyOperationEvent,
     ) -> Option<ProfileSetupWindowEvent> {
-        let span = coordinator.log_span(source, None, event.interaction_id());
+        let span = key_operation_coordinator.log_span(source, None, event.interaction_id());
         let _entered = span.enter();
         let terminal = matches!(
             &event,
@@ -138,7 +138,7 @@ impl ProfileSetupSession {
                 | KeyOperationEvent::HybridQrDismissed { .. }
         );
         if source != flow
-            || ((!coordinator.accepts_input(Some(flow), source)
+            || ((!key_operation_coordinator.accepts_input(Some(flow), source)
                 || self.cancellation.is_cancelled())
                 && !terminal)
         {
@@ -185,14 +185,16 @@ impl ProfileSetupSession {
 
     pub async fn receive_authentication(
         self: Arc<Self>,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         flow: ActionId,
         mut receiver: UiEventReceiver<(ActionId, KeyOperationEvent)>,
     ) {
         while let Some((source, event)) = receiver.receive().await {
-            let span = coordinator.log_span(source, None, event.interaction_id());
+            let span = key_operation_coordinator.log_span(source, None, event.interaction_id());
             let _entered = span.enter();
-            if let Some(event) = self.authentication_event(&coordinator, flow, source, event) {
+            if let Some(event) =
+                self.authentication_event(&key_operation_coordinator, flow, source, event)
+            {
                 self.events.send(event);
             }
         }
@@ -390,8 +392,8 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "reject post-cancellation input and still acknowledge dismissal" {
-                    let (coordinator, _) = KeyOperationCoordinator::channel();
-                    let action = coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
+                    let (key_operation_coordinator, _) = KeyOperationCoordinator::channel();
+                    let action = key_operation_coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
                     let action_id = action.id();
                     let cancellation = action.cancellation_token();
                     let session = ProfileSetupSession::new(RoamingKeyChoice::Existing, cancellation, UiEventSender::new(|_| {}));
@@ -400,7 +402,7 @@ mod tests {
                     assert!(
                         session
                             .authentication_event(
-                                &coordinator,
+                                &key_operation_coordinator,
                                 action_id,
                                 action_id,
                                 KeyOperationEvent::PinRequested {
@@ -420,7 +422,7 @@ mod tests {
                     assert_eq!(receiver.await.unwrap(), None);
                     let (acknowledged, completed) = tokio::sync::oneshot::channel();
                     let Some(ProfileSetupWindowEvent::KeyOperation(KeyOperationCommand::AcknowledgeStaleHybridDismissal(acknowledged))) = session.authentication_event(
-                        &coordinator,
+                        &key_operation_coordinator,
                         action_id,
                         action_id,
                         KeyOperationEvent::HybridQrDismissed {
@@ -445,8 +447,8 @@ mod tests {
                 timeout: std::time::Duration::from_secs(60);
                 verify "deliver events only for the session's action and stop when the channel closes" {
                     use keyringd_fido_client::InteractionId;
-                    let (coordinator, _) = KeyOperationCoordinator::channel();
-                    let action = coordinator.begin_profile_setup(RoamingKeyChoice::CreateNew);
+                    let (key_operation_coordinator, _) = KeyOperationCoordinator::channel();
+                    let action = key_operation_coordinator.begin_profile_setup(RoamingKeyChoice::CreateNew);
                     let action_id = action.id();
                     let cancellation = action.cancellation_token();
                     let (events, mut receiver) = UiEventSender::channel();
@@ -473,7 +475,7 @@ mod tests {
                     drop(input);
                     session
                         .clone()
-                        .receive_authentication(coordinator, action_id, key_events)
+                        .receive_authentication(key_operation_coordinator, action_id, key_events)
                         .await;
                     let Some(ProfileSetupWindowEvent::PinRequested {
                         request_id: delivered,

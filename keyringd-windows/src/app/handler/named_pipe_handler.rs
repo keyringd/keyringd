@@ -17,21 +17,27 @@ impl NamedPipeHandler {
     pub async fn run<D, F, P>(
         agent: Arc<KeyringdApplication<D, F, P>>,
         device_key_context: D::OperationContext,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
     ) -> std::io::Result<()>
     where
         D: DeviceKeyService + 'static,
         F: PasskeyService + 'static,
         P: keyringd_core::service::PivService + 'static,
     {
-        Self::run_at(agent_pipe_name()?, agent, device_key_context, coordinator).await
+        Self::run_at(
+            agent_pipe_name()?,
+            agent,
+            device_key_context,
+            key_operation_coordinator,
+        )
+        .await
     }
 
     pub async fn run_at<D, F, P>(
         pipe_name: String,
         agent: Arc<KeyringdApplication<D, F, P>>,
         device_key_context: D::OperationContext,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
     ) -> std::io::Result<()>
     where
         D: DeviceKeyService + 'static,
@@ -42,7 +48,7 @@ impl NamedPipeHandler {
             pipe_name,
             agent,
             device_key_context,
-            coordinator,
+            key_operation_coordinator,
             None,
         )
         .await
@@ -52,7 +58,7 @@ impl NamedPipeHandler {
         pipe_name: String,
         agent: Arc<KeyringdApplication<D, F, P>>,
         device_key_context: D::OperationContext,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         relay: Option<HybridAdvertisementRelay>,
     ) -> std::io::Result<()>
     where
@@ -69,7 +75,7 @@ impl NamedPipeHandler {
         }
         SshAgent::new(
             listener,
-            InteractiveAgentRequestHandler::new(handler, coordinator),
+            InteractiveAgentRequestHandler::new(handler, key_operation_coordinator),
         )
         .start()
         .await

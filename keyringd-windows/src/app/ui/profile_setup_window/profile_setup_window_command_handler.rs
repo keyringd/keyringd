@@ -19,7 +19,7 @@ use keyringd_ui_core::profile_setup_window::ProfileSetupWindowEvent;
 #[derive(Clone)]
 pub(super) struct ProfileSetupWindowCommandHandler {
     session: HookRef<Option<Arc<ProfileSetupSession>>>,
-    coordinator: Arc<keyringd_ui_core::key_operation::KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<keyringd_ui_core::key_operation::KeyOperationCoordinator>,
     application: Arc<WindowsApplication>,
     flow: HookRef<Option<ActionId>>,
     events: UiEventSender<ProfileSetupWindowEvent>,
@@ -34,12 +34,12 @@ impl ProfileSetupWindowCommandHandler {
         runtime: tokio::runtime::Handle,
         owner: Rc<Cell<usize>>,
         events: UiEventSender<ProfileSetupWindowEvent>,
-        coordinator: Arc<keyringd_ui_core::key_operation::KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<keyringd_ui_core::key_operation::KeyOperationCoordinator>,
     ) -> Self {
         let handler = Self {
             session: cx.use_ref(None::<Arc<ProfileSetupSession>>),
             flow: cx.use_ref(None),
-            coordinator,
+            key_operation_coordinator,
             application,
             runtime,
             owner,
@@ -57,7 +57,7 @@ impl ProfileSetupWindowCommandHandler {
             session.cancel();
         }
         if let Some(flow) = self.flow.get_cloned() {
-            self.coordinator.cancel_action(flow);
+            self.key_operation_coordinator.cancel_action(flow);
         }
     }
 
@@ -71,7 +71,7 @@ impl ProfileSetupWindowCommandHandler {
                     return None;
                 }
                 let mut flow = self
-                    .coordinator
+                    .key_operation_coordinator
                     .begin_profile_setup(request.roaming_key.choice());
                 let flow_id = flow.id();
                 let updates = flow.take_events();
@@ -84,7 +84,7 @@ impl ProfileSetupWindowCommandHandler {
                 self.session.set(Some(session.clone()));
                 self.flow.set(Some(flow_id));
                 let notifications = self.runtime.spawn(session.clone().receive_authentication(
-                    self.coordinator.clone(),
+                    self.key_operation_coordinator.clone(),
                     flow_id,
                     updates,
                 ));
@@ -145,7 +145,7 @@ impl ProfileSetupWindowCommandHandler {
             }
             ProfileSetupWindowCommand::UseUsb(operation_id) => {
                 let activated = self.flow.get_cloned().is_some_and(|flow| {
-                    self.coordinator
+                    self.key_operation_coordinator
                         .fido_operations
                         .activate_usb(flow, operation_id)
                 });

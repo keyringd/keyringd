@@ -42,7 +42,7 @@ const SSH_CLIENT_SETTINGS_ICON: &str = "F0 M12.2,5.21 13.98,6.02 13.98,7.98 12.2
 
 pub(crate) struct ProfilesWindow {
     profile_application: Arc<WindowsApplication>,
-    coordinator: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
     runtime: tokio::runtime::Handle,
     configure_ssh: SshClientConfigurationWindow,
     window_handle: std::sync::atomic::AtomicUsize,
@@ -55,7 +55,7 @@ pub(crate) struct ProfilesWindow {
 impl ProfilesWindow {
     pub(crate) fn new(
         profile_application: Arc<WindowsApplication>,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         runtime: tokio::runtime::Handle,
         configure_ssh: SshClientConfigurationWindow,
         #[cfg(feature = "test-support")] test_open_ssh: Option<
@@ -64,7 +64,7 @@ impl ProfilesWindow {
     ) -> Self {
         Self {
             profile_application,
-            coordinator,
+            key_operation_coordinator,
             runtime,
             configure_ssh,
             window_handle: std::sync::atomic::AtomicUsize::new(0),
@@ -321,8 +321,8 @@ impl ProfilesWindow {
         Arc::clone(&self.profile_application)
     }
 
-    pub(super) fn coordinator(&self) -> Arc<KeyOperationCoordinator> {
-        Arc::clone(&self.coordinator)
+    pub(super) fn key_operation_coordinator(&self) -> Arc<KeyOperationCoordinator> {
+        Arc::clone(&self.key_operation_coordinator)
     }
 
     pub(super) fn runtime(&self) -> tokio::runtime::Handle {
@@ -350,7 +350,12 @@ impl ProfilesWindow {
     }
 
     pub(crate) fn show_profile_details(self: &Arc<Self>, id: ProfileId) -> anyhow::Result<()> {
-        ProfileDetailsWindow::open_root(self.application(), self.coordinator(), self.runtime(), id)
+        ProfileDetailsWindow::open_root(
+            self.application(),
+            self.key_operation_coordinator(),
+            self.runtime(),
+            id,
+        )
     }
 
     pub(crate) fn show_trust_entries(self: &Arc<Self>, id: ProfileId) -> anyhow::Result<()> {

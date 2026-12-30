@@ -32,7 +32,7 @@ impl MacOsEntryPoint {
             Err(error) => return Err(error.into()),
         };
         crate::system::MacOsLoginItem::register()?;
-        let (interaction, events) = KeyOperationCoordinator::channel();
+        let (key_operation_coordinator, events) = KeyOperationCoordinator::channel();
         let profile_repository = Arc::new(FileProfileRepository::new(Arc::new(
             crate::system::persistence::MacOsAtomicFile::new(&data_dir.join("profiles.json")),
         )));
@@ -43,24 +43,24 @@ impl MacOsEntryPoint {
         ))?);
         let device_key_service = MacOsDeviceKeyService::new();
         let passkey_service = Arc::new(InteractivePasskeyService::new(
-            FidoClient::new(interaction.clone())
+            FidoClient::new(key_operation_coordinator.clone())
                 .with_usb_backend(keyringd_fido_client::backend::UsbBackend::Hid(
                     std::sync::Arc::new(keyringd_fido_client::usb::HidApiBackend),
                 ))
                 .with_hybrid_connector(
                     keyringd_fido_client::backend::SystemHybridChannelConnector::default(),
                 ),
-            interaction.clone(),
+            key_operation_coordinator.clone(),
         ));
         #[cfg(feature = "test-support")]
         let device_key_service: crate::app::MacOsDeviceKeyBackend = device_key_service.into();
         #[cfg(feature = "test-support")]
         let passkey_service: crate::app::MacOsPasskeyBackend = passkey_service.into();
-        let keyringd = KeyringdApplication::new(
+        let mac_os_application = KeyringdApplication::new(
             device_key_service,
             passkey_service,
             profile_repository,
-            InteractivePivService::new(interaction.clone()),
+            InteractivePivService::new(key_operation_coordinator.clone()),
         )?;
         let mac_os_open_ssh_service = crate::system::open_ssh::MacOsOpenSshService::new(
             &home,
@@ -70,8 +70,8 @@ impl MacOsEntryPoint {
         );
         MacOsDesktop::new(
             runtime,
-            interaction,
-            keyringd,
+            key_operation_coordinator,
+            mac_os_application,
             events,
             unix_socket_handler,
             home,

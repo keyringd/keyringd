@@ -564,35 +564,35 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "reuse the SSH action ID and delivery route for consecutive FIDO attempts" {
-                    let (coordinator, mut events) = KeyOperationCoordinator::channel();
-                    let id = coordinator
+                    let (key_operation_coordinator, mut events) = KeyOperationCoordinator::channel();
+                    let id = key_operation_coordinator
                         .run_agent_action(keyringd_core::test_support::run_test_execution(async {
                             let id = ActionId::current().unwrap();
                             for operation_id in [OperationId::new(1), OperationId::new(2)] {
-                                coordinator
+                                key_operation_coordinator
                                     .on_operation_status_changed(OperationStatus::OperationStarted { operation_id })
                                     .await
                                     .unwrap();
                                 assert_eq!(
-                                    coordinator.fido_operations.action_id(operation_id),
+                                    key_operation_coordinator.fido_operations.action_id(operation_id),
                                     Some(id)
                                 );
-                                coordinator
+                                key_operation_coordinator
                                     .on_operation_status_changed(OperationStatus::BackendFinished { operation_id })
                                     .await
                                     .unwrap();
-                                assert_eq!(coordinator.fido_operations.action_id(operation_id), Some(id));
+                                assert_eq!(key_operation_coordinator.fido_operations.action_id(operation_id), Some(id));
                                 assert!(futures_util::poll!(std::pin::pin!(events.receive())).is_pending());
-                                coordinator.dismiss_fido_ui(operation_id).await;
+                                key_operation_coordinator.dismiss_fido_ui(operation_id).await;
                                 // FIDO completion must not end the enclosing SSH action's route.
-                                assert!(coordinator.actions.contains(id));
+                                assert!(key_operation_coordinator.actions.contains(id));
                                 assert!(matches!(events.receive().await,
                                     Some((source, KeyOperationEvent::PromptDismissalRequested)) if source == id));
                             }
                             id
                         }))
                         .await;
-                    assert!(!coordinator.actions.contains(id));
+                    assert!(!key_operation_coordinator.actions.contains(id));
                 }
             }
         }
@@ -604,11 +604,11 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "remove the dropped action route and release its standalone reservation" {
-                    let (coordinator, _events) = KeyOperationCoordinator::channel();
+                    let (key_operation_coordinator, _events) = KeyOperationCoordinator::channel();
                     let (started, receiver) = tokio::sync::oneshot::channel();
-                    let task_coordinator = coordinator.clone();
+                    let key_operation_coordinator_for_task = key_operation_coordinator.clone();
                     let task = tokio::spawn(async move {
-                        task_coordinator
+                        key_operation_coordinator_for_task
                             .run_agent_action(keyringd_core::test_support::run_test_execution(async {
                                 started.send(ActionId::current().unwrap()).unwrap();
                                 std::future::pending::<()>().await;
@@ -616,12 +616,12 @@ mod tests {
                             .await;
                     });
                     let previous = receiver.await.unwrap();
-                    let cancellation = coordinator.actions.cancellation(previous).unwrap();
+                    let cancellation = key_operation_coordinator.actions.cancellation(previous).unwrap();
                     task.abort();
                     let _ = task.await;
                     assert!(cancellation.is_cancelled());
-                    assert!(!coordinator.actions.contains(previous));
-                    let next = coordinator
+                    assert!(!key_operation_coordinator.actions.contains(previous));
+                    let next = key_operation_coordinator
                         .run_agent_action(keyringd_core::test_support::run_test_execution(async {
                             ActionId::current().unwrap()
                         }))
@@ -638,30 +638,30 @@ mod tests {
                 timeout: std::time::Duration::from_secs(60);
                 verify "delay the UI dismissal event until QR acknowledgement and keep the action route active" {
                     for cancel_before_ack in [false, true] {
-                        let (handle, _standalone_events) = KeyOperationCoordinator::channel();
-                        let mut owner = handle.begin_profile_setup(RoamingKeyChoice::Existing);
+                        let (key_operation_coordinator, _standalone_events) = KeyOperationCoordinator::channel();
+                        let mut owner = key_operation_coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
                         let action_id = owner.id();
                         let mut events = owner.take_events();
                         let _cancellation = owner.cancellation_token();
                         let context = action_id
                             .scope(keyringd_core::test_support::run_test_execution(async {
-                                super::super::FidoOperationContext::new(&handle)
+                                super::super::FidoOperationContext::new(&key_operation_coordinator)
                             }))
                             .await;
                         let action = context.execution_id.action_id();
                         let operation_id = OperationId::new(99);
-                        let task_handle = handle.clone();
+                        let key_operation_coordinator_for_task = key_operation_coordinator.clone();
                         let task_context = context.clone();
                         let task = tokio::spawn(async move {
                             task_context
                                 .scope(async {
-                                    task_handle
+                                    key_operation_coordinator_for_task
                                         .on_operation_status_changed(OperationStatus::OperationStarted {
                                             operation_id,
                                         })
                                         .await
                                         .unwrap();
-                                    let result = task_handle
+                                    let result = key_operation_coordinator_for_task
                                         .on_operation_status_changed(OperationStatus::HybridQrReady {
                                             operation_id,
                                             qr_uri: "FIDO:/test".into(),
@@ -672,7 +672,7 @@ mod tests {
                                     } else {
                                         result.unwrap();
                                     }
-                                    task_handle
+                                    key_operation_coordinator_for_task
                                         .on_operation_status_changed(OperationStatus::BackendFinished {
                                             operation_id,
                                         })
@@ -701,7 +701,7 @@ mod tests {
                             panic!("dismissal must precede completion, even before presentation was acknowledged");
                         };
                         assert_eq!(dismissed_id, shown_id);
-                        assert!(handle.fido_operations.action_id(operation_id).is_some());
+                        assert!(key_operation_coordinator.fido_operations.action_id(operation_id).is_some());
                         assert!(!task.is_finished());
                         acknowledged.send(()).unwrap();
                         assert!(matches!(
@@ -709,10 +709,10 @@ mod tests {
                             Some((_, KeyOperationEvent::PromptDismissalRequested))
                         ));
                         task.await.unwrap();
-                        assert!(handle.fido_operations.action_id(operation_id).is_none());
-                        assert!(handle.actions.contains(action));
+                        assert!(key_operation_coordinator.fido_operations.action_id(operation_id).is_none());
+                        assert!(key_operation_coordinator.actions.contains(action));
                         drop(context);
-                        assert!(handle.actions.contains(action));
+                        assert!(key_operation_coordinator.actions.contains(action));
                         drop(owner);
                     }
                 }
@@ -726,23 +726,23 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "deliver queued events with the original action ID after a new action starts" {
-                    let (handle, mut events) = KeyOperationCoordinator::channel();
-                    let first_action = handle
+                    let (key_operation_coordinator, mut events) = KeyOperationCoordinator::channel();
+                    let first_action = key_operation_coordinator
                         .actions
-                        .begin_standalone(handle.standalone_events.clone())
+                        .begin_standalone(key_operation_coordinator.standalone_events.clone())
                         .await;
                     let first = first_action.id();
-                    handle
+                    key_operation_coordinator
                         .event_sender(first)
                         .unwrap()
                         .send(KeyOperationEvent::PromptDismissalRequested);
                     drop(first_action);
-                    let second_action = handle
+                    let second_action = key_operation_coordinator
                         .actions
-                        .begin_standalone(handle.standalone_events.clone())
+                        .begin_standalone(key_operation_coordinator.standalone_events.clone())
                         .await;
                     let second = second_action.id();
-                    handle
+                    key_operation_coordinator
                         .event_sender(second)
                         .unwrap()
                         .send(KeyOperationEvent::OperationStarted {
@@ -766,23 +766,23 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "ignore commands tied to a previous standalone action" {
-                    let (handle, _events) = KeyOperationCoordinator::channel();
-                    let first_action = handle
+                    let (key_operation_coordinator, _events) = KeyOperationCoordinator::channel();
+                    let first_action = key_operation_coordinator
                         .actions
-                        .begin_standalone(handle.standalone_events.clone())
+                        .begin_standalone(key_operation_coordinator.standalone_events.clone())
                         .await;
                     let first = first_action.id();
                     drop(first_action);
-                    let second_action = handle
+                    let second_action = key_operation_coordinator
                         .actions
-                        .begin_standalone(handle.standalone_events.clone())
+                        .begin_standalone(key_operation_coordinator.standalone_events.clone())
                         .await;
                     let second = second_action.id();
-                    let cancellation = handle.actions.cancellation(second).unwrap();
-                    assert!(!handle.accepts_input(None, first));
-                    assert!(handle.accepts_input(None, second));
-                    handle.cancel_action(first);
-                    assert!(handle.accepts_input(None, second));
+                    let cancellation = key_operation_coordinator.actions.cancellation(second).unwrap();
+                    assert!(!key_operation_coordinator.accepts_input(None, first));
+                    assert!(key_operation_coordinator.accepts_input(None, second));
+                    key_operation_coordinator.cancel_action(first);
+                    assert!(key_operation_coordinator.accepts_input(None, second));
                     assert!(!cancellation.is_cancelled());
                     drop(second_action);
                 }
@@ -794,18 +794,18 @@ mod tests {
         group "KeyOperationCoordinator::cancel_action" {
             case "Cancelling an owned action blocks new input without releasing its cleanup lifetime" {
                 verify "reject new input for a cancelled action while keeping it registered for cleanup" {
-                    let (coordinator, _) = KeyOperationCoordinator::channel();
-                    let first = coordinator.begin_device_key_replacement("Work".into());
-                    let second = coordinator.begin_device_key_replacement("Other".into());
-                    assert!(coordinator.accepts_input(Some(first.id()), first.id()));
-                    assert!(!coordinator.accepts_input(Some(first.id()), second.id()));
-                    coordinator.cancel_action(first.id());
-                    assert!(!coordinator.accepts_input(Some(first.id()), first.id()));
-                    assert!(coordinator.actions.contains(first.id()));
-                    assert!(coordinator.accepts_input(Some(second.id()), second.id()));
+                    let (key_operation_coordinator, _) = KeyOperationCoordinator::channel();
+                    let first = key_operation_coordinator.begin_device_key_replacement("Work".into());
+                    let second = key_operation_coordinator.begin_device_key_replacement("Other".into());
+                    assert!(key_operation_coordinator.accepts_input(Some(first.id()), first.id()));
+                    assert!(!key_operation_coordinator.accepts_input(Some(first.id()), second.id()));
+                    key_operation_coordinator.cancel_action(first.id());
+                    assert!(!key_operation_coordinator.accepts_input(Some(first.id()), first.id()));
+                    assert!(key_operation_coordinator.actions.contains(first.id()));
+                    assert!(key_operation_coordinator.accepts_input(Some(second.id()), second.id()));
                     let first_id = first.id();
                     drop(first);
-                    assert!(!coordinator.actions.contains(first_id));
+                    assert!(!key_operation_coordinator.actions.contains(first_id));
                 }
             }
         }
@@ -817,9 +817,9 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
                 given "Prepare KeyOperationCoordinator, PassKeyChoice, and KeyOperationEvent" {
-                    let (interaction, _standalone_events) = KeyOperationCoordinator::channel();
-                    let mut first = interaction.begin_profile_setup(RoamingKeyChoice::Existing);
-                    let mut second = interaction.begin_device_key_protection_change("test".to_owned());
+                    let (key_operation_coordinator, _standalone_events) = KeyOperationCoordinator::channel();
+                    let mut first = key_operation_coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
+                    let mut second = key_operation_coordinator.begin_device_key_protection_change("test".to_owned());
                     let first_id = first.id();
                     let second_id = second.id();
                     let mut first_events = first.take_events();
@@ -828,9 +828,9 @@ mod tests {
                     let _second_cancellation = second.cancellation_token();
                 }
                 when "Request a PIN PROMPT in parallel from two Actions" {
-                    let first_interaction = std::sync::Arc::clone(&interaction);
+                    let key_operation_coordinator_for_first = std::sync::Arc::clone(&key_operation_coordinator);
                     let first_prompt = tokio::spawn(async move {
-                        first_interaction
+                        key_operation_coordinator_for_first
                             .request_pin_input(
                                 first_id,
                                 keyringd_fido_client::InteractionId::new(
@@ -844,9 +844,9 @@ mod tests {
                             )
                             .await
                     });
-                    let second_interaction = std::sync::Arc::clone(&interaction);
+                    let key_operation_coordinator_for_second = std::sync::Arc::clone(&key_operation_coordinator);
                     let second_prompt = tokio::spawn(async move {
-                        second_interaction
+                        key_operation_coordinator_for_second
                             .request_pin_input(
                                 second_id,
                                 keyringd_fido_client::InteractionId::new(
@@ -905,26 +905,26 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
                 given "Prepare KeyOperationCoordinator, PassKeyChoice, InteractionID" {
-                    let (interaction, _standalone_events) = KeyOperationCoordinator::channel();
-                    let first = interaction.begin_profile_setup(RoamingKeyChoice::Existing);
-                    let second = interaction.begin_device_key_protection_change("test".to_owned());
+                    let (key_operation_coordinator, _standalone_events) = KeyOperationCoordinator::channel();
+                    let first = key_operation_coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
+                    let second = key_operation_coordinator.begin_device_key_protection_change("test".to_owned());
                 }
                 when "Cancel the second while waiting for the cancellation of the first action" {
-                    let first_interaction = std::sync::Arc::clone(&interaction);
+                    let key_operation_coordinator_for_first = std::sync::Arc::clone(&key_operation_coordinator);
                     let first_id = first.id();
                     let first_wait = tokio::spawn(async move {
-                        first_interaction
+                        key_operation_coordinator_for_first
                             .wait_for_action_cancellation(first_id)
                             .await;
                     });
-                    interaction.cancel_action(second.id());
+                    key_operation_coordinator.cancel_action(second.id());
                     tokio::task::yield_now().await;
                 }
                 then "Canceling another action does not terminate the waiting action" {
                     assert!(!first_wait.is_finished());
                 }
                 when "Cancel a waiting action" {
-                    interaction.cancel_action(first.id());
+                    key_operation_coordinator.cancel_action(first.id());
                 }
                 then "Cancel wait for the corresponding first action" {
                     tokio::time::timeout(std::time::Duration::from_secs(1), first_wait)
@@ -942,16 +942,16 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
                 given "Prepare KeyOperationCoordinator, PassKeyChoice, InteractionID" {
-                    let (interaction, _standalone_events) = KeyOperationCoordinator::channel();
-                    let mut action = interaction.begin_profile_setup(RoamingKeyChoice::Existing);
+                    let (key_operation_coordinator, _standalone_events) = KeyOperationCoordinator::channel();
+                    let mut action = key_operation_coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
                     let action_id = action.id();
                     let mut requests = action.take_events();
                     let _cancellation = action.cancellation_token();
                 }
                 when "Request two Hybrid QR Prompts in order with the same action" {
-                    let interaction_for_first = std::sync::Arc::clone(&interaction);
+                    let key_operation_coordinator_for_first = std::sync::Arc::clone(&key_operation_coordinator);
                     let first = tokio::spawn(async move {
-                        interaction_for_first
+                        key_operation_coordinator_for_first
                             .show_hybrid_qr_code(
                                 action_id,
                                 InteractionId::new(OperationId::new(1), 1),
@@ -972,9 +972,9 @@ mod tests {
                     };
                     presented.send(()).unwrap();
                     first.await.unwrap();
-                    let interaction_for_second = std::sync::Arc::clone(&interaction);
+                    let key_operation_coordinator_for_second = std::sync::Arc::clone(&key_operation_coordinator);
                     let second = tokio::spawn(async move {
-                        interaction_for_second
+                        key_operation_coordinator_for_second
                             .show_hybrid_qr_code(
                                 action_id,
                                 InteractionId::new(OperationId::new(1), 2),
@@ -1010,8 +1010,8 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
                 given "Start Profile Setup Session with Existing Passkey" {
-                    let (interaction, _standalone_events) = KeyOperationCoordinator::channel();
-                    let mut action = interaction.begin_profile_setup(RoamingKeyChoice::Existing);
+                    let (key_operation_coordinator, _standalone_events) = KeyOperationCoordinator::channel();
+                    let mut action = key_operation_coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
                     let action_id = action.id();
                     let mut requests = action.take_events();
                     let _cancellation = action.cancellation_token();
@@ -1019,9 +1019,9 @@ mod tests {
                 when "Show QR Prompt with 3 consecutive FIDO Operations" {
                     let mut contexts = Vec::new();
                     for operation in [1, 2, 3] {
-                        let interaction_for_show = std::sync::Arc::clone(&interaction);
+                        let key_operation_coordinator_for_show = std::sync::Arc::clone(&key_operation_coordinator);
                         let show = tokio::spawn(async move {
-                            interaction_for_show
+                            key_operation_coordinator_for_show
                                 .show_hybrid_qr_code(
                                     action_id,
                                     InteractionId::new(OperationId::new(operation), 1),
@@ -1067,8 +1067,8 @@ mod tests {
                     verify "return the PIN value or an empty successful cancellation response" {
                         for new_pin in [false, true] {
                             for answer in [None, Some("1234".to_owned())] {
-                                let (handle, _standalone) = KeyOperationCoordinator::channel();
-                                let mut action = handle.begin_profile_setup(RoamingKeyChoice::Existing);
+                                let (key_operation_coordinator, _standalone) = KeyOperationCoordinator::channel();
+                                let mut action = key_operation_coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
                                 let id = action.id();
                                 let mut events = action.take_events();
                                 let _cancellation = action.cancellation_token();
@@ -1084,7 +1084,7 @@ mod tests {
                                             attempts_left: None,
                                         }
                                     };
-                                    handle
+                                    key_operation_coordinator
                                         .request_pin_input(
                                             id,
                                             InteractionId::new(OperationId::new(1), 1),
@@ -1112,14 +1112,14 @@ mod tests {
                     async: tokio;
                     timeout: std::time::Duration::from_secs(60);
                     verify "report a broken pipe if the PIN request cannot be delivered" {
-                        let (handle, _standalone) = KeyOperationCoordinator::channel();
-                        let mut action = handle.begin_profile_setup(RoamingKeyChoice::Existing);
+                        let (key_operation_coordinator, _standalone) = KeyOperationCoordinator::channel();
+                        let mut action = key_operation_coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
                         let id = action.id();
                         let events = action.take_events();
                         let _cancellation = action.cancellation_token();
                         drop(events);
                         assert!(
-                            handle
+                            key_operation_coordinator
                                 .request_pin_input(
                                     id,
                                     InteractionId::new(OperationId::new(1), 1),
@@ -1142,13 +1142,13 @@ mod tests {
                     async: tokio;
                     timeout: std::time::Duration::from_secs(60);
                     verify "return a handler error when QR presentation cannot be acknowledged" {
-                        let (handle, _standalone) = KeyOperationCoordinator::channel();
-                        let mut action = handle.begin_profile_setup(RoamingKeyChoice::Existing);
+                        let (key_operation_coordinator, _standalone) = KeyOperationCoordinator::channel();
+                        let mut action = key_operation_coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
                         let id = action.id();
                         let mut events = action.take_events();
                         let _cancellation = action.cancellation_token();
                         let task = tokio::spawn(async move {
-                            handle
+                            key_operation_coordinator
                                 .show_hybrid_qr_code(
                                     id,
                                     InteractionId::new(OperationId::new(1), 1),
@@ -1175,13 +1175,13 @@ mod tests {
                     async: tokio;
                     timeout: std::time::Duration::from_secs(60);
                     verify "report explicit Hybrid cancellation as a cancellation result" {
-                        let (handle, _standalone) = KeyOperationCoordinator::channel();
-                        let mut action = handle.begin_profile_setup(RoamingKeyChoice::Existing);
+                        let (key_operation_coordinator, _standalone) = KeyOperationCoordinator::channel();
+                        let mut action = key_operation_coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
                         let id = action.id();
                         let mut events = action.take_events();
                         let cancellation = action.cancellation_token();
                         let task = tokio::spawn(async move {
-                            handle
+                            key_operation_coordinator
                                 .show_hybrid_qr_code(
                                     id,
                                     InteractionId::new(OperationId::new(1), 1),

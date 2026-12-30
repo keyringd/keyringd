@@ -31,7 +31,7 @@ impl ProfilesWindow {
         application: &libadwaita::Application,
         profile_application: &Arc<LinuxApplication>,
         open_ssh: &Arc<LinuxOpenSshService>,
-        prompts: &Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: &Arc<KeyOperationCoordinator>,
     ) -> libadwaita::ApplicationWindow {
         let (initial_profiles, mut profile_changes) = UiEventReceiver::from_tokio_watch(
             &tokio::runtime::Handle::current(),
@@ -48,7 +48,7 @@ impl ProfilesWindow {
             application.clone(),
             Arc::clone(profile_application),
             Arc::clone(open_ssh),
-            Arc::clone(prompts),
+            Arc::clone(key_operation_coordinator),
             on_toast.clone(),
             mutation_events,
         ));

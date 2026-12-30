@@ -17,14 +17,14 @@ impl ReplaceDeviceKeyWindow {
         props: ReplaceDeviceKeyProps,
         application: libadwaita::Application,
         profile_application: Arc<LinuxApplication>,
-        prompts: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
     ) {
         let handler = ReplaceDeviceKeyCommandHandler::new(
             parent.clone(),
             props,
             application,
             profile_application,
-            prompts,
+            key_operation_coordinator,
         );
         Self::present_state(
             parent,

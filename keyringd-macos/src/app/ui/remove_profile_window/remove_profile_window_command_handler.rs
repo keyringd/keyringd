@@ -9,7 +9,7 @@ use objc2_app_kit::NSWindow;
 use std::sync::Arc;
 
 pub(super) struct RemoveProfileWindowCommandHandler {
-    profile_application: Arc<MacOsApplication>,
+    mac_os_application: Arc<MacOsApplication>,
     runtime: tokio::runtime::Handle,
     events: UiEventSender<RemoveProfileEvent>,
     profile_events: UiEventSender<ToastMessage>,
@@ -18,13 +18,13 @@ pub(super) struct RemoveProfileWindowCommandHandler {
 
 impl RemoveProfileWindowCommandHandler {
     pub(super) fn new(
-        profile_application: Arc<MacOsApplication>,
+        mac_os_application: Arc<MacOsApplication>,
         runtime: tokio::runtime::Handle,
         events: UiEventSender<RemoveProfileEvent>,
         profile_events: UiEventSender<ToastMessage>,
     ) -> Self {
         Self {
-            profile_application,
+            mac_os_application,
             runtime,
             events,
             profile_events,
@@ -43,7 +43,7 @@ impl RemoveProfileWindowCommandHandler {
     pub(super) fn handle(&mut self, command: RemoveProfileCommand, props: &RemoveProfileProps) {
         match command {
             RemoveProfileCommand::Remove => {
-                let application = Arc::clone(&self.profile_application);
+                let mac_os_application = Arc::clone(&self.mac_os_application);
                 let id = props.profile_id.clone();
                 let name = props.profile_name.clone();
                 let events = self.events.clone();
@@ -53,7 +53,7 @@ impl RemoveProfileWindowCommandHandler {
                     .spawn(
                         keyringd_core::application::ActionId::generate().scope(async move {
                             let event = RemoveProfileEvent::removal_finished(
-                                application.remove_profile(&(), &id).await,
+                                mac_os_application.remove_profile(&(), &id).await,
                             );
                             if let Some(notice) = event.notice(&name) {
                                 profile_events.send(notice);

@@ -16,7 +16,7 @@ impl GitBashHandler {
         path: &Path,
         application: Arc<KeyringdApplication<D, F, P>>,
         device_key_context: D::OperationContext,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
     ) -> std::io::Result<()>
     where
         D: DeviceKeyService + 'static,
@@ -31,7 +31,7 @@ impl GitBashHandler {
         );
         SshAgent::new(
             listener,
-            InteractiveAgentRequestHandler::new(handler, coordinator),
+            InteractiveAgentRequestHandler::new(handler, key_operation_coordinator),
         )
         .start()
         .await

@@ -36,10 +36,10 @@ impl UnixSocketHandler {
 
     pub(crate) async fn run(
         self,
-        application: Arc<MacOsApplication>,
-        coordinator: Arc<KeyOperationCoordinator>,
+        mac_os_application: Arc<MacOsApplication>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
     ) -> std::io::Result<()> {
-        let handler = KeyringdAgentRequestHandler::new(application);
+        let handler = KeyringdAgentRequestHandler::new(mac_os_application);
         #[cfg(feature = "test-support")]
         let handler = if let Some(relay) = self.remote_advertisements {
             handler.with_remote_hybrid_advertisements(relay)
@@ -48,7 +48,7 @@ impl UnixSocketHandler {
         };
         SshAgent::new(
             self.listener,
-            InteractiveAgentRequestHandler::new(handler, coordinator),
+            InteractiveAgentRequestHandler::new(handler, key_operation_coordinator),
         )
         .start()
         .await
@@ -85,20 +85,20 @@ mod tests {
                     let profiles = Arc::new(FileProfileRepository::new(Arc::new(MacOsAtomicFile::new(
                         &directory.path().join("profiles.json"),
                     ))));
-                    let (interaction, _events) =
+                    let (key_operation_coordinator, _events) =
                         keyringd_ui_core::key_operation::KeyOperationCoordinator::channel();
                     let device_key_service = crate::system::device_key::MacOsDeviceKeyService::new();
                     let passkey_service = Arc::new(InteractivePasskeyService::new(
-                        keyringd_fido_client::FidoClient::new(interaction.clone()).with_usb_backend(keyringd_fido_client::backend::UsbBackend::Hid(std::sync::Arc::new(
+                        keyringd_fido_client::FidoClient::new(key_operation_coordinator.clone()).with_usb_backend(keyringd_fido_client::backend::UsbBackend::Hid(std::sync::Arc::new(
                                 keyringd_fido_client::usb::HidApiBackend,
                             ))).with_hybrid_connector(keyringd_fido_client::backend::SystemHybridChannelConnector::default()),
-                        interaction.clone(),
+                        key_operation_coordinator.clone(),
                     ));
                     #[cfg(feature = "test-support")]
                     let (device_key_service, passkey_service) = (device_key_service.into(), passkey_service.into());
-                    let application = KeyringdApplication::new(device_key_service, passkey_service, profiles, InteractivePivService::new(interaction.clone()))
+                    let mac_os_application = KeyringdApplication::new(device_key_service, passkey_service, profiles, InteractivePivService::new(key_operation_coordinator.clone()))
                         .unwrap();
-                    let server = tokio::spawn(handler.run(application, interaction.clone()));
+                    let server = tokio::spawn(handler.run(mac_os_application, key_operation_coordinator.clone()));
                     let mut client = tokio::net::UnixStream::from_std(waiting_client).unwrap();
                     let mut response = [0_u8; 9];
                     client.read_exact(&mut response).await.unwrap();

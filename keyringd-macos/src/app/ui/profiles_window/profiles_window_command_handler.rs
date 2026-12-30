@@ -27,7 +27,7 @@ use super::ProfilesWindowCommand;
 use super::ProfilesWindowEvent;
 
 pub(crate) struct ProfilesWindowCommandHandler {
-    profile_application: Arc<MacOsApplication>,
+    mac_os_application: Arc<MacOsApplication>,
     remove: Option<Arc<MainThreadBound<RefCell<RemoveProfileWindow>>>>,
     device_key_local_authentication:
         Option<Arc<MainThreadBound<RefCell<DeviceKeyProtectionWindow>>>>,
@@ -41,21 +41,21 @@ pub(crate) struct ProfilesWindowCommandHandler {
     events: UiEventSender<ProfilesWindowEvent>,
     runtime: tokio::runtime::Handle,
     mac_os_open_ssh_service: Arc<crate::system::open_ssh::MacOsOpenSshService>,
-    interaction: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
     toast: ToastOverlay,
 }
 
 impl ProfilesWindowCommandHandler {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
-        profile_application: Arc<MacOsApplication>,
+        mac_os_application: Arc<MacOsApplication>,
         runtime: tokio::runtime::Handle,
         mac_os_open_ssh_service: Arc<crate::system::open_ssh::MacOsOpenSshService>,
         parent: Retained<NSWindow>,
         setup: Arc<dispatch2::MainThreadBound<std::cell::RefCell<ProfileSetupWindow>>>,
         shell: Retained<AppShell>,
         events: UiEventSender<ProfilesWindowEvent>,
-        interaction: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         mtm: MainThreadMarker,
     ) -> Self {
         let content = parent.contentView().expect(
@@ -63,7 +63,7 @@ impl ProfilesWindowCommandHandler {
         );
         let toast = ToastOverlay::new(&content, mtm);
         Self {
-            profile_application,
+            mac_os_application,
             remove: None,
             device_key_local_authentication: None,
             replace_device_key: None,
@@ -76,7 +76,7 @@ impl ProfilesWindowCommandHandler {
             events,
             runtime,
             mac_os_open_ssh_service,
-            interaction,
+            key_operation_coordinator,
             toast,
         }
     }
@@ -84,10 +84,10 @@ impl ProfilesWindowCommandHandler {
     pub(crate) fn handle(&mut self, command: ProfilesWindowCommand, mtm: MainThreadMarker) {
         match command {
             ProfilesWindowCommand::CheckDeviceKeyAvailability => {
-                let application = Arc::clone(&self.profile_application);
+                let mac_os_application = Arc::clone(&self.mac_os_application);
                 let events = self.events.clone();
                 self.runtime.spawn(async move {
-                    let result = application
+                    let result = mac_os_application
                         .check_device_key_availability()
                         .await
                         .map_err(|error| {
@@ -105,9 +105,9 @@ impl ProfilesWindowCommandHandler {
                 self.shell.present(&self.parent);
                 let component = self.details.get_or_insert_with(|| {
                     ProfileDetailsWindow::mount(
-                        Arc::clone(&self.profile_application),
+                        Arc::clone(&self.mac_os_application),
                         self.runtime.clone(),
-                        Arc::clone(&self.interaction),
+                        Arc::clone(&self.key_operation_coordinator),
                         self.shell.clone(),
                         mtm,
                     )
@@ -121,7 +121,7 @@ impl ProfilesWindowCommandHandler {
             }
             ProfilesWindowCommand::Remove { id, name } => {
                 let component = RemoveProfileWindow::mount(
-                    Arc::clone(&self.profile_application),
+                    Arc::clone(&self.mac_os_application),
                     self.runtime.clone(),
                     self.parent.clone(),
                     self.events.map(ProfilesWindowEvent::ToastRequested),
@@ -141,7 +141,7 @@ impl ProfilesWindowCommandHandler {
                     .trust_entries
                     .get_or_insert_with(|| {
                         TrustEntriesWindow::mount(
-                            Arc::clone(&self.profile_application),
+                            Arc::clone(&self.mac_os_application),
                             self.runtime.clone(),
                             mtm,
                         )
@@ -162,10 +162,10 @@ impl ProfilesWindowCommandHandler {
                     }
                 });
                 let component = DeviceKeyProtectionWindow::mount(
-                    Arc::clone(&self.profile_application),
+                    Arc::clone(&self.mac_os_application),
                     self.runtime.clone(),
                     self.parent.clone(),
-                    Arc::clone(&self.interaction),
+                    Arc::clone(&self.key_operation_coordinator),
                     self.shell.clone(),
                     on_completed,
                     mtm,
@@ -184,12 +184,12 @@ impl ProfilesWindowCommandHandler {
                 self.show_replace_device_key(id, name, self.parent.clone(), mtm);
             }
             ProfilesWindowCommand::TestConnection(id) => {
-                let Ok(profile) = self.profile_application.profile(&id) else {
+                let Ok(profile) = self.mac_os_application.profile(&id) else {
                     return;
                 };
                 let component = SshConnectionTestWindow::mount(
                     self.runtime.clone(),
-                    Arc::clone(&self.profile_application),
+                    Arc::clone(&self.mac_os_application),
                     Arc::clone(&self.mac_os_open_ssh_service),
                     self.parent.clone(),
                     mtm,
@@ -201,10 +201,10 @@ impl ProfilesWindowCommandHandler {
                 self.ssh_connection_test = Some(component);
             }
             ProfilesWindowCommand::UpdateProfiles(request) => {
-                let application = Arc::clone(&self.profile_application);
+                let mac_os_application = Arc::clone(&self.mac_os_application);
                 let events = self.events.clone();
                 self.runtime.spawn(async move {
-                    events.send(request.execute(application).await);
+                    events.send(request.execute(mac_os_application).await);
                 });
             }
             ProfilesWindowCommand::ShowToast(message) => {
@@ -220,7 +220,7 @@ impl ProfilesWindowCommandHandler {
     ) {
         let component = self.trust_entries.get_or_insert_with(|| {
             TrustEntriesWindow::mount(
-                Arc::clone(&self.profile_application),
+                Arc::clone(&self.mac_os_application),
                 self.runtime.clone(),
                 mtm,
             )
@@ -238,10 +238,10 @@ impl ProfilesWindowCommandHandler {
             return;
         }
         let component = ReplaceDeviceKeyWindow::mount(
-            Arc::clone(&self.profile_application),
+            Arc::clone(&self.mac_os_application),
             self.runtime.clone(),
             parent,
-            Arc::clone(&self.interaction),
+            Arc::clone(&self.key_operation_coordinator),
             self.shell.clone(),
             mtm,
         );

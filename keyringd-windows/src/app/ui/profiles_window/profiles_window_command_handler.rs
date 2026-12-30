@@ -102,7 +102,7 @@ impl ProfilesWindowCommandHandler {
                 self.window.application(),
                 self.window.runtime(),
                 self.window.window_handle(),
-                self.window.coordinator(),
+                self.window.key_operation_coordinator(),
             )
             .open()
             .map_err(|error| {
@@ -119,7 +119,7 @@ impl ProfilesWindowCommandHandler {
             }),
             ProfilesWindowCommand::ShowDetails(id) => ProfileDetailsWindow::open_modal(
                 self.window.application(),
-                self.window.coordinator(),
+                self.window.key_operation_coordinator(),
                 self.window.runtime(),
                 id,
                 self.window.window_handle(),
@@ -141,7 +141,7 @@ impl ProfilesWindowCommandHandler {
             ProfilesWindowCommand::ChangeDeviceKeyProtection { id, change, .. } => {
                 DeviceKeyProtectionWindow::open(
                     self.window.application(),
-                    self.window.coordinator(),
+                    self.window.key_operation_coordinator(),
                     id,
                     change,
                     self.window.window_handle(),
@@ -171,7 +171,7 @@ impl ProfilesWindowCommandHandler {
             ProfilesWindowCommand::ReplaceDeviceKey { id, .. } => {
                 crate::app::ui::replace_device_key_window::ReplaceDeviceKeyWindow::open(
                     self.window.application(),
-                    self.window.coordinator(),
+                    self.window.key_operation_coordinator(),
                     self.window.runtime(),
                     id,
                     self.window.window_handle(),

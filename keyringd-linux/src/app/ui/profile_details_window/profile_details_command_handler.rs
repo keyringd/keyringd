@@ -15,7 +15,7 @@ use keyringd_ui_core::replace_device_key_window::ReplaceDeviceKeyProps;
 pub(super) struct ProfileDetailsCommandHandler {
     application: libadwaita::Application,
     profile_application: Arc<LinuxApplication>,
-    prompts: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
     profile_id: ProfileId,
 }
 
@@ -23,13 +23,13 @@ impl ProfileDetailsCommandHandler {
     pub(super) fn new(
         application: libadwaita::Application,
         profile_application: Arc<LinuxApplication>,
-        prompts: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         profile_id: ProfileId,
     ) -> Self {
         Self {
             application,
             profile_application,
-            prompts,
+            key_operation_coordinator,
             profile_id,
         }
     }
@@ -59,7 +59,7 @@ impl ProfileDetailsCommandHandler {
                     },
                     self.application.clone(),
                     Arc::clone(&self.profile_application),
-                    Arc::clone(&self.prompts),
+                    Arc::clone(&self.key_operation_coordinator),
                 );
             }
             ProfileDetailsCommand::Close => window.close(),

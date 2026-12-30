@@ -13,18 +13,18 @@ use windows_reactor::UiMarshaller;
 pub(crate) struct AuthenticationPromptCommandHandler {
     pub(crate) dispatcher: UiMarshaller,
     pub(crate) runtime: tokio::runtime::Handle,
-    pub(crate) coordinator: Arc<KeyOperationCoordinator>,
+    pub(crate) key_operation_coordinator: Arc<KeyOperationCoordinator>,
 }
 impl AuthenticationPromptCommandHandler {
     pub(crate) fn new(
         dispatcher: UiMarshaller,
         runtime: tokio::runtime::Handle,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
     ) -> Self {
         Self {
             dispatcher,
             runtime,
-            coordinator,
+            key_operation_coordinator,
         }
     }
     pub(crate) fn handle(
@@ -34,9 +34,9 @@ impl AuthenticationPromptCommandHandler {
         operation_id: Option<OperationId>,
         command: KeyOperationCommand,
     ) {
-        let span = self
-            .coordinator
-            .log_span(flow, operation_id, command.interaction_id());
+        let span =
+            self.key_operation_coordinator
+                .log_span(flow, operation_id, command.interaction_id());
         let _entered = span.enter();
         tracing::debug!("processing authentication UI command");
         let session = session.clone();
@@ -105,7 +105,7 @@ impl AuthenticationPromptCommandHandler {
             } => {
                 session.show_pin(request_id);
                 let runtime = self.runtime.clone();
-                let Some(events) = self.coordinator.event_sender(flow) else {
+                let Some(events) = self.key_operation_coordinator.event_sender(flow) else {
                     return;
                 };
                 let log_span = tracing::Span::current();
@@ -137,10 +137,12 @@ impl AuthenticationPromptCommandHandler {
             KeyOperationCommand::CloseOperationStatus => {
                 session.dismiss();
             }
-            KeyOperationCommand::CancelOperation => self.coordinator.cancel_action(flow),
+            KeyOperationCommand::CancelOperation => {
+                self.key_operation_coordinator.cancel_action(flow)
+            }
             KeyOperationCommand::ActivateUsb(operation_id) => {
                 if self
-                    .coordinator
+                    .key_operation_coordinator
                     .fido_operations
                     .activate_usb(flow, operation_id)
                 {
@@ -180,7 +182,9 @@ impl AuthenticationPromptCommandHandler {
         let mut state = KeyOperationState::default();
         while let Some((source, event)) = events.receive().await {
             if source != action_id
-                || (!self.coordinator.accepts_input(Some(action_id), source)
+                || (!self
+                    .key_operation_coordinator
+                    .accepts_input(Some(action_id), source)
                     && !matches!(
                         &event,
                         KeyOperationEvent::PromptDismissalRequested
@@ -195,7 +199,10 @@ impl AuthenticationPromptCommandHandler {
                 | KeyOperationEvent::HybridQrDismissed { prompt_id, .. } => {
                     Some(prompt_id.operation_id())
                 }
-                _ => self.coordinator.fido_operations.active_operation(action_id),
+                _ => self
+                    .key_operation_coordinator
+                    .fido_operations
+                    .active_operation(action_id),
             };
             if let Some(command) = state.update(event) {
                 self.handle(action_id, &session, operation, command);

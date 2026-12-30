@@ -27,26 +27,38 @@ pub(crate) struct ProfileDetailsWindow;
 impl ProfileDetailsWindow {
     pub(crate) fn open_root(
         profile_application: Arc<WindowsApplication>,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         runtime: tokio::runtime::Handle,
         id: ProfileId,
     ) -> anyhow::Result<()> {
-        Self::open(profile_application, coordinator, runtime, id, None)
+        Self::open(
+            profile_application,
+            key_operation_coordinator,
+            runtime,
+            id,
+            None,
+        )
     }
 
     pub(crate) fn open_modal(
         profile_application: Arc<WindowsApplication>,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         runtime: tokio::runtime::Handle,
         id: ProfileId,
         parent: usize,
     ) -> anyhow::Result<()> {
-        Self::open(profile_application, coordinator, runtime, id, Some(parent))
+        Self::open(
+            profile_application,
+            key_operation_coordinator,
+            runtime,
+            id,
+            Some(parent),
+        )
     }
 
     fn open(
         profile_application: Arc<WindowsApplication>,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         runtime: tokio::runtime::Handle,
         id: ProfileId,
         parent: Option<usize>,
@@ -56,7 +68,7 @@ impl ProfileDetailsWindow {
             let (feedback, on_toast) = crate::app::ui::toast::use_toast(cx);
             let handler = ProfileDetailsWindowCommandHandler::new(
                 Arc::clone(&profile_application),
-                Arc::clone(&coordinator),
+                Arc::clone(&key_operation_coordinator),
                 runtime.clone(),
                 id.clone(),
                 window.clone(),

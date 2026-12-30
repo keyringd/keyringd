@@ -25,7 +25,7 @@ pub(crate) struct RemoveProfileWindow {
 
 impl RemoveProfileWindow {
     pub(crate) fn mount(
-        profile_application: Arc<MacOsApplication>,
+        mac_os_application: Arc<MacOsApplication>,
         runtime: tokio::runtime::Handle,
         parent: Retained<NSWindow>,
         profile_events: UiEventSender<ToastMessage>,
@@ -35,7 +35,7 @@ impl RemoveProfileWindow {
         let component = Arc::new(MainThreadBound::new(
             RefCell::new(Self {
                 handler: RemoveProfileWindowCommandHandler::new(
-                    profile_application,
+                    mac_os_application,
                     runtime.clone(),
                     events.clone(),
                     profile_events,

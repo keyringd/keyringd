@@ -24,7 +24,7 @@ impl ProfileDetailsWindow {
         profile_id: ProfileId,
         application: libadwaita::Application,
         profile_application: Arc<LinuxApplication>,
-        prompts: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
     ) {
         let (initial_profiles, mut changes) = UiEventReceiver::from_tokio_watch(
             &tokio::runtime::Handle::current(),
@@ -41,7 +41,7 @@ impl ProfileDetailsWindow {
         let handler = ProfileDetailsCommandHandler::new(
             application,
             Arc::clone(&profile_application),
-            prompts,
+            key_operation_coordinator,
             profile_id.clone(),
         );
         let details = libadwaita::PreferencesGroup::new();
