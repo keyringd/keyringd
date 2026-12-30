@@ -6,6 +6,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+anyhow.workspace = true
+keyringd-test-usbip-server = { path = "../keyringd-test-usbip-server" }
 aes.workspace = true
 ecdsa.workspace = true
 getrandom.workspace = true
