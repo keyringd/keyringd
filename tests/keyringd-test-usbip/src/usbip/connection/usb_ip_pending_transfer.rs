@@ -1,5 +1,5 @@
 use super::usb_ip_transfer_result::UsbIpTransferResult;
-use crate::usbip_hid_backend::UsbIpError;
+use crate::usbip::UsbIpError;
 use tokio::sync::oneshot;
 pub(crate) struct UsbIpPendingTransfer {
     pub input: bool,

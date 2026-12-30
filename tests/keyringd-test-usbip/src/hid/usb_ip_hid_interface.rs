@@ -1,4 +1,4 @@
-use crate::usbip_hid_backend::UsbIpError;
+use crate::usbip::UsbIpError;
 
 pub(crate) struct UsbIpHidInterface {
     pub configuration: u8,

@@ -1,5 +1,5 @@
 use super::usb_ip_device_record::UsbIpDeviceRecord;
-use crate::usbip_hid_backend::UsbIpError;
+use crate::usbip::UsbIpError;
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -25,7 +25,10 @@ pub(crate) async fn response(stream: &mut TcpStream, command: u16) -> Result<(),
     }
     Ok(())
 }
-pub(crate) async fn enumerate(server: SocketAddr) -> Result<Vec<UsbIpDeviceRecord>, UsbIpError> {
+pub(crate) async fn enumerate(
+    server: SocketAddr,
+    class: u8,
+) -> Result<Vec<UsbIpDeviceRecord>, UsbIpError> {
     let mut stream = TcpStream::connect(server).await?;
     stream.write_all(&management_header(0x8005)).await?;
     response(&mut stream, 0x0005).await?;
@@ -40,7 +43,7 @@ pub(crate) async fn enumerate(server: SocketAddr) -> Result<Vec<UsbIpDeviceRecor
         let device = UsbIpDeviceRecord::parse(server, &b)?;
         let mut interfaces = vec![0; usize::from(device.interface_count) * 4];
         stream.read_exact(&mut interfaces).await?;
-        if interfaces.as_chunks::<4>().0.iter().any(|i| i[0] == 3) {
+        if interfaces.as_chunks::<4>().0.iter().any(|i| i[0] == class) {
             devices.push(device);
         }
     }

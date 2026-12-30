@@ -1,6 +1,6 @@
 use super::{report_descriptor::is_fido_report, usb_ip_hid_interface::UsbIpHidInterface};
-use crate::usbip_hid_backend::UsbIpError;
-use crate::usbip_hid_backend::{connection::UsbIpConnection, protocol::UsbIpDeviceRecord};
+use crate::usbip::UsbIpError;
+use crate::usbip::{connection::UsbIpConnection, protocol::UsbIpDeviceRecord};
 use futures_util::future::BoxFuture;
 use keyringd_fido_client::usb::UsbHidError;
 use keyringd_fido_client::usb::{HidPacketIo, HidReportLayout, parse_report_layout};
@@ -126,7 +126,7 @@ impl UsbIpHidPacketIo {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::usbip_hid_backend::test_support::{connect, reply, request};
+    use crate::usbip::test_support::{connect, reply, request};
     use tokio::io::AsyncReadExt;
 
     keyringd_testkit::scenario! {

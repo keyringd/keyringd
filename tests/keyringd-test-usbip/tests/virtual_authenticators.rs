@@ -8,7 +8,7 @@ use keyringd_test_usbip::{
         AuthenticatorHandle, AuthenticatorProfile, AuthenticatorServerError,
     },
     authenticator_server::manager::{AuthenticatorServerManager, AuthenticatorServerOptions},
-    usbip_hid_backend::UsbIpHidBackend,
+    hid::UsbIpHidBackend,
 };
 use std::sync::Arc;
 use std::time::Duration;

@@ -2,7 +2,7 @@ use super::{
     usb_ip_pending_transfer::UsbIpPendingTransfer, usb_ip_transfer_guard::UsbIpTransferGuard,
     usb_ip_transfer_result::UsbIpTransferResult,
 };
-use crate::usbip_hid_backend::{
+use crate::usbip::{
     UsbIpError,
     protocol::{UsbIpDeviceRecord, management, transfer},
 };
