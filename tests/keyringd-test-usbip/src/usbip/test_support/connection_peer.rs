@@ -7,7 +7,7 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 
-pub(in crate::usbip_hid_backend) async fn connect() -> (UsbIpConnection, TcpStream) {
+pub(crate) async fn connect() -> (UsbIpConnection, TcpStream) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut record = [0; 312];
     record[256..259].copy_from_slice(b"1-1");
@@ -30,13 +30,13 @@ pub(in crate::usbip_hid_backend) async fn connect() -> (UsbIpConnection, TcpStre
     (connection.unwrap(), stream)
 }
 
-pub(in crate::usbip_hid_backend) async fn request(stream: &mut TcpStream) -> [u8; 48] {
+pub(crate) async fn request(stream: &mut TcpStream) -> [u8; 48] {
     let mut header = [0; 48];
     stream.read_exact(&mut header).await.unwrap();
     header
 }
 
-pub(in crate::usbip_hid_backend) async fn reply(
+pub(crate) async fn reply(
     stream: &mut TcpStream,
     request: &[u8; 48],
     command: u32,

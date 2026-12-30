@@ -100,9 +100,9 @@ pub(crate) fn run() -> anyhow::Result<()> {
         let client = Arc::new(InteractivePasskeyService::new(
             keyringd_fido_client::FidoClient::new(key_operation_coordinator.clone())
                 .with_usb_backend(keyringd_fido_client::backend::UsbBackend::Hid(
-                    std::sync::Arc::new(
-                        keyringd_test_usbip::usbip_hid_backend::UsbIpHidBackend::new([usb_address]),
-                    ),
+                    std::sync::Arc::new(keyringd_test_usbip::hid::UsbIpHidBackend::new([
+                        usb_address,
+                    ])),
                 ))
                 .with_hybrid_connector(hybrid_connector),
             key_operation_coordinator.clone(),

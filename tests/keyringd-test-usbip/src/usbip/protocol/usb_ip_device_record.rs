@@ -1,4 +1,4 @@
-use crate::usbip_hid_backend::UsbIpError;
+use crate::usbip::UsbIpError;
 use std::net::SocketAddr;
 
 pub(crate) struct UsbIpDeviceRecord {

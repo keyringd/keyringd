@@ -1,5 +1,5 @@
-use super::hid::UsbIpHidPacketIo;
-use crate::usbip_hid_backend::{UsbIpError, protocol::management};
+use super::UsbIpHidPacketIo;
+use crate::usbip::{UsbIpError, protocol::management};
 use futures_util::future::BoxFuture;
 use keyringd_fido_client::backend::UsbHidBackend;
 use keyringd_fido_client::usb::{HidPacketIo, UsbHidError};
@@ -25,7 +25,7 @@ impl UsbIpHidBackend {
         let mut result = Vec::new();
         for server in &self.servers {
             let devices =
-                tokio::time::timeout(Duration::from_secs(5), management::enumerate(*server))
+                tokio::time::timeout(Duration::from_secs(5), management::enumerate(*server, 3))
                     .await
                     .map_err(|_| UsbIpError::TimedOut)?;
             match devices {
@@ -55,7 +55,7 @@ impl UsbIpHidBackend {
             return Err(UsbIpError::DeviceNotFound);
         }
         tokio::time::timeout(Duration::from_secs(10), async {
-            let device = management::enumerate(server)
+            let device = management::enumerate(server, 3)
                 .await?
                 .into_iter()
                 .find(|d| d.bus_id == bus)
@@ -84,7 +84,7 @@ impl UsbHidBackend for UsbIpHidBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::usbip_hid_backend::protocol::management::management_header;
+    use crate::usbip::protocol::management::management_header;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 

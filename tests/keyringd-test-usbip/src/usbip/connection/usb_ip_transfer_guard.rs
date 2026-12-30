@@ -1,5 +1,5 @@
 use super::usb_ip_pending_transfer::UsbIpPendingTransfer;
-use crate::usbip_hid_backend::protocol::transfer;
+use crate::usbip::protocol::transfer;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
