@@ -10,18 +10,23 @@ use std::{sync::Arc, time::SystemTime};
 use tokio_util::sync::CancellationToken;
 
 pub struct InteractivePivService {
+    piv_client: Arc<dyn PivClient>,
     key_operation_coordinator: Arc<KeyOperationCoordinator>,
 }
 
 impl InteractivePivService {
-    pub fn new(key_operation_coordinator: Arc<KeyOperationCoordinator>) -> Self {
+    pub fn new(
+        piv_client: impl PivClient + 'static,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
+    ) -> Self {
         Self {
+            piv_client: Arc::new(piv_client),
             key_operation_coordinator,
         }
     }
 
-    fn available_devices() -> Result<Vec<PivDevice>, PivError> {
-        let devices = PivClient::scan_devices()?.devices;
+    fn available_devices(piv_client: &dyn PivClient) -> Result<Vec<PivDevice>, PivError> {
+        let devices = piv_client.scan_devices()?.devices;
         if devices.is_empty() {
             return Err(PivError::Unavailable);
         }
@@ -31,11 +36,16 @@ impl InteractivePivService {
     // PC/SC calls block. Keep the action and execution available for PIN prompts.
     async fn run<T: Send + 'static>(
         &self,
-        operation: impl FnOnce(&KeyOperationCoordinator, &CancellationToken) -> Result<T, PivError>
+        operation: impl FnOnce(
+            &dyn PivClient,
+            &KeyOperationCoordinator,
+            &CancellationToken,
+        ) -> Result<T, PivError>
         + Send
         + 'static,
     ) -> Result<T, PivError> {
         let id = ExecutionId::current().expect("PIV operation requires an active execution");
+        let piv_client = Arc::clone(&self.piv_client);
         let key_operation_coordinator = Arc::clone(&self.key_operation_coordinator);
         let cancellation = key_operation_coordinator
             .actions
@@ -46,7 +56,11 @@ impl InteractivePivService {
                 if cancellation.is_cancelled() {
                     return Err(PivError::Cancelled);
                 }
-                operation(&key_operation_coordinator, &cancellation)
+                operation(
+                    piv_client.as_ref(),
+                    &key_operation_coordinator,
+                    &cancellation,
+                )
             })
         })
         .await
@@ -59,8 +73,8 @@ impl PivService for InteractivePivService {
         &self,
         algorithm: PivKeyAlgorithm,
     ) -> Result<PivKeyCreationResult, PivError> {
-        self.run(move |key_operation_coordinator, cancellation| {
-            let scan = PivClient::scan_devices()?;
+        self.run(move |piv_client, key_operation_coordinator, cancellation| {
+            let scan = piv_client.scan_devices()?;
             let reason = match (scan.device_count(), scan.devices.as_slice()) {
                 (0, _) => PivWaitReason::NotConnected,
                 (1, [device]) => {
@@ -84,9 +98,9 @@ impl PivService for InteractivePivService {
     }
 
     async fn list_keys(&self) -> Result<Vec<(PivPublicKey, SystemTime)>, PivError> {
-        self.run(|_, cancellation| {
+        self.run(|piv_client, _, cancellation| {
             let mut keys = Vec::new();
-            for device in Self::available_devices()? {
+            for device in Self::available_devices(piv_client)? {
                 if cancellation.is_cancelled() {
                     return Err(PivError::Cancelled);
                 }
@@ -99,8 +113,8 @@ impl PivService for InteractivePivService {
     async fn sign(&self, key: &PivPublicKey, data: &[u8]) -> Result<PivSignature, PivError> {
         let key = key.clone();
         let data = data.to_vec();
-        self.run(move |key_operation_coordinator, cancellation| {
-            for device in Self::available_devices()? {
+        self.run(move |piv_client, key_operation_coordinator, cancellation| {
+            for device in Self::available_devices(piv_client)? {
                 match device.use_session(|session| {
                     session.sign(&key, &data, key_operation_coordinator, cancellation)
                 }) {
@@ -134,11 +148,11 @@ mod tests {
                         let id = action.id();
                         let cancel = action.cancellation_token();
                         let mut events = action.take_events();
-                        let service = InteractivePivService::new(key_operation_coordinator);
+                        let service = InteractivePivService::new(keyringd_piv::SystemPivClient, key_operation_coordinator);
                         let interaction = keyringd_piv::InteractionId::new(keyringd_piv::OperationId::new(7), 1);
                         let request = keyringd_piv::PinInteraction::new(interaction, false);
                         let worker = tokio::spawn(action.run(async move {
-                            ExecutionId::generate().scope(service.run(move |key_operation_coordinator, _| key_operation_coordinator.request_pin(request))).await
+                            ExecutionId::generate().scope(service.run(move |_, key_operation_coordinator, _| key_operation_coordinator.request_pin(request))).await
                         }));
                         let Some((recipient, KeyOperationEvent::PinRequested { request_id, prompt, response })) =
                             events.receive().await else { panic!("expected a PIV PIN prompt") };

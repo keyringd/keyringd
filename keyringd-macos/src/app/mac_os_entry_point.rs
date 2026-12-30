@@ -60,7 +60,10 @@ impl MacOsEntryPoint {
             device_key_service,
             passkey_service,
             profile_repository,
-            InteractivePivService::new(key_operation_coordinator.clone()),
+            InteractivePivService::new(
+                keyringd_piv::SystemPivClient,
+                key_operation_coordinator.clone(),
+            ),
         )?;
         let mac_os_open_ssh_service = crate::system::open_ssh::MacOsOpenSshService::new(
             &home,

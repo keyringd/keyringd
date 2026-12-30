@@ -124,7 +124,10 @@ pub(crate) fn run() -> anyhow::Result<()> {
         ),
         passkey_backend,
         store.clone(),
-        InteractivePivService::new(key_operation_coordinator.clone()),
+        InteractivePivService::new(
+            keyringd_piv::SystemPivClient,
+            key_operation_coordinator.clone(),
+        ),
     )?;
 
     // A case-private agent socket, short enough for the sun_path limit and

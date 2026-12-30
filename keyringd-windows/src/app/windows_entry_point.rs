@@ -88,7 +88,10 @@ impl WindowsEntryPoint {
                         profile_repository,
                         device_key_service,
                         passkey_service,
-                        InteractivePivService::new(key_operation_coordinator.clone()),
+                        InteractivePivService::new(
+                            keyringd_piv::SystemPivClient,
+                            key_operation_coordinator.clone(),
+                        ),
                     )
                     .await?;
                     WindowsDesktop::run(

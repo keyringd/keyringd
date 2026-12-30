@@ -23,6 +23,7 @@ test-support = ["dep:keyringd-testkit", "keyringd-core/test-support", "keyringd-
 futures-util.workspace = true
 anyhow.workspace = true
 keyringd-core = { path = "../keyringd-core" }
+keyringd-piv = { path = "../keyringd-piv" }
 keyringd-ui-core = { path = "../keyringd-ui-core" }
 keyringd-fido = { path = "../keyringd-fido" }
 keyringd-fido-client = { path = "../keyringd-fido-client" }

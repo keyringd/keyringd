@@ -8,7 +8,6 @@ use yubikit::{
     core::{Version, set_override_version},
     management::ManagementSession,
     piv::PivSession,
-    platform::pcsc::PcscSmartCardConnection,
     smartcard::SmartCardConnection,
 };
 
@@ -18,13 +17,7 @@ pub struct PivDeviceSession {
 }
 
 impl PivDeviceSession {
-    pub(super) fn open(reader: &str) -> Result<Self, PivError> {
-        // Hold exclusive access across inspection and generation. Do not fall back to shared access.
-        let connection = PcscSmartCardConnection::new(reader, true).map_err(PivError::backend)?;
-        Self::from_connection(Box::new(connection))
-    }
-
-    fn from_connection(connection: Box<dyn SmartCardConnection + Send>) -> Result<Self, PivError> {
+    pub(super) fn new(connection: Box<dyn SmartCardConnection + Send>) -> Result<Self, PivError> {
         // YubiKit's development firmware override is process-wide. Serialize *all*
         // PIV initialization, including the initial unpatched version probe.
         static INIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -220,7 +213,7 @@ mod tests {
 
     impl Card {
         fn session(allow_empty: bool) -> PivDeviceSession {
-            PivDeviceSession::from_connection(Box::new(Self { allow_empty })).unwrap()
+            PivDeviceSession::new(Box::new(Self { allow_empty })).unwrap()
         }
     }
 
@@ -265,17 +258,17 @@ mod tests {
         group "PivDeviceSession::open" {
             case "Development devices report a placeholder PIV version" {
                 verify "resolve each card independently and reset the override after success and failure" {
-                    let mut session = PivDeviceSession::from_connection(Box::new(DevelopmentCard::new([6, 0, 0]))).unwrap();
+                    let mut session = PivDeviceSession::new(Box::new(DevelopmentCard::new([6, 0, 0]))).unwrap();
                     assert_eq!(session.session.version(), Version(6, 0, 0));
                     assert_eq!(session.read_serial().unwrap(), 42);
-                    assert!(PivDeviceSession::from_connection(Box::new(DevelopmentCard::new([5, 2, 9]))).is_err());
+                    assert!(PivDeviceSession::new(Box::new(DevelopmentCard::new([5, 2, 9]))).is_err());
                     let mut card = DevelopmentCard::new([6, 0, 0]);
                     card.fail_metadata = true;
-                    assert!(PivDeviceSession::from_connection(Box::new(card)).is_err());
-                    assert!(PivDeviceSession::from_connection(Box::new(DevelopmentCard::new([0, 0, 1]))).is_err());
-                    let second = PivDeviceSession::from_connection(Box::new(DevelopmentCard::new([5, 7, 2]))).unwrap();
+                    assert!(PivDeviceSession::new(Box::new(card)).is_err());
+                    assert!(PivDeviceSession::new(Box::new(DevelopmentCard::new([0, 0, 1]))).is_err());
+                    let second = PivDeviceSession::new(Box::new(DevelopmentCard::new([5, 7, 2]))).unwrap();
                     assert_eq!(second.session.version(), Version(5, 7, 2));
-                    let production = PivDeviceSession::from_connection(Box::new(Card { allow_empty: true })).unwrap();
+                    let production = PivDeviceSession::new(Box::new(Card { allow_empty: true })).unwrap();
                     assert_eq!(production.session.version(), Version(5, 7, 2));
                 }
             }
