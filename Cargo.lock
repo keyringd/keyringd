@@ -2576,6 +2576,7 @@ dependencies = [
  "anyhow",
  "ecdsa",
  "getrandom 0.4.4",
+ "keyringd-test-piv",
  "keyringd-testkit",
  "p256",
  "p384",
@@ -2683,6 +2684,18 @@ dependencies = [
  "p256",
  "sha2",
  "thiserror",
+]
+
+[[package]]
+name = "keyringd-test-piv"
+version = "0.7.4"
+dependencies = [
+ "aes",
+ "ecdsa",
+ "getrandom 0.4.4",
+ "p256",
+ "p384",
+ "yubikit",
 ]
 
 [[package]]
