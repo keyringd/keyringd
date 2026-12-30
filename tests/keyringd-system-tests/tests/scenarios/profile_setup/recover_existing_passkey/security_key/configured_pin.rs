@@ -177,10 +177,10 @@ scenario! {
                 .unwrap();
                 assert_eq!(recovered.ca, original.ca);
                 assert_eq!(
-                    keyringd_testkit::agent::AgentIdentity::from_openssh(&recovered.passkey)
+                    keyringd_testkit::agent::AgentIdentity::from_openssh(&recovered.roaming_key)
                         .unwrap()
                         .public_key,
-                    keyringd_testkit::agent::AgentIdentity::from_openssh(&original.passkey)
+                    keyringd_testkit::agent::AgentIdentity::from_openssh(&original.roaming_key)
                         .unwrap()
                         .public_key,
                 );

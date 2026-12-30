@@ -6,6 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+keyringd-test-piv = { path = "../keyringd-test-piv" }
 keyringd-testkit = { path = "../keyringd-testkit" }
 keyringd-test-usbip = { path = "../keyringd-test-usbip" }
 anyhow.workspace = true

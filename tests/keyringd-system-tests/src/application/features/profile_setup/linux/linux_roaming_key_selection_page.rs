@@ -9,10 +9,20 @@ pub struct LinuxRoamingKeySelectionPage<'a> {
 
 impl super::super::RoamingKeySelectionPageDriver for LinuxRoamingKeySelectionPage<'_> {
     fn candidate_labels(&self) -> Result<Vec<String>> {
-        self.runtime.block_on(
-            self.session
-                .visible_names_with_role(atspi::Role::RadioButton),
-        )
+        self.runtime.block_on(async {
+            let labels = self
+                .session
+                .visible_names_with_role(atspi::Role::RadioButton)
+                .await?;
+            // A single candidate is an ungrouped GtkCheckButton.
+            if labels.is_empty() {
+                self.session
+                    .visible_names_with_role(atspi::Role::CheckBox)
+                    .await
+            } else {
+                Ok(labels)
+            }
+        })
     }
     fn select_roaming_key(&self, label: &str) -> Result<()> {
         self.runtime

@@ -53,7 +53,16 @@ impl<'a> TrustEntriesWindow<'a> {
     }
 
     pub fn displayed_entries(&self) -> Result<Vec<String>> {
-        [COPY_CA, COPY_DEVICE_KEY, COPY_PASSKEY]
+        let roaming_key = if self
+            .driver
+            .find_element("trust-entries.copy-piv.value")?
+            .is_some()
+        {
+            "trust-entries.copy-piv"
+        } else {
+            COPY_PASSKEY
+        };
+        [COPY_CA, COPY_DEVICE_KEY, roaming_key]
             .into_iter()
             .map(|id| {
                 self.driver

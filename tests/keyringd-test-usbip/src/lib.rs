@@ -18,3 +18,8 @@ pub mod ccid;
 pub mod hid;
 mod usbip;
 pub use usbip::UsbIpError;
+
+#[cfg(target_os = "linux")]
+mod usb_ip_target;
+#[cfg(target_os = "linux")]
+pub use usb_ip_target::UsbIpTarget;

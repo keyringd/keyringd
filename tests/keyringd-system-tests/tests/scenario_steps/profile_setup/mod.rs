@@ -3,6 +3,7 @@ pub mod form;
 pub mod hybrid_profiles;
 pub mod navigation;
 pub mod passkey_not_found;
+pub mod piv;
 pub mod profile_fixture;
 pub mod progress;
 pub mod recovery_selection;

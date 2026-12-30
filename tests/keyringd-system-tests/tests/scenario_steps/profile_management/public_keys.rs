@@ -23,7 +23,7 @@ pub fn copy_passkey(environment: &mut impl SystemTestEnvironment, name: &str) ->
 
 pub fn read(environment: &mut impl SystemTestEnvironment, name: &str) -> Result<TrustEntries> {
     with_window(environment, name, |window| {
-        let [ca, device, passkey] =
+        let [ca, device, roaming_key] =
             window
                 .displayed_entries()?
                 .try_into()
@@ -33,7 +33,7 @@ pub fn read(environment: &mut impl SystemTestEnvironment, name: &str) -> Result<
         Ok(TrustEntries {
             ca,
             device,
-            passkey,
+            roaming_key,
         })
     })
 }

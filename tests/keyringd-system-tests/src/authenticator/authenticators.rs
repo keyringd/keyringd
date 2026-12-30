@@ -114,7 +114,9 @@ impl Authenticators {
         #[cfg(target_os = "linux")]
         {
             Ok(Some(Box::new(
-                super::linux::LinuxUsbConnection::from_environment(handle.id())?,
+                super::linux::LinuxUsbConnection::from_environment(
+                    keyringd_test_usbip::UsbIpTarget::Fido(handle.id().to_owned()),
+                )?,
             )))
         }
         #[cfg(target_os = "macos")]

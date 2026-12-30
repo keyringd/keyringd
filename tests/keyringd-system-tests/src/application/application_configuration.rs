@@ -3,6 +3,7 @@ use keyringd_core::test_support::TestFidoMode;
 /// Backend settings for one explicit application start.
 #[derive(Clone, Default)]
 pub struct ApplicationConfiguration {
+    pub piv_reader: Option<std::net::SocketAddr>,
     pub device_key_unavailable: bool,
     pub test_fido_mode: Option<TestFidoMode>,
     /// Enable the PXP BLE advertisement relay and apply the configured test tunnel route.
