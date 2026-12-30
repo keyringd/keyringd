@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use keyringd_system_tests::application::features::navigation::windows::UiApplication;
+use keyringd_system_tests::application::features::profile_setup::UsbKeyMethod;
 use keyringd_system_tests::application::features::profile_setup::{
     CompletionPageDriver, ProfileFormPageDriver, ProfileSetupInteractionPageDriver,
     ProfileSetupProgress, ProfileSetupQrViewDriver, ProfileSetupStep, ProfileSetupWizardDriver,
@@ -141,7 +142,7 @@ fn start_registration(
     let mut form = wizard.profile_form_page()?;
     form.enter_profile_name(name)?;
     form.submit()?;
-    form.select_new_passkey()?;
+    form.select_new_roaming_key()?;
     form.submit()?;
     form.select_location(phone)?;
     form.submit()?;
@@ -163,7 +164,7 @@ fn start_registration(
         }
         return wizard.profile_form_page()?.submit();
     }
-    form.select_usb_method(false)?;
+    form.select_usb_method(UsbKeyMethod::Passkey)?;
     form.submit()
 }
 

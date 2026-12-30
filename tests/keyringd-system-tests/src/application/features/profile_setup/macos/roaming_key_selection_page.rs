@@ -1,14 +1,12 @@
-use super::HEADING;
-use crate::application::features::profile_setup::PasskeySelectionPageDriver;
+use crate::application::features::profile_setup::RoamingKeySelectionPageDriver;
 use crate::application::platform::macos::UiDriver;
 use anyhow::{Context, Result, ensure};
 const CREDENTIAL_CONTINUE: &str = "profile-setup.credential-continue";
-pub struct PasskeySelectionPage<'a> {
+pub struct RoamingKeySelectionPage<'a> {
     pub(super) driver: UiDriver<'a>,
 }
-impl PasskeySelectionPageDriver for PasskeySelectionPage<'_> {
+impl RoamingKeySelectionPageDriver for RoamingKeySelectionPage<'_> {
     fn candidate_labels(&self) -> Result<Vec<String>> {
-        self.driver.wait_value(HEADING, "Choose Passkey")?;
         self.driver
             .wait_until(CREDENTIAL_CONTINUE, "to allow selection", |element| {
                 element.enabled == Some(true)
@@ -19,8 +17,7 @@ impl PasskeySelectionPageDriver for PasskeySelectionPage<'_> {
             .map(|(_, name)| name)
             .collect())
     }
-    fn select_passkey(&self, name: &str) -> Result<()> {
-        self.driver.wait_value(HEADING, "Choose Passkey")?;
+    fn select_roaming_key(&self, name: &str) -> Result<()> {
         let candidates = self.visible_candidates()?;
         let matches: Vec<_> = candidates
             .iter()
@@ -28,7 +25,7 @@ impl PasskeySelectionPageDriver for PasskeySelectionPage<'_> {
             .collect();
         ensure!(
             matches.len() == 1,
-            "expected one Passkey named {name:?}: {candidates:?}"
+            "expected one Roaming Key named {name:?}: {candidates:?}"
         );
         let id = &matches[0].0;
         self.driver.press(id)?;
@@ -45,7 +42,7 @@ impl PasskeySelectionPageDriver for PasskeySelectionPage<'_> {
     }
 }
 
-impl PasskeySelectionPage<'_> {
+impl RoamingKeySelectionPage<'_> {
     fn visible_candidates(&self) -> Result<Vec<(String, String)>> {
         let mut candidates = Vec::new();
         for id in self.driver.identifiers("profile-setup.credential.")? {
@@ -56,7 +53,7 @@ impl PasskeySelectionPage<'_> {
                     id,
                     element
                         .title
-                        .context("Passkey candidate has no displayed name")?,
+                        .context("Roaming Key candidate has no displayed name")?,
                 ));
             }
         }

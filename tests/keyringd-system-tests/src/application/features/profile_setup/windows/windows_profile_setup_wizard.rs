@@ -51,15 +51,15 @@ impl ProfileSetupWizardDriver for WindowsProfileSetupWizard<'_> {
             window,
         })
     }
-    type PasskeySelectionPage<'a>
-        = super::PasskeySelectionPage<'a>
+    type RoamingKeySelectionPage<'a>
+        = super::RoamingKeySelectionPage<'a>
     where
         Self: 'a;
-    fn passkey_selection_page(&mut self) -> Result<Self::PasskeySelectionPage<'_>> {
+    fn roaming_key_selection_page(&mut self) -> Result<Self::RoamingKeySelectionPage<'_>> {
         let window = self.window()?;
         self.driver
             .wait_visible(&window, "profile-setup-passkey-candidates")?;
-        Ok(super::PasskeySelectionPage {
+        Ok(super::RoamingKeySelectionPage {
             driver: self.driver,
             window,
         })

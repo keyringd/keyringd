@@ -1,8 +1,9 @@
 use anyhow::{Result, ensure};
 use keyringd_system_tests::application::SystemTestApplication;
 use keyringd_system_tests::application::features::profile_setup::{
-    CompletionPageDriver, PasskeySelectionPageDriver, ProfileSetupInteractionPageDriver,
-    ProfileSetupQrViewDriver, ProfileSetupStep, ProfileSetupWindowDriver, ProfileSetupWizardDriver,
+    CompletionPageDriver, ProfileSetupInteractionPageDriver, ProfileSetupQrViewDriver,
+    ProfileSetupStep, ProfileSetupWindowDriver, ProfileSetupWizardDriver,
+    RoamingKeySelectionPageDriver,
 };
 use keyringd_system_tests::authenticator::HybridPhone;
 use keyringd_system_tests::environment::SystemTestEnvironment;
@@ -58,7 +59,7 @@ pub fn discover_credentials(
         .application()
         .profile_setup_window()
         .wizard()?
-        .passkey_selection_page()?
+        .roaming_key_selection_page()?
         .candidate_labels()
 }
 

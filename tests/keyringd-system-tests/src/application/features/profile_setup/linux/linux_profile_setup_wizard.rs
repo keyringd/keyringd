@@ -1,6 +1,6 @@
 use super::{
-    LinuxCompletionPage, LinuxPasskeyNotFoundPage, LinuxPasskeySelectionPage, LinuxProfileFormPage,
-    LinuxProfileSetupInteractionPage,
+    LinuxCompletionPage, LinuxPasskeyNotFoundPage, LinuxProfileFormPage,
+    LinuxProfileSetupInteractionPage, LinuxRoamingKeySelectionPage,
 };
 use crate::application::platform::linux::{ELEMENT_TIMEOUT, KEY_OPERATION_TIMEOUT, UiDriver};
 use anyhow::Result;
@@ -16,8 +16,8 @@ impl super::super::ProfileSetupWizardDriver for LinuxProfileSetupWizard<'_> {
         = LinuxProfileFormPage<'a>
     where
         Self: 'a;
-    type PasskeySelectionPage<'a>
-        = LinuxPasskeySelectionPage<'a>
+    type RoamingKeySelectionPage<'a>
+        = LinuxRoamingKeySelectionPage<'a>
     where
         Self: 'a;
     type PasskeyNotFoundPage<'a>
@@ -60,12 +60,12 @@ impl super::super::ProfileSetupWizardDriver for LinuxProfileSetupWizard<'_> {
         })
     }
 
-    fn passkey_selection_page(&mut self) -> Result<Self::PasskeySelectionPage<'_>> {
+    fn roaming_key_selection_page(&mut self) -> Result<Self::RoamingKeySelectionPage<'_>> {
         let session = self.runtime.block_on(
             self.session
                 .wait_for_group("Passkey choices", KEY_OPERATION_TIMEOUT),
         )?;
-        Ok(LinuxPasskeySelectionPage {
+        Ok(LinuxRoamingKeySelectionPage {
             runtime: self.runtime,
             session,
         })

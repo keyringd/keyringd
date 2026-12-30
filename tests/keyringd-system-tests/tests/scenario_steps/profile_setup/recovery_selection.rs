@@ -2,8 +2,6 @@ use anyhow::Result;
 #[cfg(unix)]
 use keyringd_system_tests::application::SystemTestApplication;
 #[cfg(unix)]
-use keyringd_system_tests::application::features::profile_setup::PasskeySelectionPageDriver;
-#[cfg(unix)]
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupInteractionPageDriver;
 #[cfg(unix)]
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupStep;
@@ -11,6 +9,8 @@ use keyringd_system_tests::application::features::profile_setup::ProfileSetupSte
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 #[cfg(unix)]
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
+#[cfg(unix)]
+use keyringd_system_tests::application::features::profile_setup::RoamingKeySelectionPageDriver;
 #[cfg(unix)]
 use keyringd_system_tests::authenticator::ApprovalMode;
 use keyringd_system_tests::authenticator::UsbSecurityKey;
@@ -57,7 +57,7 @@ pub fn discover_credentials(
         .application()
         .profile_setup_window()
         .wizard()?
-        .passkey_selection_page()?
+        .roaming_key_selection_page()?
         .candidate_labels()
 }
 

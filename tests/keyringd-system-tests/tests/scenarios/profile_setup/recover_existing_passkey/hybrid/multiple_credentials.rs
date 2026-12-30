@@ -1,7 +1,7 @@
 use keyringd_system_tests::application::features::profile_setup::CompletionPageDriver;
-use keyringd_system_tests::application::features::profile_setup::PasskeySelectionPageDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWindowDriver;
 use keyringd_system_tests::application::features::profile_setup::ProfileSetupWizardDriver;
+use keyringd_system_tests::application::features::profile_setup::RoamingKeySelectionPageDriver;
 
 use crate::scenario_steps;
 use keyringd_system_tests::application::{ApplicationConfiguration, SystemTestApplication};
@@ -66,16 +66,16 @@ scenario! {
                         .profile_setup_window()
                         .wizard()
                         .unwrap()
-                        .passkey_selection_page()
+                        .roaming_key_selection_page()
                         .unwrap()
-                        .select_passkey(&labels[index])
+                        .select_roaming_key(&labels[index])
                         .unwrap();
                     environment
                         .application()
                         .profile_setup_window()
                         .wizard()
                         .unwrap()
-                        .passkey_selection_page()
+                        .roaming_key_selection_page()
                         .unwrap()
                         .continue_recovery()
                         .unwrap();
@@ -213,16 +213,16 @@ scenario! {
                     .profile_setup_window()
                     .wizard()
                     .unwrap()
-                    .passkey_selection_page()
+                    .roaming_key_selection_page()
                     .unwrap()
-                    .select_passkey(&labels[1])
+                    .select_roaming_key(&labels[1])
                     .unwrap();
                 environment
                     .application()
                     .profile_setup_window()
                     .wizard()
                     .unwrap()
-                    .passkey_selection_page()
+                    .roaming_key_selection_page()
                     .unwrap()
                     .continue_recovery()
                     .unwrap();
