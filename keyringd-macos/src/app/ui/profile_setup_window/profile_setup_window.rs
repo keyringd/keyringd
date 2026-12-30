@@ -35,8 +35,8 @@ pub(crate) struct ProfileSetupWindow {
 impl ProfileSetupWindow {
     pub(crate) fn new(
         runtime: tokio::runtime::Handle,
-        application: Arc<MacOsApplication>,
-        interaction: Arc<KeyOperationCoordinator>,
+        mac_os_application: Arc<MacOsApplication>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         mtm: MainThreadMarker,
     ) -> Arc<MainThreadBound<RefCell<Self>>> {
         let (events, receiver) = UiEventSender::channel();
@@ -66,7 +66,7 @@ impl ProfileSetupWindow {
                 runtime: ComponentRuntime::new(ProfileSetupWindowState::default()),
                 flow: None,
                 trust_entries: TrustEntriesWindow::mount(
-                    Arc::clone(&application),
+                    Arc::clone(&mac_os_application),
                     runtime.clone(),
                     mtm,
                 ),
@@ -78,9 +78,9 @@ impl ProfileSetupWindow {
         component.get(mtm).borrow().render();
         let weak = Arc::downgrade(&component);
         let handler = ProfileSetupWindowCommandHandler::new(
-            application,
+            mac_os_application,
             runtime.clone(),
-            interaction.clone(),
+            key_operation_coordinator.clone(),
         );
         receiver.spawn_on_main(&runtime, move |event, mtm| {
             let Some(setup) = weak.upgrade() else {

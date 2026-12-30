@@ -25,7 +25,7 @@ impl ProfileSetupWindow {
         parent: &libadwaita::ApplicationWindow,
         application: libadwaita::Application,
         profile_application: Arc<LinuxApplication>,
-        prompts: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
     ) {
         let window = Rc::new_cyclic(|weak: &std::rc::Weak<Self>| {
             let weak = weak.clone();
@@ -46,7 +46,7 @@ impl ProfileSetupWindow {
                 dialog.clone(),
                 application,
                 profile_application,
-                prompts,
+                key_operation_coordinator,
             );
             Self {
                 dialog,

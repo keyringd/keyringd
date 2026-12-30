@@ -13,7 +13,7 @@ pub struct FidoOperationContext {
     pub active: Mutex<Option<OperationId>>,
     pub execution_id: ExecutionId,
     pub cancellation: CancellationToken,
-    handler: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
 }
 
 tokio::task_local! {
@@ -21,11 +21,11 @@ tokio::task_local! {
 }
 
 impl FidoOperationContext {
-    pub fn new(handler: &Arc<KeyOperationCoordinator>) -> Arc<Self> {
+    pub fn new(key_operation_coordinator: &Arc<KeyOperationCoordinator>) -> Arc<Self> {
         let execution_id =
             ExecutionId::current().expect("FIDO interaction requires an application execution");
         let action_id = execution_id.action_id();
-        let cancellation = handler
+        let cancellation = key_operation_coordinator
             .actions
             .cancellation(action_id)
             .expect("the action interaction route must remain active");
@@ -34,7 +34,7 @@ impl FidoOperationContext {
             active: Mutex::new(None),
             execution_id,
             cancellation,
-            handler: Arc::clone(handler),
+            key_operation_coordinator: Arc::clone(key_operation_coordinator),
         })
     }
 
@@ -54,7 +54,7 @@ impl FidoOperationContext {
             .expect("FIDO operation mutex must be unpoisoned")
             .take();
         if let Some(id) = id {
-            self.handler.dismiss_fido_ui(id).await;
+            self.key_operation_coordinator.dismiss_fido_ui(id).await;
         }
     }
 }
@@ -70,13 +70,13 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "preserve the execution ID across FIDO contexts and keep the action registered" {
-                    let (handle, _events) = KeyOperationCoordinator::channel();
-                    let action = handle.begin_profile_setup(RoamingKeyChoice::Existing);
+                    let (key_operation_coordinator, _events) = KeyOperationCoordinator::channel();
+                    let action = key_operation_coordinator.begin_profile_setup(RoamingKeyChoice::Existing);
                     let id = action.id();
                     id.scope(keyringd_core::test_support::run_test_execution(async {
                         let execution_id = ExecutionId::current().unwrap();
                         for _ in 0..2 {
-                            let context = FidoOperationContext::new(&handle);
+                            let context = FidoOperationContext::new(&key_operation_coordinator);
                             assert_eq!(context.execution_id, execution_id);
                             context
                                 .scope(async {
@@ -87,13 +87,13 @@ mod tests {
                                 })
                                 .await;
                             drop(context);
-                            assert!(handle.actions.contains(id));
+                            assert!(key_operation_coordinator.actions.contains(id));
                         }
                     }))
                     .await;
                     assert!(ExecutionId::current().is_none());
                     drop(action);
-                    assert!(!handle.actions.contains(id));
+                    assert!(!key_operation_coordinator.actions.contains(id));
                 }
             }
         }

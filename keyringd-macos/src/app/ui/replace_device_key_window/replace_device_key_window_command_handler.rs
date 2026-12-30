@@ -14,13 +14,13 @@ use objc2_app_kit::NSWindow;
 use std::{cell::RefCell, sync::Arc};
 
 pub(super) struct ReplaceDeviceKeyWindowCommandHandler {
-    profile_application: Arc<MacOsApplication>,
+    mac_os_application: Arc<MacOsApplication>,
     runtime: tokio::runtime::Handle,
     events: UiEventSender<ReplaceDeviceKeyEvent>,
     parent: Retained<NSWindow>,
     window: Option<Retained<NSWindow>>,
     trust_entries: Arc<MainThreadBound<RefCell<TrustEntriesWindow>>>,
-    interaction: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
     shell: Retained<AppShell>,
     key_operation: Option<Arc<MainThreadBound<RefCell<Option<MacOsKeyOperationSession>>>>>,
     mtm: MainThreadMarker,
@@ -28,24 +28,24 @@ pub(super) struct ReplaceDeviceKeyWindowCommandHandler {
 
 impl ReplaceDeviceKeyWindowCommandHandler {
     pub(super) fn new(
-        profile_application: Arc<MacOsApplication>,
+        mac_os_application: Arc<MacOsApplication>,
         runtime: tokio::runtime::Handle,
         parent: Retained<NSWindow>,
-        interaction: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         shell: Retained<AppShell>,
         events: UiEventSender<ReplaceDeviceKeyEvent>,
         mtm: MainThreadMarker,
     ) -> Self {
         let trust_entries =
-            TrustEntriesWindow::mount(Arc::clone(&profile_application), runtime.clone(), mtm);
+            TrustEntriesWindow::mount(Arc::clone(&mac_os_application), runtime.clone(), mtm);
         Self {
-            profile_application,
+            mac_os_application,
             runtime,
             events,
             parent,
             window: None,
             trust_entries,
-            interaction,
+            key_operation_coordinator,
             shell,
             key_operation: None,
             mtm,
@@ -87,23 +87,23 @@ impl ReplaceDeviceKeyWindowCommandHandler {
 
     fn start(&mut self, props: &ReplaceDeviceKeyProps) {
         let mut flow = self
-            .interaction
+            .key_operation_coordinator
             .begin_device_key_replacement(props.profile_name.clone());
         let id = flow.id();
         let session = MacOsKeyOperationSession::start(
             &self.runtime,
             self.mtm,
-            Arc::clone(&self.interaction),
+            Arc::clone(&self.key_operation_coordinator),
             &mut flow,
             self.shell.clone(),
         );
         self.key_operation = Some(Arc::clone(&session));
-        let application = Arc::clone(&self.profile_application);
+        let mac_os_application = Arc::clone(&self.mac_os_application);
         let profile_id = props.profile_id.clone();
         let (finished, receiver) = UiEventSender::channel();
         self.runtime.spawn(async move {
             let outcome = flow
-                .run(application.replace_device_key(&(), &profile_id))
+                .run(mac_os_application.replace_device_key(&(), &profile_id))
                 .await;
 
             finished.send(id.span().in_scope(|| {

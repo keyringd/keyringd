@@ -24,19 +24,19 @@ pub(crate) struct ReplaceDeviceKeyWindow {
 }
 impl ReplaceDeviceKeyWindow {
     pub(crate) fn mount(
-        profile_application: Arc<MacOsApplication>,
+        mac_os_application: Arc<MacOsApplication>,
         runtime: tokio::runtime::Handle,
         parent: Retained<NSWindow>,
-        interaction: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         shell: Retained<AppShell>,
         mtm: MainThreadMarker,
     ) -> Arc<MainThreadBound<RefCell<Self>>> {
         let (events, receiver) = UiEventSender::channel();
         let handler = ReplaceDeviceKeyWindowCommandHandler::new(
-            profile_application,
+            mac_os_application,
             runtime.clone(),
             parent.clone(),
-            interaction,
+            key_operation_coordinator,
             shell,
             events.clone(),
             mtm,

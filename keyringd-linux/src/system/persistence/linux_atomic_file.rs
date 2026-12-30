@@ -70,21 +70,24 @@ mod tests {
         let profiles = FileProfileRepository::new(Arc::new(
             crate::system::persistence::LinuxAtomicFile::new(&profiles_path),
         ));
-        let settings = SettingStore::new(Arc::new(FileSettingRepository::new(Arc::new(
+        let setting_store = SettingStore::new(Arc::new(FileSettingRepository::new(Arc::new(
             LinuxAtomicFile::new(&settings_path),
         ))))
         .unwrap();
         profiles.save(&ProfilesDocument::default()).unwrap();
-        settings.set("selection", &"keyringd").unwrap();
+        setting_store.set("selection", &"keyringd").unwrap();
         profiles.save(&ProfilesDocument::default()).unwrap();
-        settings.set("other", &42).unwrap();
-        settings.remove("other").unwrap();
-        let reopened = SettingStore::new(Arc::new(FileSettingRepository::new(Arc::new(
-            LinuxAtomicFile::new(&settings_path),
-        ))))
+        setting_store.set("other", &42).unwrap();
+        setting_store.remove("other").unwrap();
+        let reopened_setting_store = SettingStore::new(Arc::new(FileSettingRepository::new(
+            Arc::new(LinuxAtomicFile::new(&settings_path)),
+        )))
         .unwrap();
         assert_eq!(
-            reopened.get::<String>("selection").unwrap().as_deref(),
+            reopened_setting_store
+                .get::<String>("selection")
+                .unwrap()
+                .as_deref(),
             Some("keyringd")
         );
         assert!(profiles.load().unwrap().is_empty());

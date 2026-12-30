@@ -13,9 +13,9 @@ use objc2_app_kit::NSWindow;
 use std::{cell::RefCell, sync::Arc};
 
 pub(super) struct ProfileDetailsWindowCommandHandler {
-    profile_application: Arc<MacOsApplication>,
+    mac_os_application: Arc<MacOsApplication>,
     runtime: tokio::runtime::Handle,
-    interaction: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
     shell: Retained<AppShell>,
     trust_entries: Option<Arc<MainThreadBound<RefCell<TrustEntriesWindow>>>>,
     replacement: Option<Arc<MainThreadBound<RefCell<ReplaceDeviceKeyWindow>>>>,
@@ -23,16 +23,16 @@ pub(super) struct ProfileDetailsWindowCommandHandler {
 }
 impl ProfileDetailsWindowCommandHandler {
     pub(super) fn new(
-        profile_application: Arc<MacOsApplication>,
+        mac_os_application: Arc<MacOsApplication>,
         runtime: tokio::runtime::Handle,
-        interaction: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         shell: Retained<AppShell>,
         mtm: MainThreadMarker,
     ) -> Self {
         Self {
-            profile_application,
+            mac_os_application,
             runtime,
-            interaction,
+            key_operation_coordinator,
             shell,
             trust_entries: None,
             replacement: None,
@@ -65,7 +65,7 @@ impl ProfileDetailsWindowCommandHandler {
     fn open_trust_entries(&mut self, profile_id: &ProfileId, parent: &NSWindow) {
         let component = self.trust_entries.get_or_insert_with(|| {
             TrustEntriesWindow::mount(
-                Arc::clone(&self.profile_application),
+                Arc::clone(&self.mac_os_application),
                 self.runtime.clone(),
                 self.mtm,
             )
@@ -81,13 +81,13 @@ impl ProfileDetailsWindowCommandHandler {
         profile_id: &ProfileId,
         parent: &NSWindow,
     ) -> Result<(), ApplicationError> {
-        let profile = self.profile_application.profile(profile_id)?;
+        let profile = self.mac_os_application.profile(profile_id)?;
         let component = self.replacement.get_or_insert_with(|| {
             ReplaceDeviceKeyWindow::mount(
-                Arc::clone(&self.profile_application),
+                Arc::clone(&self.mac_os_application),
                 self.runtime.clone(),
                 parent.retain(),
-                Arc::clone(&self.interaction),
+                Arc::clone(&self.key_operation_coordinator),
                 self.shell.clone(),
                 self.mtm,
             )

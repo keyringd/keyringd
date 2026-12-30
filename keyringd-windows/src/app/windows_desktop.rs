@@ -23,7 +23,7 @@ pub struct WindowsDesktop;
 impl WindowsDesktop {
     pub(crate) async fn run(
         application: Arc<WindowsApplication>,
-        fido_handler: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         fido_events: keyringd_ui_core::runtime::UiEventReceiver<(
             ActionId,
             keyringd_ui_core::key_operation::KeyOperationEvent,
@@ -38,7 +38,7 @@ impl WindowsDesktop {
         let prompts = AuthenticationPromptCommandHandler::new(
             runtime.dispatcher(),
             tokio::runtime::Handle::current(),
-            fido_handler.clone(),
+            key_operation_coordinator.clone(),
         );
         tokio::spawn(StandaloneKeyOperationPrompts::new(prompts, fido_events).run());
 
@@ -48,13 +48,13 @@ impl WindowsDesktop {
         );
         let profiles_window = {
             let profiles = Arc::clone(&application);
-            let coordinator = Arc::clone(&fido_handler);
+            let key_operation_coordinator = Arc::clone(&key_operation_coordinator);
             let tokio_runtime = tokio::runtime::Handle::current();
             let configure_ssh = ssh_client_configuration_window.clone();
             runtime.invoke(move || {
                 Ok(Arc::new(ProfilesWindow::new(
                     profiles,
-                    coordinator,
+                    key_operation_coordinator,
                     tokio_runtime,
                     configure_ssh,
                     #[cfg(feature = "test-support")]
@@ -75,14 +75,14 @@ impl WindowsDesktop {
         let mut named_pipe = Box::pin(NamedPipeHandler::run(
             Arc::clone(&application),
             device_key_context,
-            fido_handler.clone(),
+            key_operation_coordinator.clone(),
         ));
         let socket_path = data_dir.join("agent.sock");
         let mut git_bash = Box::pin(GitBashHandler::run(
             &socket_path,
             Arc::clone(&application),
             device_key_context,
-            fido_handler.clone(),
+            key_operation_coordinator.clone(),
         ));
         let mut tray_mutations = FuturesUnordered::new();
         loop {

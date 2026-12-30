@@ -16,7 +16,7 @@ use keyringd_ui_core::runtime::UiEventSender;
 #[derive(Clone)]
 pub(super) struct ProfileDetailsWindowCommandHandler {
     profile_application: Arc<WindowsApplication>,
-    coordinator: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
     runtime: tokio::runtime::Handle,
     id: ProfileId,
     window: AuxiliaryWindow,
@@ -26,7 +26,7 @@ pub(super) struct ProfileDetailsWindowCommandHandler {
 impl ProfileDetailsWindowCommandHandler {
     pub(super) fn new(
         profile_application: Arc<WindowsApplication>,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         runtime: tokio::runtime::Handle,
         id: ProfileId,
         window: AuxiliaryWindow,
@@ -34,7 +34,7 @@ impl ProfileDetailsWindowCommandHandler {
     ) -> Self {
         Self {
             profile_application,
-            coordinator,
+            key_operation_coordinator,
             runtime,
             id,
             window,
@@ -77,7 +77,7 @@ impl ProfileDetailsWindowCommandHandler {
             ),
             ProfileDetailsCommand::OpenReplaceDeviceKey => ReplaceDeviceKeyWindow::open(
                 Arc::clone(&self.profile_application),
-                Arc::clone(&self.coordinator),
+                Arc::clone(&self.key_operation_coordinator),
                 self.runtime.clone(),
                 self.id.clone(),
                 self.window.hwnd(),

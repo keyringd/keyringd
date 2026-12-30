@@ -41,7 +41,7 @@ pub(crate) struct TrustEntriesWindow {
 
 impl TrustEntriesWindow {
     pub(crate) fn mount(
-        profile_application: Arc<MacOsApplication>,
+        mac_os_application: Arc<MacOsApplication>,
         runtime_handle: tokio::runtime::Handle,
         mtm: MainThreadMarker,
     ) -> Arc<MainThreadBound<RefCell<Self>>> {
@@ -65,7 +65,7 @@ impl TrustEntriesWindow {
         window_content.addSubview(&content);
         Layout::pin(&content, &window_content, 0.0, 0.0, 0.0, 0.0);
         let toast = ToastOverlay::new(&window_content, mtm);
-        let snapshot = profile_application.subscribe_profile_changes();
+        let snapshot = mac_os_application.subscribe_profile_changes();
         let (_, changes) = UiEventReceiver::from_tokio_watch(&runtime_handle, snapshot.clone());
         let component = Arc::new(MainThreadBound::new(
             RefCell::new(Self {

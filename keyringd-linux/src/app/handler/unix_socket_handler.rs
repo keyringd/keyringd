@@ -52,7 +52,7 @@ impl UnixSocketHandler {
     pub(crate) async fn run<D, F, P>(
         mut self,
         agent: Arc<KeyringdApplication<D, F, P>>,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         activity: Option<tokio::sync::mpsc::UnboundedSender<bool>>,
     ) -> std::io::Result<()>
     where
@@ -66,7 +66,7 @@ impl UnixSocketHandler {
         }
         let ssh_agent = SshAgent::new(
             self,
-            InteractiveAgentRequestHandler::new(handler, coordinator),
+            InteractiveAgentRequestHandler::new(handler, key_operation_coordinator),
         );
         let mut active_connections = ssh_agent.subscribe_active_connections();
         let mut server = Box::pin(ssh_agent.start());

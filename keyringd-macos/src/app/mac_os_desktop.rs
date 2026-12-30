@@ -27,8 +27,8 @@ use keyringd_ui_core::key_operation::{KeyOperationCoordinator, KeyOperationEvent
 
 pub(crate) struct MacOsDesktop {
     runtime: tokio::runtime::Runtime,
-    interaction: Arc<KeyOperationCoordinator>,
-    keyringd: Arc<MacOsApplication>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
+    mac_os_application: Arc<MacOsApplication>,
     events: UiEventReceiver<(ActionId, KeyOperationEvent)>,
     unix_socket_handler: UnixSocketHandler,
     home: std::path::PathBuf,
@@ -38,8 +38,8 @@ pub(crate) struct MacOsDesktop {
 impl MacOsDesktop {
     pub(crate) fn new(
         runtime: tokio::runtime::Runtime,
-        interaction: Arc<KeyOperationCoordinator>,
-        keyringd: Arc<MacOsApplication>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
+        mac_os_application: Arc<MacOsApplication>,
         events: UiEventReceiver<(ActionId, KeyOperationEvent)>,
         unix_socket_handler: UnixSocketHandler,
         home: std::path::PathBuf,
@@ -47,8 +47,8 @@ impl MacOsDesktop {
     ) -> Self {
         Self {
             runtime,
-            interaction,
-            keyringd,
+            key_operation_coordinator,
+            mac_os_application,
             events,
             unix_socket_handler,
             home,
@@ -62,10 +62,10 @@ impl MacOsDesktop {
     ) -> anyhow::Result<()> {
         let mtm = MainThreadMarker::new()
             .ok_or_else(|| anyhow::anyhow!("AppKit must run on the main thread"))?;
-        let application = NSApplication::sharedApplication(mtm);
+        let ns_application = NSApplication::sharedApplication(mtm);
         let (initial_profiles, mut profile_changes) = UiEventReceiver::from_tokio_watch(
             self.runtime.handle(),
-            self.keyringd.subscribe_profile_changes(),
+            self.mac_os_application.subscribe_profile_changes(),
         );
 
         let (menu_component, menu_events) = MenuBarComponent::mount(initial_profiles.clone(), mtm)?;
@@ -86,8 +86,8 @@ impl MacOsDesktop {
         ));
         let setup_window = ProfileSetupWindow::new(
             self.runtime.handle().clone(),
-            Arc::clone(&self.keyringd),
-            Arc::clone(&self.interaction),
+            Arc::clone(&self.mac_os_application),
+            Arc::clone(&self.key_operation_coordinator),
             mtm,
         );
         let menu_bar = Arc::new(MainThreadBound::new(RefCell::new(menu_component), mtm));
@@ -141,31 +141,33 @@ impl MacOsDesktop {
         let profiles_parent = profiles_window.get(mtm).borrow().window_handle();
         let profiles_command_handler = Arc::new(MainThreadBound::new(
             RefCell::new(ProfilesWindowCommandHandler::new(
-                Arc::clone(&self.keyringd),
+                Arc::clone(&self.mac_os_application),
                 self.runtime.handle().clone(),
                 mac_os_open_ssh_service,
                 profiles_parent,
                 Arc::clone(&setup_window),
                 shell.get(mtm).clone(),
                 profiles_events.clone(),
-                Arc::clone(&self.interaction),
+                Arc::clone(&self.key_operation_coordinator),
                 mtm,
             )),
             mtm,
         ));
         let profiles_command_handler_for_events = Arc::clone(&profiles_command_handler);
         let profiles_window_for_events = Arc::clone(&profiles_window);
-        let application_for_profile_events = Arc::clone(&self.keyringd);
+        let mac_os_application_for_profile_events = Arc::clone(&self.mac_os_application);
         profiles_event_receiver.spawn_on_main(self.runtime.handle(), move |event, mtm| {
             let event = match event {
-                ProfilesWindowEvent::ProfilesChanged(_) => {
-                    ProfilesWindowEvent::ProfilesChanged(application_for_profile_events.profiles())
-                }
+                ProfilesWindowEvent::ProfilesChanged(_) => ProfilesWindowEvent::ProfilesChanged(
+                    mac_os_application_for_profile_events.profiles(),
+                ),
                 event => event,
             };
             if matches!(event, ProfilesWindowEvent::MutationFinished { .. }) {
                 profiles_window_for_events.get(mtm).borrow_mut().dispatch(
-                    ProfilesWindowEvent::ProfilesChanged(application_for_profile_events.profiles()),
+                    ProfilesWindowEvent::ProfilesChanged(
+                        mac_os_application_for_profile_events.profiles(),
+                    ),
                     mtm,
                 );
             }
@@ -183,7 +185,7 @@ impl MacOsDesktop {
 
         let (standalone_prompts, prompt_inputs) = StandaloneKeyOperationPrompts::new(
             mtm,
-            Arc::clone(&self.interaction),
+            Arc::clone(&self.key_operation_coordinator),
             shell.get(mtm).clone(),
         );
         let prompts = Arc::new(MainThreadBound::new(RefCell::new(standalone_prompts), mtm));
@@ -325,10 +327,10 @@ impl MacOsDesktop {
             });
         });
         let menu_for_agent = Arc::clone(&menu_bar);
-        let agent_coordinator = self.interaction.clone();
-        let keyringd = self.keyringd;
+        let key_operation_coordinator_for_agent = self.key_operation_coordinator.clone();
+        let mac_os_application = self.mac_os_application;
         self.runtime.spawn(async move {
-            if let Err(error) = self.unix_socket_handler.run(keyringd, agent_coordinator).await {
+            if let Err(error) = self.unix_socket_handler.run(mac_os_application, key_operation_coordinator_for_agent).await {
                 keyringd_core::util::FailureDiagnostics::record_error("SSH Agent listener task", &error);
                 DispatchQueue::main().exec_async(move || {
                     let mtm = MainThreadMarker::new()
@@ -347,7 +349,7 @@ impl MacOsDesktop {
         let menu_for_shutdown = Arc::clone(&menu_bar);
         let _application_lifetime = (
             self.runtime,
-            self.interaction,
+            self.key_operation_coordinator,
             prompts,
             profiles_command_handler,
             ssh_client_configuration_window,
@@ -356,7 +358,7 @@ impl MacOsDesktop {
             setup_window,
             shell,
         );
-        application.run();
+        ns_application.run();
         menu_for_shutdown.get(mtm).borrow_mut().stop(mtm);
         Ok(())
     }

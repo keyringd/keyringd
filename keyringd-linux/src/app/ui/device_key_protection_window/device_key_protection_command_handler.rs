@@ -16,7 +16,7 @@ pub(super) struct DeviceKeyProtectionCommandHandler {
     props: DeviceKeyProtectionProps,
     application: libadwaita::Application,
     profile_application: Arc<LinuxApplication>,
-    prompts: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
     on_completed: UiEventTarget<DeviceKeyProtectionResult>,
 }
 impl DeviceKeyProtectionCommandHandler {
@@ -25,7 +25,7 @@ impl DeviceKeyProtectionCommandHandler {
         props: DeviceKeyProtectionProps,
         application: libadwaita::Application,
         profile_application: Arc<LinuxApplication>,
-        prompts: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         on_completed: UiEventTarget<DeviceKeyProtectionResult>,
     ) -> Self {
         Self {
@@ -33,7 +33,7 @@ impl DeviceKeyProtectionCommandHandler {
             props,
             application,
             profile_application,
-            prompts,
+            key_operation_coordinator,
             on_completed,
         }
     }
@@ -66,12 +66,12 @@ impl DeviceKeyProtectionCommandHandler {
         let profile_application = Arc::clone(&self.profile_application);
         let profile_id = self.props.profile_id.clone();
         let action = self
-            .prompts
+            .key_operation_coordinator
             .begin_device_key_protection_change(self.props.profile_name.clone());
         AuthenticationPromptCommandHandler::run_action(
             self.application.clone(),
             self.parent.clone(),
-            Arc::clone(&self.prompts),
+            Arc::clone(&self.key_operation_coordinator),
             action,
             Self::execute(profile_application, profile_id, change),
         )

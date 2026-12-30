@@ -104,9 +104,10 @@ pub(crate) fn run() -> Result<()> {
             crate::system::persistence::WindowsAtomicFile::new(std::path::Path::new(&state_file)),
         )),
     ));
-    let (mock_interaction, fido_events) = KeyOperationCoordinator::channel();
-    let fido =
-        Arc::new(TestPasskeyService::new().with_interaction_handler(mock_interaction.clone()));
+    let (key_operation_coordinator, fido_events) = KeyOperationCoordinator::channel();
+    let fido = Arc::new(
+        TestPasskeyService::new().with_interaction_handler(key_operation_coordinator.clone()),
+    );
     let mut remote_advertisements = None;
     let mut webauthn_owner = None;
     let mut authentication_prompt_window = None;
@@ -146,17 +147,17 @@ pub(crate) fn run() -> Result<()> {
             }
             WindowsPasskeyBackend::Native(Box::new(
                 keyringd_ui_core::key_operation::InteractivePasskeyService::new(
-                    keyringd_fido_client::FidoClient::new(mock_interaction.clone())
+                    keyringd_fido_client::FidoClient::new(key_operation_coordinator.clone())
                         .with_usb_backend(keyringd_fido_client::backend::UsbBackend::Os(
                             usb_backend,
                         ))
                         .with_hybrid_connector(hybrid_connector),
-                    mock_interaction.clone(),
+                    key_operation_coordinator.clone(),
                 ),
             ))
         }
         Ok("test-service") => {
-            WindowsPasskeyBackend::Test(Arc::clone(&fido), mock_interaction.clone())
+            WindowsPasskeyBackend::Test(Arc::clone(&fido), key_operation_coordinator.clone())
         }
         value => anyhow::bail!("invalid UI test FIDO backend: {value:?}"),
     };
@@ -193,7 +194,7 @@ pub(crate) fn run() -> Result<()> {
         device_key_backend,
         passkey_backend,
         store.clone(),
-        InteractivePivService::new(mock_interaction.clone()),
+        InteractivePivService::new(key_operation_coordinator.clone()),
     )?;
     let pipe = crate::system::agent_pipe_name()?;
     let agent_application = Arc::clone(&application);
@@ -201,7 +202,7 @@ pub(crate) fn run() -> Result<()> {
     let git_socket = std::path::Path::new(&state_file).with_file_name("agent.sock");
     let control_git_socket = git_socket.clone();
     let git_application = Arc::clone(&application);
-    let fido_ui = Arc::clone(&mock_interaction);
+    let key_operation_coordinator_for_ui = Arc::clone(&key_operation_coordinator);
     let menu_pipe = pipe.clone();
     let listener = runtime.block_on(TcpListener::bind(("127.0.0.1", 0)))?;
     let control_address = listener.local_addr()?.to_string();
@@ -209,7 +210,7 @@ pub(crate) fn run() -> Result<()> {
         while let Ok((stream, _)) = listener.accept().await {
             let store = Arc::clone(&store);
             let fido = Arc::clone(&fido);
-            let mock_interaction = Arc::clone(&mock_interaction);
+            let key_operation_coordinator = Arc::clone(&key_operation_coordinator);
             let ssh = Arc::clone(&ssh);
             let pipe = pipe.clone();
             let git_socket = control_git_socket.clone();
@@ -225,7 +226,7 @@ pub(crate) fn run() -> Result<()> {
                     ssh: &ssh,
                     pipe: &pipe,
                     uses_test_passkey_service,
-                    mock_interaction: &mock_interaction,
+                    key_operation_coordinator: &key_operation_coordinator,
                 }
                 .handle(&line);
                 let response = match result {
@@ -235,7 +236,7 @@ pub(crate) fn run() -> Result<()> {
                         value["webauthn_owner"] = serde_json::json!(webauthn_owner);
                         value["cng_owner"] = serde_json::json!(cng_owner);
                         value["active_fido_operations"] =
-                            serde_json::json!(mock_interaction.active_operations());
+                            serde_json::json!(key_operation_coordinator.active_operations());
                         value
                     }
                     Err(error) => serde_json::json!({"error": error.to_string()}),
@@ -255,12 +256,12 @@ pub(crate) fn run() -> Result<()> {
         let prompts = AuthenticationPromptCommandHandler::new(
             dispatcher.clone(),
             handle.clone(),
-            fido_ui.clone(),
+            key_operation_coordinator_for_ui.clone(),
         );
         handle.spawn(StandaloneKeyOperationPrompts::new(prompts, fido_events).run());
-        let agent_coordinator = fido_ui.clone();
-        let git_coordinator = fido_ui.clone();
-        let coordinator = fido_ui;
+        let key_operation_coordinator_for_agent = key_operation_coordinator_for_ui.clone();
+        let key_operation_coordinator_for_git = key_operation_coordinator_for_ui.clone();
+        let key_operation_coordinator = key_operation_coordinator_for_ui;
         let about = AboutWindow::new(dispatcher.clone());
         let configure_ssh = SshClientConfigurationWindow::new(Some((
             ssh_client_configuration_registry_key,
@@ -293,7 +294,7 @@ pub(crate) fn run() -> Result<()> {
         }
         Arc::new(ProfilesWindow::new(
             profiles,
-            coordinator,
+            key_operation_coordinator,
             handle.clone(),
             configure_ssh,
             Some(profiles_ssh),
@@ -307,7 +308,7 @@ pub(crate) fn run() -> Result<()> {
                 agent_pipe,
                 agent_application,
                 device_key_context,
-                agent_coordinator,
+                key_operation_coordinator_for_agent,
                 remote_advertisements,
             )
             .await
@@ -321,7 +322,7 @@ pub(crate) fn run() -> Result<()> {
                 &git_socket,
                 git_application,
                 device_key_context,
-                git_coordinator,
+                key_operation_coordinator_for_git,
             )
             .await
             {

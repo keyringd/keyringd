@@ -70,20 +70,20 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("profiles.json");
         let repository = FileProfileRepository::new(Arc::new(MacOsAtomicFile::new(&path)));
-        let store = SaveFailureProfileRepository::new(repository);
-        store.save(&ProfilesDocument::default()).unwrap();
+        let setting_store = SaveFailureProfileRepository::new(repository);
+        setting_store.save(&ProfilesDocument::default()).unwrap();
         let saved = std::fs::read(&path).unwrap();
-        store.set_save_failure(true);
-        assert!(store.save(&ProfilesDocument::default()).is_err());
+        setting_store.set_save_failure(true);
+        assert!(setting_store.save(&ProfilesDocument::default()).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), saved);
-        store.set_save_failure(false);
+        setting_store.set_save_failure(false);
         std::fs::write(&path, "invalid profile document").unwrap();
         assert_eq!(
-            store.load().err().unwrap().kind(),
+            setting_store.load().err().unwrap().kind(),
             io::ErrorKind::InvalidData
         );
-        store.save(&ProfilesDocument::default()).unwrap();
-        assert!(store.load().unwrap().is_empty());
+        setting_store.save(&ProfilesDocument::default()).unwrap();
+        assert!(setting_store.load().unwrap().is_empty());
     }
 
     #[test]
@@ -94,21 +94,24 @@ mod tests {
         let profiles = FileProfileRepository::new(Arc::new(
             crate::system::persistence::MacOsAtomicFile::new(&profiles_path),
         ));
-        let settings = SettingStore::new(Arc::new(FileSettingRepository::new(Arc::new(
+        let setting_store = SettingStore::new(Arc::new(FileSettingRepository::new(Arc::new(
             MacOsAtomicFile::new(&settings_path),
         ))))
         .unwrap();
         profiles.save(&ProfilesDocument::default()).unwrap();
-        settings.set("selection", &"keyringd").unwrap();
+        setting_store.set("selection", &"keyringd").unwrap();
         profiles.save(&ProfilesDocument::default()).unwrap();
-        settings.set("other", &42).unwrap();
-        settings.remove("other").unwrap();
-        let reopened = SettingStore::new(Arc::new(FileSettingRepository::new(Arc::new(
-            MacOsAtomicFile::new(&settings_path),
-        ))))
+        setting_store.set("other", &42).unwrap();
+        setting_store.remove("other").unwrap();
+        let reopened_setting_store = SettingStore::new(Arc::new(FileSettingRepository::new(
+            Arc::new(MacOsAtomicFile::new(&settings_path)),
+        )))
         .unwrap();
         assert_eq!(
-            reopened.get::<String>("selection").unwrap().as_deref(),
+            reopened_setting_store
+                .get::<String>("selection")
+                .unwrap()
+                .as_deref(),
             Some("keyringd")
         );
         assert!(profiles.load().unwrap().is_empty());

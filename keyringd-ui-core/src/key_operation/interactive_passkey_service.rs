@@ -13,18 +13,21 @@ use std::time::{Duration, Instant};
 /// the Hybrid attempt and waits for cleanup before retrying.
 pub struct InteractivePasskeyService {
     client: FidoClient<Arc<KeyOperationCoordinator>>,
-    handler: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
 }
 impl InteractivePasskeyService {
     pub fn new(
         client: FidoClient<Arc<KeyOperationCoordinator>>,
-        handler: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
     ) -> Self {
-        Self { client, handler }
+        Self {
+            client,
+            key_operation_coordinator,
+        }
     }
     /// Runs transport attempts, sharing routing with simulated backends.
     pub async fn run<T, F, Fut, C>(
-        handler: &Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: &Arc<KeyOperationCoordinator>,
         hints: &[PublicKeyCredentialHint],
         timeout: Option<u32>,
         execute: F,
@@ -46,7 +49,7 @@ impl InteractivePasskeyService {
             + timeout
                 .map(|ms| Duration::from_millis(u64::from(ms)))
                 .unwrap_or(keyringd_fido_client::DEFAULT_TIMEOUT);
-        let flow = FidoOperationContext::new(handler);
+        let flow = FidoOperationContext::new(key_operation_coordinator);
         let mut activation = flow.usb.subscribe();
         let mut usb = hints.iter().any(|h| h.as_str() == "security-key")
             && !hints.iter().any(|h| h.as_str() == "hybrid");
@@ -130,7 +133,7 @@ impl PasskeyService for InteractivePasskeyService {
         provider: Arc<dyn ClientDataProvider>,
     ) -> Result<MakeCredentialResult, FidoClientError> {
         Self::run(
-            &self.handler,
+            &self.key_operation_coordinator,
             options.hints(),
             options.timeout(),
             |usb, timeout| {
@@ -163,7 +166,7 @@ impl PasskeyService for InteractivePasskeyService {
             .provide(options.challenge())
             .map_err(|error| FidoClientError::Protocol(Box::new(error)))?;
         Self::run(
-            &self.handler,
+            &self.key_operation_coordinator,
             options.hints(),
             options.timeout(),
             |usb, timeout| {
@@ -194,8 +197,8 @@ mod tests {
     use keyringd_core::application::ActionId;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    fn handler() -> Arc<KeyOperationCoordinator> {
-        let (handler, mut events) = KeyOperationCoordinator::channel();
+    fn create_key_operation_coordinator() -> Arc<KeyOperationCoordinator> {
+        let (key_operation_coordinator, mut events) = KeyOperationCoordinator::channel();
         tokio::spawn(async move {
             while let Some((_flow, event)) = events.receive().await {
                 match event {
@@ -215,11 +218,11 @@ mod tests {
                 }
             }
         });
-        handler
+        key_operation_coordinator
     }
-    async fn qr_ready(handler: &KeyOperationCoordinator) {
+    async fn qr_ready(key_operation_coordinator: &KeyOperationCoordinator) {
         use keyringd_fido_client::{FidoInteractionHandler, OperationStatus};
-        handler
+        key_operation_coordinator
             .on_operation_status_changed(OperationStatus::HybridQrReady {
                 operation_id: OperationId::new(1),
                 qr_uri: "qr".into(),
@@ -233,24 +236,24 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "cancel the active backend and await its cleanup before returning" {
-                    let handler = handler();
+                    let key_operation_coordinator = create_key_operation_coordinator();
                     let stop = tokio::sync::Notify::new();
                     let cleaned = AtomicBool::new(false);
-                    let result = handler
+                    let result = key_operation_coordinator
                         .run_agent_action(keyringd_core::test_support::run_test_execution(
                             InteractivePasskeyService::run(
-                                &handler,
+                                &key_operation_coordinator,
                                 &[],
                                 Some(1000),
                                 |_, _| async {
                                     use keyringd_fido_client::{FidoInteractionHandler, OperationStatus};
-                                    handler
+                                    key_operation_coordinator
                                         .on_operation_status_changed(OperationStatus::OperationStarted {
                                             operation_id: OperationId::new(1),
                                         })
                                         .await
                                         .unwrap();
-                                    handler.cancel_action(ActionId::current().unwrap());
+                                    key_operation_coordinator.cancel_action(ActionId::current().unwrap());
                                     stop.notified().await;
                                     tokio::task::yield_now().await;
                                     cleaned.store(true, Ordering::SeqCst);
@@ -277,21 +280,21 @@ mod tests {
                 timeout: std::time::Duration::from_secs(60);
                 verify "start USB only after the first Hybrid attempt has completed cleanup" {
                     async {
-                        let handler = handler();
+                        let key_operation_coordinator = create_key_operation_coordinator();
                         let stop = tokio::sync::Notify::new();
                         let cleaned = AtomicBool::new(false);
                         let attempts = AtomicUsize::new(0);
-                        let result = handler
+                        let result = key_operation_coordinator
                             .run_agent_action(keyringd_core::test_support::run_test_execution(
                                 InteractivePasskeyService::run(
-                                    &handler,
+                                    &key_operation_coordinator,
                                     &[],
                                     Some(1000),
                                     |usb, _| {
                                         let stop = &stop;
                                         let cleaned = &cleaned;
                                         let attempts = &attempts;
-                                        let handler = &handler;
+                                        let key_operation_coordinator = &key_operation_coordinator;
                                         async move {
                                             attempts.fetch_add(1, Ordering::SeqCst);
                                             if usb {
@@ -301,14 +304,14 @@ mod tests {
                                             use keyringd_fido_client::{
                                                 FidoInteractionHandler, OperationStatus,
                                             };
-                                            handler
+                                            key_operation_coordinator
                                                 .on_operation_status_changed(OperationStatus::OperationStarted {
                                                     operation_id: OperationId::new(1),
                                                 })
                                                 .await
                                                 .unwrap();
-                                            qr_ready(handler).await;
-                                            handler
+                                            qr_ready(key_operation_coordinator).await;
+                                            key_operation_coordinator
                                                 .fido_operations
                                                 .activate_usb(ActionId::current().unwrap(), OperationId::new(1));
                                             stop.notified().await;
@@ -339,12 +342,12 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "retry Hybrid after the operating system cancels its USB dialog" {
-                    let handler = handler();
+                    let key_operation_coordinator = create_key_operation_coordinator();
                     let attempts = AtomicUsize::new(0);
-                    let result = handler
+                    let result = key_operation_coordinator
                         .run_agent_action(keyringd_core::test_support::run_test_execution(
                             InteractivePasskeyService::run(
-                                &handler,
+                                &key_operation_coordinator,
                                 &[PublicKeyCredentialHint::security_key()],
                                 Some(1000),
                                 |usb, _| {
@@ -376,15 +379,15 @@ mod tests {
                 timeout: std::time::Duration::from_secs(60);
                 verify "leave the USB action available when the Hybrid transport cannot start" {
                     async {
-                        let handler = handler();
-                        let result = handler
+                        let key_operation_coordinator = create_key_operation_coordinator();
+                        let result = key_operation_coordinator
                             .run_agent_action(keyringd_core::test_support::run_test_execution(
                                 InteractivePasskeyService::run(
-                                    &handler,
+                                    &key_operation_coordinator,
                                     &[],
                                     Some(1000),
                                     |usb, _| {
-                                        let handler = &handler;
+                                        let key_operation_coordinator = &key_operation_coordinator;
                                         async move {
                                             if usb {
                                                 return Ok(42);
@@ -392,14 +395,14 @@ mod tests {
                                             use keyringd_fido_client::{
                                                 FidoInteractionHandler, OperationStatus,
                                             };
-                                            handler
+                                            key_operation_coordinator
                                                 .on_operation_status_changed(OperationStatus::OperationStarted {
                                                     operation_id: OperationId::new(1),
                                                 })
                                                 .await
                                                 .unwrap();
-                                            qr_ready(handler).await;
-                                            handler
+                                            qr_ready(key_operation_coordinator).await;
+                                            key_operation_coordinator
                                                 .fido_operations
                                                 .activate_usb(ActionId::current().unwrap(), OperationId::new(1));
                                             Err(FidoClientError::NoAuthenticator)
@@ -425,16 +428,16 @@ mod tests {
                 verify "return cancellation for the request without starting a new attempt" {
                     for usb in [false, true] {
                         for outcome in 0..3 {
-                            let handler = handler();
+                            let key_operation_coordinator = create_key_operation_coordinator();
                             let attempts = AtomicUsize::new(0);
                             let hints = if usb { vec![PublicKeyCredentialHint::security_key()] } else { vec![] };
-                            let result = handler.run_agent_action(
+                            let result = key_operation_coordinator.run_agent_action(
                                 keyringd_core::test_support::run_test_execution(
                                     InteractivePasskeyService::run(
-                                        &handler, &hints, Some(1000),
+                                        &key_operation_coordinator, &hints, Some(1000),
                                         |_, _| async {
                                             attempts.fetch_add(1, Ordering::SeqCst);
-                                            handler.cancel_action(ActionId::current().unwrap());
+                                            key_operation_coordinator.cancel_action(ActionId::current().unwrap());
                                             match outcome {
                                                 0 => Err(FidoClientError::NoAuthenticator),
                                                 1 => Err(FidoClientError::OsCancelled),
@@ -460,11 +463,11 @@ mod tests {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(60);
                 verify "preserve the client-device hint for an internal authenticator request" {
-                    let handler = handler();
-                    let result = handler
+                    let key_operation_coordinator = create_key_operation_coordinator();
+                    let result = key_operation_coordinator
                         .run_agent_action(keyringd_core::test_support::run_test_execution(
                             InteractivePasskeyService::run(
-                                &handler,
+                                &key_operation_coordinator,
                                 &[PublicKeyCredentialHint::client_device()],
                                 Some(1000),
                                 |_, _| async {

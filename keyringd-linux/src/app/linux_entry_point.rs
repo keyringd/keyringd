@@ -76,20 +76,28 @@ impl LinuxEntryPoint {
         accept_remote_hybrid_advertisements: bool,
     ) -> anyhow::Result<()> {
         use super::handler::UnixSocketHandler;
-        let (prompt_handle, events) =
+        let (key_operation_coordinator, events) =
             keyringd_ui_core::key_operation::KeyOperationCoordinator::channel();
         let relay = accept_remote_hybrid_advertisements
             .then(keyringd_fido_client::HybridAdvertisementRelay::new);
         let application =
-            Self::create_application(data_dir, prompt_handle.clone(), relay.clone()).await?;
-        let listener =
+            Self::create_application(data_dir, key_operation_coordinator.clone(), relay.clone())
+                .await?;
+        let unix_socket_handler =
             UnixSocketHandler::activated_or_bind(&socket)?.with_remote_hybrid_advertisements(relay);
-        super::LinuxDesktop::run_agent(application, prompt_handle, events, listener)
+        super::LinuxDesktop::run_agent(
+            application,
+            key_operation_coordinator,
+            events,
+            unix_socket_handler,
+        )
     }
 
     async fn create_application(
         data_dir: std::path::PathBuf,
-        prompt_handle: std::sync::Arc<keyringd_ui_core::key_operation::KeyOperationCoordinator>,
+        key_operation_coordinator: std::sync::Arc<
+            keyringd_ui_core::key_operation::KeyOperationCoordinator,
+        >,
         remote_hybrid_advertisements: Option<keyringd_fido_client::HybridAdvertisementRelay>,
     ) -> anyhow::Result<std::sync::Arc<super::LinuxApplication>> {
         use std::sync::Arc;
@@ -104,7 +112,8 @@ impl LinuxEntryPoint {
         let store = Arc::new(FileProfileRepository::new(Arc::new(
             crate::system::persistence::LinuxAtomicFile::new(&data_dir.join("profiles.json")),
         )));
-        let device_key_interaction: Arc<dyn DeviceKeyInteraction> = prompt_handle.clone();
+        let device_key_interaction: Arc<dyn DeviceKeyInteraction> =
+            key_operation_coordinator.clone();
         let device_key_service = EsapiDeviceKeyService::platform(Some(device_key_interaction));
         let mut hybrid_connector =
             keyringd_fido_client::backend::SystemHybridChannelConnector::default();
@@ -114,18 +123,18 @@ impl LinuxEntryPoint {
             hybrid_connector = connector;
         }
         let passkey_service = Arc::new(InteractivePasskeyService::new(
-            FidoClient::new(prompt_handle.clone())
+            FidoClient::new(key_operation_coordinator.clone())
                 .with_usb_backend(keyringd_fido_client::backend::UsbBackend::Hid(
                     std::sync::Arc::new(keyringd_fido_client::usb::HidApiBackend),
                 ))
                 .with_hybrid_connector(hybrid_connector),
-            prompt_handle.clone(),
+            key_operation_coordinator.clone(),
         ));
         Ok(KeyringdApplication::new(
             device_key_service,
             passkey_service,
             store,
-            InteractivePivService::new(prompt_handle),
+            InteractivePivService::new(key_operation_coordinator),
         )?)
     }
 }

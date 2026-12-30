@@ -15,13 +15,13 @@ pub(crate) struct StandaloneKeyOperationPrompts {
 impl StandaloneKeyOperationPrompts {
     pub(crate) fn start(
         application: &libadwaita::Application,
-        interaction: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         mut events: UiEventReceiver<(ActionId, KeyOperationEvent)>,
     ) {
         let application = application.clone();
         gtk4::glib::MainContext::ref_thread_default().spawn_local(async move {
             let (ui_events, mut ui_receiver) = keyringd_ui_core::runtime::UiEventSender::channel();
-            let mut prompts = Self { runtime: ComponentRuntime::new(KeyOperationState::default()), command_handler: AuthenticationPromptCommandHandler::new(application, None, interaction, None, ui_events) };
+            let mut prompts = Self { runtime: ComponentRuntime::new(KeyOperationState::default()), command_handler: AuthenticationPromptCommandHandler::new(application, None, key_operation_coordinator, None, ui_events) };
             let mut displayed_flow = None;
             loop {
                 let (source, event) = tokio::select! {
@@ -77,28 +77,28 @@ mod tests {
                     gtk4::test_synced(|| {
                         let tokio_runtime = tokio::runtime::Runtime::new().unwrap();
                         tokio_runtime.block_on(async {
-                            let (interaction, _) = KeyOperationCoordinator::channel();
+                            let (key_operation_coordinator, _) = KeyOperationCoordinator::channel();
                             let (sender, _) = keyringd_ui_core::runtime::UiEventSender::channel();
-                            let first_action = interaction.actions.begin_standalone(sender).await;
+                            let first_action = key_operation_coordinator.actions.begin_standalone(sender).await;
                             let first = first_action.id();
                             drop(first_action);
                             let (sender, _) = keyringd_ui_core::runtime::UiEventSender::channel();
-                            let _second_action = interaction.actions.begin_standalone(sender).await;
+                            let _second_action = key_operation_coordinator.actions.begin_standalone(sender).await;
                             let second = _second_action.id();
-                            let cancellation = interaction.actions.cancellation(second).unwrap();
+                            let cancellation = key_operation_coordinator.actions.cancellation(second).unwrap();
                             let (activation, activated) = tokio::sync::watch::channel(false);
                             let operation = OperationId::new(123);
-                            interaction
+                            key_operation_coordinator
                                 .fido_operations
                                 .register(operation, second);
-                            interaction
+                            key_operation_coordinator
                                 .fido_operations
                                 .set_usb_activation(operation, activation);
                             let (events, _receiver) = keyringd_ui_core::runtime::UiEventSender::channel();
                             let mut command_handler = crate::app::AuthenticationPromptCommandHandler::new(
                                 libadwaita::Application::builder().build(),
                                 None,
-                                interaction.clone(),
+                                key_operation_coordinator.clone(),
                                 None,
                                 events,
                             );

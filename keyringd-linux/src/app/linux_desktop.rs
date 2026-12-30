@@ -48,9 +48,9 @@ impl LinuxDesktop {
 
     pub(crate) fn run_agent(
         keyringd: Arc<LinuxApplication>,
-        prompts: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         events: UiEventReceiver<(ActionId, KeyOperationEvent)>,
-        socket: UnixSocketHandler,
+        unix_socket_handler: UnixSocketHandler,
     ) -> anyhow::Result<()> {
         libadwaita::init()?;
         let application = libadwaita::Application::builder()
@@ -65,24 +65,29 @@ impl LinuxDesktop {
         let profiles_window = Rc::new(RefCell::new(gtk4::glib::WeakRef::<
             libadwaita::ApplicationWindow,
         >::new()));
-        let prompts_for_startup = Arc::clone(&prompts);
+        let key_operation_coordinator_for_startup = Arc::clone(&key_operation_coordinator);
         application.connect_startup(move |application| {
             gtk4::Window::set_default_icon_name(APPLICATION_ID);
             if let Some(events) = events.borrow_mut().take() {
                 StandaloneKeyOperationPrompts::start(
                     application,
-                    Arc::clone(&prompts_for_startup),
+                    Arc::clone(&key_operation_coordinator_for_startup),
                     events,
                 );
             }
         });
-        let agent_coordinator = prompts.clone();
+        let key_operation_coordinator_for_agent = key_operation_coordinator.clone();
         application.connect_activate(move |application| {
             if let Some(window) = profiles_window.borrow().upgrade() {
                 window.present();
                 return;
             }
-            let window = ProfilesWindow::present(application, &profiles, &open_ssh, &prompts);
+            let window = ProfilesWindow::present(
+                application,
+                &profiles,
+                &open_ssh,
+                &key_operation_coordinator,
+            );
             profiles_window.borrow().set(Some(&window));
             let profiles_window_for_close = Rc::clone(&profiles_window);
             window.connect_close_request(move |_| {
@@ -100,8 +105,12 @@ impl LinuxDesktop {
         let socket_application = Arc::clone(keyringd.as_ref());
         let (agent_activity, agent_activity_receiver) = tokio::sync::mpsc::unbounded_channel();
         tokio::spawn(async move {
-            if let Err(error) = socket
-                .run(socket_application, agent_coordinator, Some(agent_activity))
+            if let Err(error) = unix_socket_handler
+                .run(
+                    socket_application,
+                    key_operation_coordinator_for_agent,
+                    Some(agent_activity),
+                )
                 .await
             {
                 keyringd_core::util::FailureDiagnostics::record_error(

@@ -16,7 +16,7 @@ pub(in crate::app::ui) struct DeviceKeyProtectionWindow;
 impl DeviceKeyProtectionWindow {
     pub(in crate::app::ui) fn open(
         profile_application: Arc<WindowsApplication>,
-        coordinator: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         profile_id: ProfileId,
         change: DeviceKeyProtectionChange,
         owner: usize,
@@ -25,7 +25,7 @@ impl DeviceKeyProtectionWindow {
     ) -> Result<(), WindowsError> {
         let handler = DeviceKeyProtectionWindowCommandHandler::new(
             profile_application,
-            coordinator,
+            key_operation_coordinator,
             profile_id,
             owner,
             runtime,

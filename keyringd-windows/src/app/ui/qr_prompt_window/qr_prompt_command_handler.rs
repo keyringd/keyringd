@@ -118,7 +118,11 @@ impl QrPromptCommandHandler {
     }
 
     fn send(&self, event: keyringd_ui_core::key_operation::KeyOperationEvent) {
-        if let Some(events) = self.prompts.coordinator.event_sender(self.flow) {
+        if let Some(events) = self
+            .prompts
+            .key_operation_coordinator
+            .event_sender(self.flow)
+        {
             events.send(event);
         }
     }

@@ -22,7 +22,7 @@ pub(super) struct ProfileSetupWindowCommandHandler {
     dialog: libadwaita::Window,
     application: libadwaita::Application,
     profile_application: Arc<LinuxApplication>,
-    prompts: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
     flow: Cell<Option<ActionId>>,
     key_flow: Cell<Option<ActionId>>,
     key_command_handler: RefCell<Option<AuthenticationPromptCommandHandler>>,
@@ -32,13 +32,13 @@ impl ProfileSetupWindowCommandHandler {
         dialog: libadwaita::Window,
         application: libadwaita::Application,
         profile_application: Arc<LinuxApplication>,
-        prompts: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
     ) -> Rc<Self> {
         Rc::new(Self {
             dialog,
             application,
             profile_application,
-            prompts,
+            key_operation_coordinator,
             session: RefCell::new(Weak::new()),
             flow: Cell::new(None),
             key_flow: Cell::new(None),
@@ -48,7 +48,7 @@ impl ProfileSetupWindowCommandHandler {
     pub(super) fn log_span(&self) -> Option<tracing::Span> {
         self.flow
             .get()
-            .map(|id| self.prompts.log_span(id, None, None))
+            .map(|id| self.key_operation_coordinator.log_span(id, None, None))
     }
     pub(super) fn handle(
         self: &Rc<Self>,
@@ -60,10 +60,11 @@ impl ProfileSetupWindowCommandHandler {
                 self.start_setup(command, on_event);
             }
             ProfileSetupWindowCommand::UseUsb(operation_id) => {
-                let activated = self
-                    .flow
-                    .get()
-                    .is_some_and(|id| self.prompts.fido_operations.activate_usb(id, operation_id));
+                let activated = self.flow.get().is_some_and(|id| {
+                    self.key_operation_coordinator
+                        .fido_operations
+                        .activate_usb(id, operation_id)
+                });
                 if !activated {
                     on_event.send(ProfileSetupWindowEvent::SecurityKeyActivationRejected);
                 }
@@ -115,7 +116,7 @@ impl ProfileSetupWindowCommandHandler {
 
     pub(super) fn cancel(&self) {
         if let Some(id) = self.flow.get() {
-            self.prompts.cancel_action(id);
+            self.key_operation_coordinator.cancel_action(id);
         }
         if let Some(session) = self.session.borrow().upgrade() {
             session.cancel();
@@ -142,7 +143,7 @@ impl ProfileSetupWindowCommandHandler {
         on_event: UiEventTarget<ProfileSetupWindowEvent>,
     ) {
         let mut action = self
-            .prompts
+            .key_operation_coordinator
             .begin_profile_setup(request.roaming_key.choice());
         let id = action.id();
         assert!(
@@ -166,7 +167,7 @@ impl ProfileSetupWindowCommandHandler {
             .replace(Some(AuthenticationPromptCommandHandler::new(
                 self.application.clone(),
                 Some(self.dialog.clone().upcast()),
-                Arc::clone(&self.prompts),
+                Arc::clone(&self.key_operation_coordinator),
                 Some(id),
                 ui_events,
             )));
@@ -178,12 +179,12 @@ impl ProfileSetupWindowCommandHandler {
                 let (source,event) = tokio::select! {
                     event = key_events.receive() => { let Some(event) = event else { break }; event },
                     Some((source,event)) = ui_receiver.receive() => {
-                        if !handler.prompts.accepts_input(Some(id), source) { event.reject(); continue; }
+                        if !handler.key_operation_coordinator.accepts_input(Some(id), source) { event.reject(); continue; }
                         (source,event)
                     }
                 };
                 if source != id || handler.key_flow.get() != Some(id) { event.reject(); continue; }
-                if let Some(event) = authentication.authentication_event(&handler.prompts, id, source, event) { authentication_updates.send(event); }
+                if let Some(event) = authentication.authentication_event(&handler.key_operation_coordinator, id, source, event) { authentication_updates.send(event); }
             }
             if handler.key_flow.get() == Some(id) {
                 handler.key_flow.set(None);

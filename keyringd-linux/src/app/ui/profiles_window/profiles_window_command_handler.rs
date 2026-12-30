@@ -30,7 +30,7 @@ pub(super) struct ProfilesWindowCommandHandler {
     application: libadwaita::Application,
     profile_application: Arc<LinuxApplication>,
     open_ssh: Arc<LinuxOpenSshService>,
-    prompts: Arc<KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<KeyOperationCoordinator>,
     on_toast: UiEventTarget<ToastMessage>,
     events: keyringd_ui_core::runtime::UiEventSender<ProfilesWindowEvent>,
 }
@@ -40,7 +40,7 @@ impl ProfilesWindowCommandHandler {
         application: libadwaita::Application,
         profile_application: Arc<LinuxApplication>,
         open_ssh: Arc<LinuxOpenSshService>,
-        prompts: Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<KeyOperationCoordinator>,
         on_toast: UiEventTarget<ToastMessage>,
         events: keyringd_ui_core::runtime::UiEventSender<ProfilesWindowEvent>,
     ) -> Self {
@@ -48,7 +48,7 @@ impl ProfilesWindowCommandHandler {
             application,
             profile_application,
             open_ssh,
-            prompts,
+            key_operation_coordinator,
             on_toast,
             events,
         }
@@ -118,7 +118,7 @@ impl ProfilesWindowCommandHandler {
                     parent,
                     self.application.clone(),
                     Arc::clone(&self.profile_application),
-                    Arc::clone(&self.prompts),
+                    Arc::clone(&self.key_operation_coordinator),
                 );
             }
             ProfilesWindowCommand::ShowDetails(id) => ProfileDetailsWindow::present(
@@ -126,7 +126,7 @@ impl ProfilesWindowCommandHandler {
                 id,
                 self.application.clone(),
                 Arc::clone(&self.profile_application),
-                Arc::clone(&self.prompts),
+                Arc::clone(&self.key_operation_coordinator),
             ),
             ProfilesWindowCommand::ShowTrustEntries(id) => {
                 TrustEntriesWindow::present(parent, Arc::clone(&self.profile_application), id)
@@ -171,7 +171,7 @@ impl ProfilesWindowCommandHandler {
                     },
                     self.application.clone(),
                     Arc::clone(&self.profile_application),
-                    Arc::clone(&self.prompts),
+                    Arc::clone(&self.key_operation_coordinator),
                     on_completed,
                 )
             }
@@ -205,7 +205,7 @@ impl ProfilesWindowCommandHandler {
                     },
                     self.application.clone(),
                     Arc::clone(&self.profile_application),
-                    Arc::clone(&self.prompts),
+                    Arc::clone(&self.key_operation_coordinator),
                 )
             }
             ProfilesWindowCommand::ShowToast(toast) => self.on_toast.send(toast),

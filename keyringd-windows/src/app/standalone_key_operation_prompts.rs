@@ -27,7 +27,10 @@ impl StandaloneKeyOperationPrompts {
     }
     pub(crate) async fn run(mut self) {
         while let Some((flow, event)) = self.events.receive().await {
-            if !self.prompts.coordinator.accepts_input(None, flow)
+            if !self
+                .prompts
+                .key_operation_coordinator
+                .accepts_input(None, flow)
                 && (!self.sessions.contains_key(&flow)
                     || !matches!(
                         &event,
@@ -45,7 +48,7 @@ impl StandaloneKeyOperationPrompts {
                 }
                 _ => self
                     .prompts
-                    .coordinator
+                    .key_operation_coordinator
                     .fido_operations
                     .active_operation(flow),
             };

@@ -71,9 +71,9 @@ impl WindowsEntryPoint {
                 )));
                 let prompt_window = AgentPromptWindow::start()?;
                 let device_key_service = CngDeviceKeyService::platform();
-                let (fido_handler, fido_events) = KeyOperationCoordinator::channel();
+                let (key_operation_coordinator, fido_events) = KeyOperationCoordinator::channel();
                 let usb_backend = Arc::new(WindowsWebAuthnBackend::new(Arc::clone(&prompt_window)));
-                let passkey_service = FidoClient::new(fido_handler.clone())
+                let passkey_service = FidoClient::new(key_operation_coordinator.clone())
                     .with_usb_backend(keyringd_fido_client::backend::UsbBackend::Os(usb_backend))
                     .with_hybrid_connector(
                         keyringd_fido_client::backend::SystemHybridChannelConnector::default(),
@@ -81,19 +81,19 @@ impl WindowsEntryPoint {
                 let passkey_service =
                     keyringd_ui_core::key_operation::InteractivePasskeyService::new(
                         passkey_service,
-                        fido_handler.clone(),
+                        key_operation_coordinator.clone(),
                     );
                 runtime.block_on(async {
                     let application = Self::create_application(
                         profile_repository,
                         device_key_service,
                         passkey_service,
-                        InteractivePivService::new(fido_handler.clone()),
+                        InteractivePivService::new(key_operation_coordinator.clone()),
                     )
                     .await?;
                     WindowsDesktop::run(
                         application,
-                        fido_handler,
+                        key_operation_coordinator,
                         fido_events,
                         prompt_window,
                         &data_dir,

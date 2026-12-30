@@ -20,7 +20,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 pub(crate) struct ProfileSetupWindow {
-    coordinator: Arc<keyringd_ui_core::key_operation::KeyOperationCoordinator>,
+    key_operation_coordinator: Arc<keyringd_ui_core::key_operation::KeyOperationCoordinator>,
     application: Arc<WindowsApplication>,
     runtime: tokio::runtime::Handle,
     parent: HWND,
@@ -32,10 +32,10 @@ impl ProfileSetupWindow {
         application: Arc<WindowsApplication>,
         runtime: tokio::runtime::Handle,
         parent: usize,
-        coordinator: Arc<keyringd_ui_core::key_operation::KeyOperationCoordinator>,
+        key_operation_coordinator: Arc<keyringd_ui_core::key_operation::KeyOperationCoordinator>,
     ) -> Self {
         Self {
-            coordinator,
+            key_operation_coordinator,
             application,
             runtime,
             parent: HWND(parent as *mut core::ffi::c_void),
@@ -70,7 +70,7 @@ impl ProfileSetupWindow {
             self.runtime.clone(),
             self.window_handle.clone(),
             events.sender(),
-            self.coordinator.clone(),
+            self.key_operation_coordinator.clone(),
         );
         let operation_window = self.window_handle.clone();
         events.bind(UiEventTarget::new(move |event| {

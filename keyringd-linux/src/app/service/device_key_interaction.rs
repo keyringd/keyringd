@@ -99,21 +99,21 @@ mod tests {
     use keyringd_ui_core::key_operation::DeviceKeyPasswordChangeInput;
 
     async fn request(
-        handle: &std::sync::Arc<KeyOperationCoordinator>,
+        key_operation_coordinator: &std::sync::Arc<KeyOperationCoordinator>,
         variant: u8,
     ) -> std::io::Result<Option<()>> {
-        handle
+        key_operation_coordinator
             .run_agent_action(keyringd_core::test_support::run_test_execution(async {
                 match variant {
-                    0 => handle
+                    0 => key_operation_coordinator
                         .request_password("test")
                         .await
                         .map(|value| value.map(drop)),
-                    1 => handle
+                    1 => key_operation_coordinator
                         .request_new_password("test")
                         .await
                         .map(|value| value.map(drop)),
-                    _ => handle
+                    _ => key_operation_coordinator
                         .request_password_change("test", DeviceKeyProtectionChange::Enable)
                         .await
                         .map(|value| value.map(drop)),
@@ -130,8 +130,8 @@ mod tests {
                 verify "return the entered password or a successful empty reply when the user cancels" {
                     for variant in 0..3 {
                         for cancelled in [false, true] {
-                            let (handle, mut events) = KeyOperationCoordinator::channel();
-                            let task = tokio::spawn(async move { request(&handle, variant).await });
+                            let (key_operation_coordinator, mut events) = KeyOperationCoordinator::channel();
+                            let task = tokio::spawn(async move { request(&key_operation_coordinator, variant).await });
                             match events.receive().await.unwrap().1 {
                                 KeyOperationEvent::DeviceKeyPasswordRequested { response, .. }
                                 | KeyOperationEvent::NewDeviceKeyPasswordRequested { response, .. } => {
@@ -165,8 +165,8 @@ mod tests {
                 timeout: std::time::Duration::from_secs(60);
                 verify "return an interaction error when the password response sender is dropped" {
                     for variant in 0..3 {
-                        let (handle, mut events) = KeyOperationCoordinator::channel();
-                        let task = tokio::spawn(async move { request(&handle, variant).await });
+                        let (key_operation_coordinator, mut events) = KeyOperationCoordinator::channel();
+                        let task = tokio::spawn(async move { request(&key_operation_coordinator, variant).await });
                         let event = events.receive().await.unwrap().1;
                         drop(event);
                         assert_eq!(
@@ -186,10 +186,10 @@ mod tests {
                 timeout: std::time::Duration::from_secs(60);
                 verify "report a disconnected request channel as an interaction error" {
                     for variant in 0..3 {
-                        let (handle, events) = KeyOperationCoordinator::channel();
+                        let (key_operation_coordinator, events) = KeyOperationCoordinator::channel();
                         drop(events);
                         assert_eq!(
-                            request(&handle, variant).await.unwrap_err().kind(),
+                            request(&key_operation_coordinator, variant).await.unwrap_err().kind(),
                             std::io::ErrorKind::BrokenPipe
                         );
                     }
@@ -211,13 +211,13 @@ mod tests {
     use keyringd_core::model::device_key::LocalAuthentication;
                         use keyringd_core::service::DeviceKeyService;
 
-                        let (handle, mut events) = KeyOperationCoordinator::channel();
+                        let (key_operation_coordinator, mut events) = KeyOperationCoordinator::channel();
                         let service = EsapiDeviceKeyService::new(
                             tss_esapi::TctiNameConf::Swtpm(Default::default()),
-                            Some(handle.clone()),
+                            Some(key_operation_coordinator.clone()),
                         );
                         let task = tokio::spawn(async move {
-                            let result = handle
+                            let result = key_operation_coordinator
                                 .run_agent_action(keyringd_core::test_support::run_test_execution(
                                     service.generate_key(
                                         &(),

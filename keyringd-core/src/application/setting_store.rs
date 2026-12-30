@@ -99,19 +99,19 @@ mod tests {
                     && doc.values.get("second") == Some(&serde_json::json!("value"))
             })
             .returning(|_| Ok(()));
-        let store = SettingStore::new(Arc::new(repository)).unwrap();
-        assert_eq!(store.get::<bool>("first").unwrap(), None);
-        store.set("first", &true).unwrap();
-        store.set("second", &"value").unwrap();
-        assert_eq!(store.get::<bool>("first").unwrap(), Some(true));
+        let setting_store = SettingStore::new(Arc::new(repository)).unwrap();
+        assert_eq!(setting_store.get::<bool>("first").unwrap(), None);
+        setting_store.set("first", &true).unwrap();
+        setting_store.set("second", &"value").unwrap();
+        assert_eq!(setting_store.get::<bool>("first").unwrap(), Some(true));
         assert_eq!(
-            store.get::<bool>("second").unwrap_err().kind(),
+            setting_store.get::<bool>("second").unwrap_err().kind(),
             std::io::ErrorKind::InvalidData
         );
-        store.remove("first").unwrap();
-        assert_eq!(store.get::<bool>("first").unwrap(), None);
+        setting_store.remove("first").unwrap();
+        assert_eq!(setting_store.get::<bool>("first").unwrap(), None);
         assert_eq!(
-            store.get::<String>("second").unwrap().as_deref(),
+            setting_store.get::<String>("second").unwrap().as_deref(),
             Some("value")
         );
     }
@@ -131,10 +131,10 @@ mod tests {
                     FileSaveError::BeforeReplace(error)
                 })
             });
-            let store = SettingStore::new(Arc::new(repository)).unwrap();
-            assert!(store.set("selected", &true).is_err());
+            let setting_store = SettingStore::new(Arc::new(repository)).unwrap();
+            assert!(setting_store.set("selected", &true).is_err());
             assert_eq!(
-                store.get::<bool>("selected").unwrap(),
+                setting_store.get::<bool>("selected").unwrap(),
                 replaced.then_some(true)
             );
         }
@@ -147,15 +147,18 @@ mod tests {
             .expect_load()
             .returning(|| Ok(SettingDocument::default()));
         repository.expect_save().times(16).returning(|_| Ok(()));
-        let store = Arc::new(SettingStore::new(Arc::new(repository)).unwrap());
+        let setting_store = Arc::new(SettingStore::new(Arc::new(repository)).unwrap());
         std::thread::scope(|scope| {
             for index in 0..16 {
-                let store = store.clone();
-                scope.spawn(move || store.set(&index.to_string(), &index).unwrap());
+                let setting_store = setting_store.clone();
+                scope.spawn(move || setting_store.set(&index.to_string(), &index).unwrap());
             }
         });
         for index in 0..16 {
-            assert_eq!(store.get::<i32>(&index.to_string()).unwrap(), Some(index));
+            assert_eq!(
+                setting_store.get::<i32>(&index.to_string()).unwrap(),
+                Some(index)
+            );
         }
     }
 }
