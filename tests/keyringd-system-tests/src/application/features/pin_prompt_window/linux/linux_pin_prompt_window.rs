@@ -6,13 +6,12 @@ use tokio::runtime::Runtime;
 pub struct LinuxPinPromptWindow<'a> {
     pub(crate) runtime: &'a Runtime,
     pub(crate) session: UiDriver,
+    pub(crate) heading: &'static str,
 }
 impl LinuxPinPromptWindow<'_> {
     async fn session(&self) -> Result<UiDriver> {
         let app = self.session.application();
-        let dialog = app
-            .wait_for_dialog("Enter your security key PIN", ELEMENT_TIMEOUT)
-            .await?;
+        let dialog = app.wait_for_dialog(self.heading, ELEMENT_TIMEOUT).await?;
         Ok(app.within(&dialog))
     }
 }
@@ -43,7 +42,7 @@ impl PinPromptWindowDriver for LinuxPinPromptWindow<'_> {
         self.runtime.block_on(async {
             self.session
                 .application()
-                .wait_for_visible_absence("Enter your security key PIN", ELEMENT_TIMEOUT)
+                .wait_for_visible_absence(self.heading, ELEMENT_TIMEOUT)
                 .await
         })
     }

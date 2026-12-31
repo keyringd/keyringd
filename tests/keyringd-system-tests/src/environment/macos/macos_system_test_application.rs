@@ -155,11 +155,14 @@ impl SystemTestApplication for MacosSystemTestApplication {
     fn qr_prompt_window(&mut self) -> Result<Self::QrPromptWindow<'_>> {
         Ok(MacosQrPromptWindow::new(&UiDriver::new(self.app())))
     }
+    fn piv_pin_prompt_window(&self) -> Result<Self::PinPromptWindow<'_>> {
+        Ok(MacosPinPromptWindow::new(&UiDriver::new(self.app())))
+    }
     fn security_key_window(&mut self) -> Result<Self::SecurityKeyWindow<'_>> {
         Ok(MacosSecurityKeyWindow::new(self.app()))
     }
     fn pin_prompt_window(&mut self) -> Result<Self::PinPromptWindow<'_>> {
-        Ok(MacosPinPromptWindow::new(self.app()))
+        Ok(MacosPinPromptWindow::new(&UiDriver::new(self.app())))
     }
 
     fn reset_profiles(&mut self) -> Result<()> {

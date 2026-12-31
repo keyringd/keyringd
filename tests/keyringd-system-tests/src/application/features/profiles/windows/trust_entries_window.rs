@@ -35,17 +35,21 @@ impl TrustEntriesWindow<'_> {
 
 impl crate::application::features::profiles::TrustEntriesWindowDriver for TrustEntriesWindow<'_> {
     fn displayed_entries(&self) -> Result<Vec<String>> {
+        let roaming_key = self.driver.wait("Roaming Key public key", || {
+            for title in ["PIV Public Key", "Passkey Public Key"] {
+                if self
+                    .driver
+                    .contains_automation_id(&self.window, &format!("trust-entry-value-{title}"))?
+                {
+                    return Ok(Some(title));
+                }
+            }
+            Ok(None)
+        })?;
         [
             "Certificate Authority Public Key",
             "Device Key Public Key",
-            if self
-                .driver
-                .contains_automation_id(&self.window, "trust-entry-value-PIV Public Key")?
-            {
-                "PIV Public Key"
-            } else {
-                "Passkey Public Key"
-            },
+            roaming_key,
         ]
         .into_iter()
         .map(|name| self.entry_value(name))

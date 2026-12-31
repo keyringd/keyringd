@@ -1,4 +1,3 @@
-#[cfg(unix)]
 use crate::application::features::pin_prompt_window::PinPromptWindowDriver;
 use crate::application::features::{
     about::AboutWindowDriver,
@@ -37,7 +36,6 @@ pub trait SystemTestApplication: Sized {
     type SecurityKeyWindow<'a>: SecurityKeyWindowDriver
     where
         Self: 'a;
-    #[cfg(unix)]
     type PinPromptWindow<'a>: PinPromptWindowDriver
     where
         Self: 'a;
@@ -82,6 +80,7 @@ pub trait SystemTestApplication: Sized {
     fn connection_test_result_window(&mut self) -> Self::ConnectionTestResultWindow<'_>;
     fn qr_prompt_window(&mut self) -> Result<Self::QrPromptWindow<'_>>;
     fn security_key_window(&mut self) -> Result<Self::SecurityKeyWindow<'_>>;
+    fn piv_pin_prompt_window(&self) -> Result<Self::PinPromptWindow<'_>>;
     #[cfg(unix)]
     fn pin_prompt_window(&mut self) -> Result<Self::PinPromptWindow<'_>>;
 }

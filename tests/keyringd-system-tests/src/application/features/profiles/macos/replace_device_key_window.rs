@@ -1,3 +1,4 @@
+use crate::application::features::pin_prompt_window::macos::MacosPinPromptWindow;
 use crate::application::platform::macos::UiDriver;
 use anyhow::Result;
 pub struct ReplaceDeviceKeyWindow<'a> {
@@ -12,6 +13,11 @@ impl<'a> ReplaceDeviceKeyWindow<'a> {
     pub fn result(
         &self,
     ) -> Result<crate::application::features::profiles::DeviceKeyReplacementResult> {
+        self.driver.wait_until(
+            "replace-device-key.trust-entries",
+            "to offer Public Keys",
+            |e| e.enabled == Some(true),
+        )?;
         let messages = self
             .driver
             .elements()?
@@ -63,8 +69,15 @@ impl crate::application::features::profiles::ReplaceDeviceKeyWindowDriver
         = super::TrustEntriesWindow<'a>
     where
         Self: 'a;
+    type PinPromptWindow<'a>
+        = MacosPinPromptWindow<'a>
+    where
+        Self: 'a;
     fn confirm(&self) -> Result<()> {
         self.driver.press("replace-device-key.confirm")
+    }
+    fn piv_pin_prompt_window(&self) -> Result<Self::PinPromptWindow<'_>> {
+        Ok(MacosPinPromptWindow::new(&self.driver))
     }
     fn press_use_security_key(&self) -> Result<()> {
         use crate::application::features::qr_prompt_window::{

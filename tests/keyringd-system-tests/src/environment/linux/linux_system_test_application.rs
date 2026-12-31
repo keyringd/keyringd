@@ -248,6 +248,13 @@ impl SystemTestApplication for LinuxSystemTestApplication {
             session: self.session.clone(),
         })
     }
+    fn piv_pin_prompt_window(&self) -> Result<Self::PinPromptWindow<'_>> {
+        Ok(LinuxPinPromptWindow {
+            runtime: &self.runtime,
+            session: self.session.clone(),
+            heading: "Enter your PIV PIN",
+        })
+    }
     fn security_key_window(&mut self) -> Result<Self::SecurityKeyWindow<'_>> {
         Ok(LinuxSecurityKeyWindow {
             runtime: &self.runtime,
@@ -256,6 +263,7 @@ impl SystemTestApplication for LinuxSystemTestApplication {
     }
     fn pin_prompt_window(&mut self) -> Result<Self::PinPromptWindow<'_>> {
         Ok(LinuxPinPromptWindow {
+            heading: "Enter your security key PIN",
             runtime: &self.runtime,
             session: self.session.clone(),
         })

@@ -10,6 +10,9 @@ pub trait ProfileFormPageDriver {
     fn capture_settings(&self, name: &str) -> Result<()>;
     fn close_settings(&self, apply: bool) -> Result<()>;
     fn select_p384_ca_format(&self) -> Result<()>;
+    fn select_p384_piv_ca_format(&self) -> Result<()> {
+        self.select_p384_ca_format()
+    }
     fn select_p384_signature_format(&self) -> Result<()>;
     fn select_new_roaming_key(&self) -> Result<()>;
     fn select_existing_roaming_key(&self) -> Result<()>;

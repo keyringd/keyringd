@@ -76,6 +76,14 @@ impl super::super::ProfileFormPageDriver for LinuxProfileFormPage<'_> {
                 .select_radio_button("Passkey · P-384", ELEMENT_TIMEOUT),
         )
     }
+    fn select_p384_piv_ca_format(&self) -> Result<()> {
+        self.runtime.block_on(
+            self.session
+                .application()
+                .select_radio_button("PIV · P-384", ELEMENT_TIMEOUT),
+        )
+    }
+
     fn select_p384_signature_format(&self) -> Result<()> {
         self.runtime.block_on(
             self.session

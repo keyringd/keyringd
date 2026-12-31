@@ -1,4 +1,5 @@
 use super::LinuxTrustEntriesWindow;
+use crate::application::features::pin_prompt_window::linux::LinuxPinPromptWindow;
 use crate::application::features::profiles::{
     DeviceKeyReplacementResult, ReplaceDeviceKeyWindowDriver,
 };
@@ -30,6 +31,10 @@ impl ReplaceDeviceKeyWindowDriver for LinuxReplaceDeviceKeyWindow<'_> {
         = LinuxTrustEntriesWindow<'a>
     where
         Self: 'a;
+    type PinPromptWindow<'a>
+        = LinuxPinPromptWindow<'a>
+    where
+        Self: 'a;
     fn confirm(&self) -> Result<()> {
         self.runtime.block_on(async {
             let replace = self
@@ -38,6 +43,13 @@ impl ReplaceDeviceKeyWindowDriver for LinuxReplaceDeviceKeyWindow<'_> {
                 .await?
                 .1;
             self.session.click(&replace).await
+        })
+    }
+    fn piv_pin_prompt_window(&self) -> Result<Self::PinPromptWindow<'_>> {
+        Ok(LinuxPinPromptWindow {
+            runtime: self.runtime,
+            session: self.session.clone(),
+            heading: "Enter your PIV PIN",
         })
     }
     fn press_use_security_key(&self) -> Result<()> {
