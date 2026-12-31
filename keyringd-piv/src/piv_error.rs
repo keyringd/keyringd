@@ -4,6 +4,12 @@ use yubikit::piv::PivError as YubiKitError;
 pub enum PivError {
     #[error("PIV operation cancelled")]
     Cancelled,
+    #[error("no PIV device connected")]
+    NotConnected,
+    #[error("PIV is disabled over USB")]
+    Disabled,
+    #[error("the connected key does not support PIV")]
+    Unsupported,
     #[error("PIV is unavailable")]
     Unavailable,
     #[error("PIV slot metadata requires firmware 5.3 or later")]

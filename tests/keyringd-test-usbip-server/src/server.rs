@@ -1,4 +1,4 @@
-use crate::{Device, export::Export, transfer::Transfer};
+use crate::{Device, export::Export, usb_ip_connection::UsbIpConnection};
 use anyhow::{Result, ensure};
 use std::{
     collections::BTreeMap,
@@ -141,7 +141,7 @@ impl Server {
         let mut reply = vec![1, 17, 0, 3, 0, 0, 0, 0];
         reply.extend(device.record(false));
         socket.write_all(&reply).await?;
-        Transfer::run(socket, device).await
+        UsbIpConnection::new(device).run(socket).await
     }
 }
 

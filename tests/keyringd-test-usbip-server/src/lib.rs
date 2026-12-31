@@ -5,6 +5,7 @@ mod export;
 mod server;
 mod session;
 mod transfer;
+mod usb_ip_connection;
 
 pub use device::Device;
 pub use server::Server;

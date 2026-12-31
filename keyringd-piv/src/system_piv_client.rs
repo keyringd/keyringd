@@ -1,9 +1,11 @@
-use crate::{PivClient, PivDevice, PivReader, pcsc_reader::PcscReader};
-use crate::{PivDeviceScanResult, PivError};
+use crate::{
+    PivClient, PivDevice, PivDeviceScanResult, PivError, PivReader, pcsc_reader::PcscReader,
+};
 use std::sync::Arc;
 use yubikit::{
+    core::{Transport, Version},
     device::usb_interfaces_from_pid,
-    management::{ManagementSession, UsbInterface},
+    management::{Capability, DeviceInfo, ManagementSession, UsbInterface},
     platform::{
         hidapi::{FidoDeviceInfo, HidFidoConnection, list_fido_devices},
         pcsc::{PcscError, is_reader_usb, list_readers},
@@ -46,7 +48,7 @@ impl SystemPivClient {
                     .and_then(|c| ManagementSession::new(c).ok())
                     .and_then(|mut session| session.read_device_info().ok());
                 match info {
-                    Some(info) => result.record_device_info(&info),
+                    Some(info) => Self::record_device_info(result, &info),
                     None => result.unavailable += 1,
                 }
             }
@@ -73,8 +75,85 @@ impl SystemPivClient {
             .and_then(|c| ManagementSession::new_fido(c).ok())
             .and_then(|mut session| session.read_device_info().ok());
         match info {
-            Some(info) => result.record_device_info(&info),
-            None => result.record_usb_pid(device.pid),
+            Some(info) => Self::record_device_info(result, &info),
+            None => Self::record_usb_pid(result, device.pid),
         }
+    }
+
+    fn record_device_info(result: &mut PivDeviceScanResult, info: &DeviceInfo) {
+        Self::record_piv_support(
+            result,
+            info.version,
+            info.supported_capabilities.get(&Transport::Usb).copied(),
+            info.config
+                .enabled_capabilities
+                .get(&Transport::Usb)
+                .copied(),
+        );
+    }
+
+    fn record_usb_pid(result: &mut PivDeviceScanResult, pid: u16) {
+        match pid {
+            // FIDO-only Security Key or NEO (pre-5.3).
+            0x0120 | 0x0110..=0x0116 => result.unsupported += 1,
+            // A YubiKey with only FIDO enabled can have PID 0x0402.
+            _ => result.unavailable += 1,
+        }
+    }
+
+    fn record_piv_support(
+        result: &mut PivDeviceScanResult,
+        version: Version,
+        supported: Option<Capability>,
+        enabled: Option<Capability>,
+    ) {
+        if supported.is_some_and(|caps| !caps.contains(Capability::PIV))
+            || (version >= Version(1, 0, 0) && version < Version(5, 3, 0))
+        {
+            result.unsupported += 1;
+        } else if supported.is_some_and(|caps| caps.contains(Capability::PIV))
+            && enabled.is_some_and(|caps| !caps.contains(Capability::PIV))
+        {
+            result.disabled += 1;
+        } else {
+            result.unavailable += 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inaccessible_fido_interface_does_not_imply_missing_or_disabled_piv() {
+        let mut result = PivDeviceScanResult::default();
+        SystemPivClient::record_usb_pid(&mut result, 0x0120);
+        assert_eq!(result.unsupported, 1);
+        SystemPivClient::record_usb_pid(&mut result, 0x0402);
+        assert_eq!(result.unavailable, 1);
+    }
+
+    #[test]
+    fn distinguishes_disabled_unsupported_and_inaccessible_usb_piv() {
+        let version = Version(5, 3, 0);
+        let piv = Some(Capability::PIV);
+        let other = Some(Capability(0));
+        let mut result = PivDeviceScanResult::default();
+        SystemPivClient::record_piv_support(&mut result, version, piv, other);
+        assert_eq!(result.disabled, 1);
+        SystemPivClient::record_piv_support(&mut result, version, other, other);
+        SystemPivClient::record_piv_support(&mut result, Version(5, 2, 9), piv, piv);
+        assert_eq!(result.unsupported, 2);
+        for (version, supported, enabled) in [
+            (version, piv, piv),
+            (version, None, other),
+            (version, piv, None),
+            (Version(0, 0, 1), piv, piv),
+        ] {
+            SystemPivClient::record_piv_support(&mut result, version, supported, enabled);
+        }
+        assert_eq!(result.unavailable, 4);
+        assert_eq!(result.device_count(), 7);
     }
 }

@@ -146,13 +146,16 @@ mod tests {
         group "Virtual PIV card" {
             case "Enroll two keys on the same YubiKit session" {
                 verify "recover both certificates and verify each signature" {
-                    let mut session = PivDeviceSession::new(
-                        Box::new(keyringd_test_piv::Card::new(42))
-                    ).unwrap();
+                    use keyringd_test_piv::{Card, CardSession};
+                    use std::sync::{Arc, Mutex};
+                    let card = Arc::new(Mutex::new(Card::new(42)));
+                    let mut session = PivDeviceSession::new(Box::new(CardSession::new(card.clone()))).unwrap();
                     let cancel = CancellationToken::new();
                     for algorithm in [PivKeyAlgorithm::EccP256, PivKeyAlgorithm::EccP384] {
                         session.create_key(algorithm, &TestPin, &cancel).unwrap();
                     }
+                    drop(session);
+                    let mut session = PivDeviceSession::new(Box::new(CardSession::new(card))).unwrap();
                     let keys = session.list_keys().unwrap();
                     assert_eq!(keys.len(), 2);
                     for (key, _) in keys {
