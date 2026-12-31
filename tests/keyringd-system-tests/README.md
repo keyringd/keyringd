@@ -142,6 +142,10 @@ The independent [WSL system tests](../keyringd-wsl-system-tests/README.md) verif
 | `service_management/configuration.rs` | Setting, canceling, canceling and canceling the usage environment of SSH Agent and confirming the use on the target OS |
 | `service_management/socket_activation.rs` | Linux systemd shutdown/connection/reconnect to the same process and SSH authentication with a GUI-created Profile |
 | `profile_management/identity_visibility.rs` | The same key/Comment reversal as the loss of all Identity when disabled |
+| `profile_setup/create_new_piv_key/` | Enroll a factory-state card, add a key with the existing PIN and retry after an incorrect PIN |
+| `profile_setup/recover_existing_piv_key/` | Recover P-256 and P-384 CAs, choose between two keys and handle a missing certificate |
+| `profile_management/piv_key_replacement.rs` | Replace a Device Key with PIV approval and verify certificate and direct SSH authentication |
+| `ssh_authentication/ssh_command/piv_key.rs` | Authenticate directly with the PIV key before and after an application restart |
 | `profile_management/lifecycle.rs` | Rename, active status, delete, sort order and keep after reboot |
 | `profile_management/device_key_replacement.rs` | Maintenance of CA/Passkey, Updated Device Key, Rejection of Old Direct Key and Real SSH |
 | `profile_management/details_and_trust_entries.rs` | Display of Details and Content/Notifications of Individual/Bulk Copy |

@@ -1,15 +1,14 @@
 use super::super::PinPromptWindowDriver;
 use crate::application::platform::macos::UiDriver;
-use crate::environment::macos::TestApp;
 use anyhow::Result;
 use std::path::PathBuf;
 pub struct MacosPinPromptWindow<'a> {
     driver: UiDriver<'a>,
 }
 impl<'a> MacosPinPromptWindow<'a> {
-    pub(crate) fn new(app: &'a TestApp) -> Self {
+    pub(crate) fn new(driver: &UiDriver<'a>) -> Self {
         Self {
-            driver: UiDriver::new(app).in_window("key-operation.pin"),
+            driver: driver.in_window("key-operation.pin"),
         }
     }
     pub fn validation_message(&self) -> Result<Option<String>> {

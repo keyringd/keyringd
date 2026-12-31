@@ -7,3 +7,5 @@ pub mod linux;
     all(target_os = "linux", feature = "test-support")
 ))]
 pub mod macos;
+#[cfg(windows)]
+pub mod windows;

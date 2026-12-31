@@ -1,4 +1,5 @@
 use crate::application::features::navigation::windows::UiApplication;
+use crate::application::features::pin_prompt_window::windows::WindowsPinPromptWindow;
 use crate::application::platform::windows::UiDriver;
 use std::path::PathBuf;
 
@@ -106,6 +107,10 @@ impl SystemTestApplication for WindowsSystemTestApplication {
         = WindowsQrPromptWindow<'a>
     where
         Self: 'a;
+    type PinPromptWindow<'a>
+        = WindowsPinPromptWindow<'a>
+    where
+        Self: 'a;
     type SecurityKeyWindow<'a>
         = WindowsSecurityKeyWindow
     where
@@ -204,6 +209,9 @@ impl SystemTestApplication for WindowsSystemTestApplication {
     }
     fn qr_prompt_window(&mut self) -> Result<Self::QrPromptWindow<'_>> {
         Ok(WindowsQrPromptWindow::new(&self.driver, self.app().pid()))
+    }
+    fn piv_pin_prompt_window(&self) -> Result<Self::PinPromptWindow<'_>> {
+        WindowsPinPromptWindow::wait_for(&self.driver, self.app().pid())
     }
     fn security_key_window(&mut self) -> Result<Self::SecurityKeyWindow<'_>> {
         WindowsSecurityKeyWindow::new()

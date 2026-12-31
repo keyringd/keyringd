@@ -1,3 +1,4 @@
+use crate::application::features::pin_prompt_window::windows::WindowsPinPromptWindow;
 use crate::application::platform::windows::UiDriver;
 use anyhow::Result;
 use windows::Win32::UI::Accessibility::IUIAutomationElement;
@@ -47,8 +48,16 @@ impl crate::application::features::profiles::ReplaceDeviceKeyWindowDriver
         = super::TrustEntriesWindow<'a>
     where
         Self: 'a;
+    type PinPromptWindow<'a>
+        = WindowsPinPromptWindow<'a>
+    where
+        Self: 'a;
     fn confirm(&self) -> Result<()> {
         self.replace()
+    }
+    fn piv_pin_prompt_window(&self) -> Result<Self::PinPromptWindow<'_>> {
+        WindowsPinPromptWindow::wait_for(self.driver, unsafe { self.window.CurrentProcessId()? }
+            as u32)
     }
     fn press_use_security_key(&self) -> Result<()> {
         let pid = unsafe { self.window.CurrentProcessId()? } as u32;

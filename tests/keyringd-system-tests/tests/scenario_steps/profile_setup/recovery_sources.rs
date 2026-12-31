@@ -9,14 +9,14 @@ use keyringd_system_tests::application::features::profiles::TrustEntries;
 use keyringd_testkit::agent::AgentIdentity;
 
 pub struct RecoverySources {
-    pub passkeys: [serde_json::Value; 2],
+    pub roaming_keys: [serde_json::Value; 2],
     pub trust: [TrustEntries; 2],
 }
 
 impl RecoverySources {
     #[cfg(unix)]
     pub fn create(environment: &mut impl SystemTestEnvironment, key: &UsbSecurityKey) -> Self {
-        Self::create_using(environment, |environment, name| {
+        Self::create_using(environment, |environment, name, _| {
             super::profile_fixture::create_recovery_source(environment, key, name).unwrap();
         })
     }
@@ -25,25 +25,37 @@ impl RecoverySources {
         environment: &mut impl SystemTestEnvironment,
         phone: &keyringd_system_tests::authenticator::HybridPhone,
     ) -> Self {
-        Self::create_using(environment, |environment, name| {
+        Self::create_using(environment, |environment, name, _| {
             super::hybrid_profiles::create(environment, phone, name).unwrap();
+        })
+    }
+
+    pub fn create_piv(environment: &mut impl SystemTestEnvironment) -> Self {
+        Self::create_using(environment, |environment, name, index| {
+            super::piv::submit_creation(environment, name).unwrap();
+            if index == 0 {
+                super::piv::set_initial_pin(environment).unwrap();
+            } else {
+                super::piv::enter_existing_pin(environment).unwrap();
+            }
+            super::form::create_device_key(environment, false).unwrap();
+            super::piv::enter_pin(environment).unwrap();
+            super::piv::finish(environment, name).unwrap();
         })
     }
 
     fn create_using<E: SystemTestEnvironment>(
         environment: &mut E,
-        mut create: impl FnMut(&mut E, &str),
+        mut create: impl FnMut(&mut E, &str, usize),
     ) -> Self {
-        create(environment, "first-passkey");
+        create(environment, "first-key", 0);
         let first_end = format!(
             "keyringd — {}",
             environment.application().local_timestamp().unwrap()
         );
-        let first = crate::scenario_steps::profile_management::public_keys::read(
-            environment,
-            "first-passkey",
-        )
-        .unwrap();
+        let first =
+            crate::scenario_steps::profile_management::public_keys::read(environment, "first-key")
+                .unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             let label = format!(
@@ -55,7 +67,7 @@ impl RecoverySources {
             }
             assert!(
                 Instant::now() < deadline,
-                "clock did not advance beyond first Passkey creation"
+                "clock did not advance beyond first key creation"
             );
             std::thread::sleep(Duration::from_millis(25));
         }
@@ -64,12 +76,10 @@ impl RecoverySources {
             .profile_setup_window()
             .open()
             .unwrap();
-        create(environment, "second-passkey");
-        let second = crate::scenario_steps::profile_management::public_keys::read(
-            environment,
-            "second-passkey",
-        )
-        .unwrap();
+        create(environment, "second-key", 1);
+        let second =
+            crate::scenario_steps::profile_management::public_keys::read(environment, "second-key")
+                .unwrap();
         assert_ne!(first.ca, second.ca);
         assert_ne!(
             AgentIdentity::from_openssh(&first.roaming_key)
@@ -81,13 +91,13 @@ impl RecoverySources {
         );
         let stored = environment.application().stored_profiles().unwrap();
         assert_eq!(stored.len(), 2);
-        let passkeys = ["first-passkey", "second-passkey"].map(|name| {
+        let roaming_keys = ["first-key", "second-key"].map(|name| {
             stored.iter().find(|profile| profile["displayName"] == name)
                 .unwrap_or_else(|| panic!("missing recovery source {name:?}: {stored:?}"))["roamingKey"].clone()
         });
-        assert_ne!(passkeys[0], passkeys[1]);
+        assert_ne!(roaming_keys[0], roaming_keys[1]);
         Self {
-            passkeys,
+            roaming_keys,
             trust: [first, second],
         }
     }

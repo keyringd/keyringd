@@ -105,9 +105,14 @@ impl AuthenticationPromptCommandHandler {
             } => {
                 session.show_pin(request_id);
                 let runtime = self.runtime.clone();
-                let Some(events) = self.key_operation_coordinator.event_sender(flow) else {
-                    return;
-                };
+                // The reactor can retain the PIN window after it closes. Holding the
+                // action's sender there would keep receive_events waiting indefinitely.
+                let key_operation_coordinator = Arc::clone(&self.key_operation_coordinator);
+                let events = keyringd_ui_core::runtime::UiEventSender::new(move |event| {
+                    if let Some(sender) = key_operation_coordinator.event_sender(flow) {
+                        sender.send(event);
+                    }
+                });
                 let log_span = tracing::Span::current();
                 self.dispatcher.dispatch(move || {
                     log_span.in_scope(|| {

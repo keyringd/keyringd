@@ -7,4 +7,5 @@ mod hybrid_passkey;
 mod multiple_profiles;
 mod p384_device_key;
 mod passkey;
+mod piv_key;
 mod security_key_pin;
