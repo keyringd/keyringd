@@ -1,4 +1,4 @@
-use crate::Card;
+use crate::{Card, CardSession};
 use anyhow::{Result, ensure};
 use keyringd_test_usbip_server::Session;
 use std::sync::{Arc, Mutex};
@@ -7,7 +7,7 @@ pub(crate) struct Ccid {
     card: Arc<Mutex<Card>>,
     pending: Vec<u8>,
     input: Vec<u8>,
-    powered: bool,
+    session: Option<CardSession>,
 }
 
 impl Ccid {
@@ -16,7 +16,7 @@ impl Ccid {
             card,
             pending: vec![],
             input: vec![],
-            powered: false,
+            session: None,
         }
     }
     fn process(&mut self) -> Result<()> {
@@ -34,18 +34,15 @@ impl Ccid {
         let mut specific = 0;
         let mut error = 0;
         let mut failed = false;
-        let mut card = self.card.lock().unwrap();
         let kind = match request[0] {
             0x62 => {
                 // Power on, T=1 ATR
-                self.powered = true;
-                card.reset_session();
+                self.session = Some(CardSession::new(self.card.clone()));
                 data.extend([0x3b, 0x80, 1, 0x81]);
                 0x80
             }
             0x63 => {
-                self.powered = false;
-                card.reset_session();
+                self.session = None;
                 specific = 1;
                 0x81
             }
@@ -55,21 +52,21 @@ impl Ccid {
                 data.extend([0x11, 0x10, 0, 0x4d, 0, 0xfe, 0]);
                 0x82
             }
-            0x6f if self.powered => {
-                let (out, status) = card.transmit(&request[10..]);
+            0x6f if let Some(session) = &mut self.session => {
+                let (out, status) = session.transmit(&request[10..]);
                 data = out;
                 data.extend(status.to_be_bytes());
                 0x80
             }
             _ => {
                 failed = true;
-                error = if self.powered { 0 } else { 0xfe };
+                error = if self.session.is_some() { 0 } else { 0xfe };
                 0x81
             }
         };
         self.pending.push(kind);
         self.pending.extend((data.len() as u32).to_le_bytes());
-        let status = u8::from(!self.powered) | if failed { 0x40 } else { 0 };
+        let status = u8::from(self.session.is_none()) | if failed { 0x40 } else { 0 };
         self.pending
             .extend([request[5], request[6], status, error, specific]);
         self.pending.extend(data);

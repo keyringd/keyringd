@@ -4,7 +4,8 @@ use keyringd_core::{
     service::{PivKeyCreationResult, PivService, PivWaitReason},
 };
 use keyringd_piv::{
-    PivClient, PivDevice, PivDeviceSession, PivError, PivKeyAlgorithm, PivPublicKey, PivSignature,
+    PivClient, PivDevice, PivDeviceScanResult, PivDeviceSession, PivError, PivKeyAlgorithm,
+    PivPublicKey, PivSignature,
 };
 use std::{sync::Arc, time::SystemTime};
 use tokio_util::sync::CancellationToken;
@@ -25,12 +26,17 @@ impl InteractivePivService {
         }
     }
 
-    fn available_devices(piv_client: &dyn PivClient) -> Result<Vec<PivDevice>, PivError> {
-        let devices = piv_client.scan_devices()?.devices;
-        if devices.is_empty() {
-            return Err(PivError::Unavailable);
+    fn available_devices(scan: PivDeviceScanResult) -> Result<Vec<PivDevice>, PivError> {
+        if !scan.devices.is_empty() {
+            return Ok(scan.devices);
         }
-        Ok(devices)
+        // Only report a specific diagnosis when all detected devices agree.
+        Err(match scan.device_count() {
+            0 => PivError::NotConnected,
+            n if n == scan.disabled => PivError::Disabled,
+            n if n == scan.unsupported => PivError::Unsupported,
+            _ => PivError::Unavailable,
+        })
     }
 
     // PC/SC calls block. Keep the action and execution available for PIN prompts.
@@ -100,29 +106,48 @@ impl PivService for InteractivePivService {
     async fn list_keys(&self) -> Result<Vec<(PivPublicKey, SystemTime)>, PivError> {
         self.run(|piv_client, _, cancellation| {
             let mut keys = Vec::new();
-            for device in Self::available_devices(piv_client)? {
+            let mut failure = None;
+            for device in Self::available_devices(piv_client.scan_devices()?)? {
                 if cancellation.is_cancelled() {
                     return Err(PivError::Cancelled);
                 }
-                keys.extend(device.use_session(PivDeviceSession::list_keys)?);
+                match device.use_session(PivDeviceSession::list_keys) {
+                    Ok(found) => keys.extend(found),
+                    Err(PivError::Cancelled) => return Err(PivError::Cancelled),
+                    Err(error) => failure = Some(error),
+                }
+            }
+            if keys.is_empty()
+                && let Some(error) = failure
+            {
+                return Err(error);
             }
             Ok(keys)
         })
         .await
     }
+
     async fn sign(&self, key: &PivPublicKey, data: &[u8]) -> Result<PivSignature, PivError> {
         let key = key.clone();
         let data = data.to_vec();
         self.run(move |piv_client, key_operation_coordinator, cancellation| {
-            for device in Self::available_devices(piv_client)? {
+            let mut failure = PivError::KeyNotFound;
+            for device in Self::available_devices(piv_client.scan_devices()?)? {
+                if cancellation.is_cancelled() {
+                    return Err(PivError::Cancelled);
+                }
+                // Keep failures opening a session separate from the signing result.
+                // Never repeat a PIN attempt or signature on a different device.
                 match device.use_session(|session| {
-                    session.sign(&key, &data, key_operation_coordinator, cancellation)
+                    Ok(session.sign(&key, &data, key_operation_coordinator, cancellation))
                 }) {
-                    Err(PivError::KeyNotFound) => continue,
-                    result => return result,
+                    Ok(Err(PivError::KeyNotFound)) => continue,
+                    Ok(result) => return result,
+                    Err(PivError::Cancelled) => return Err(PivError::Cancelled),
+                    Err(error) => failure = error,
                 }
             }
-            Err(PivError::KeyNotFound)
+            Err(failure)
         })
         .await
     }
@@ -138,6 +163,20 @@ mod tests {
 
     keyringd_testkit::scenario! {
         group "InteractivePivService" {
+            case "No usable PIV device was discovered" {
+                verify "preserve a specific diagnosis only when all readers agree" {
+                    let scan = |disabled, unsupported, unavailable| {
+                        InteractivePivService::available_devices(PivDeviceScanResult {
+                            disabled, unsupported, unavailable, ..Default::default()
+                        })
+                    };
+                    assert!(matches!(scan(0, 0, 0), Err(PivError::NotConnected)));
+                    assert!(matches!(scan(1, 0, 0), Err(PivError::Disabled)));
+                    assert!(matches!(scan(0, 1, 0), Err(PivError::Unsupported)));
+                    assert!(matches!(scan(1, 1, 0), Err(PivError::Unavailable)));
+                    assert!(matches!(scan(0, 0, 1), Err(PivError::Unavailable)));
+                }
+            }
             case "A blocking PIV worker prompts through the initiating action" {
                 async: tokio;
                 timeout: std::time::Duration::from_secs(10);
