@@ -11,8 +11,8 @@ use keyringd_ui_core::text as ui_text;
 use windows_reactor::{
     AccessibilityExt, BackgroundExt, DispatcherTimer, Element, ElementRef, GridChildExt,
     GridLength, HorizontalAlignment, InputExt, KeyExt, KeyboardAccelerator, LayoutExt, PaddingExt,
-    RenderCx, TextBoxHandle, ThemeRef, Thickness, VirtualKey, VirtualKeyModifiers, border,
-    component, grid, hstack, scroll_viewer, text_block, vstack,
+    RenderCx, TextBoxHandle, ThemeRef, Thickness, TitleBar, VirtualKey, VirtualKeyModifiers,
+    border, component, grid, hstack, scroll_viewer, text_block, vstack,
 };
 
 pub(crate) struct ProfileSetupWizardView;
@@ -101,8 +101,6 @@ impl ProfileSetupWizardView {
         } else if let Some(selection) = state.roaming_key_selection() {
             let continue_events = enter_events.clone();
 
-            let cancel_events = enter_events.clone();
-
             Self::layout(
                 state.selection_heading(),
                 crate::app::ui::profile_setup_wizard::RoamingKeySelectionPage::render(
@@ -110,26 +108,17 @@ impl ProfileSetupWizardView {
                     state.selection_description(),
                     events.clone(),
                 ),
-                hstack((
-                    {
-                        let back_events = events.clone();
-                        action_button(ui_text::BACK)
-                            .on_click(move || back_events.send(ProfileSetupEvent::BackRequested))
-                    },
-                    action_button(keyringd_ui_core::text::CONTINUE)
+                Self::navigation_buttons(
+                    events,
+                    action_button(ui_text::CONTINUE)
                         .automation_id("profile-setup-select-passkey")
                         .accent()
                         .enabled(!selection.labels().is_empty())
                         .on_click(move || {
                             continue_events.send(ProfileSetupEvent::RoamingKeySelectionConfirmed)
-                        }),
-                    action_button(ui_text::CANCEL)
-                        .automation_id("profile-setup-cancel")
-                        .on_click(move || cancel_events.send(ProfileSetupEvent::Dismissed)),
-                ))
-                .spacing(8.0)
-                .horizontal_alignment(HorizontalAlignment::Right)
-                .into(),
+                        })
+                        .into(),
+                ),
             )
         } else if let Some(keyringd_ui_core::profile_setup_window::EditingPage::PasskeyNotFound(
             choice,
@@ -140,10 +129,6 @@ impl ProfileSetupWizardView {
             let choice_events = enter_events.clone();
 
             let next_events = enter_events.clone();
-
-            let back_events = enter_events.clone();
-
-            let cancel_events = enter_events.clone();
 
             Self::layout(
                 ui_text::PROFILE_SETUP_NOT_FOUND_TITLE,
@@ -179,22 +164,16 @@ impl ProfileSetupWizardView {
                 ))
                 .spacing(14.0)
                 .into(),
-                hstack((
-                    action_button(ui_text::BACK)
-                        .on_click(move || back_events.send(ProfileSetupEvent::BackToSetup)),
+                Self::navigation_buttons(
+                    events,
                     action_button(ui_text::CONTINUE)
                         .automation_id("profile-setup-not-found-continue")
                         .accent()
                         .on_click(move || {
                             next_events.send(ProfileSetupEvent::PasskeyNotFoundChoiceConfirmed)
-                        }),
-                    action_button(ui_text::CANCEL)
-                        .automation_id("profile-setup-cancel")
-                        .on_click(move || cancel_events.send(ProfileSetupEvent::Dismissed)),
-                ))
-                .spacing(8.0)
-                .horizontal_alignment(HorizontalAlignment::Right)
-                .into(),
+                        })
+                        .into(),
+                ),
             )
         } else if state.is_running() && !state.configuring_device() {
             let body = ProfileSetupInteractionPage::render(interaction, events.clone());
@@ -206,31 +185,13 @@ impl ProfileSetupWizardView {
             Self::layout(
                 &heading,
                 body,
-                Self::interaction_actions(state, events, Element::Empty),
+                Self::navigation_buttons(events, Element::Empty),
             )
         } else {
             let on_event = events.clone();
             let create_events = enter_events.clone();
 
-            let cancel_events = enter_events.clone();
-
-            let back_events = events.clone();
-            let back: Element = if state.can_go_back() {
-                action_button(ui_text::BACK)
-                    .automation_id("profile-setup-back")
-                    .on_click(move || back_events.send(ProfileSetupEvent::BackRequested))
-                    .into()
-            } else {
-                Element::Empty
-            };
-            let cancel: Element = if state.is_running() {
-                action_button(ui_text::CANCEL)
-                    .automation_id("profile-setup-cancel")
-                    .on_click(move || cancel_events.send(ProfileSetupEvent::Dismissed))
-                    .into()
-            } else {
-                Element::Empty
-            };
+            let cancel_events = events.clone();
             let body = ProfileFormPage::render(state, input, on_event);
             let format: Element = if state.can_edit_signature() {
                 action_button(ui_text::PROFILE_SETUP_ADVANCED)
@@ -241,9 +202,8 @@ impl ProfileSetupWizardView {
             } else {
                 Element::Empty
             };
-            let navigation = hstack((
-                back,
-                cancel,
+            let navigation = Self::navigation_buttons(
+                cancel_events,
                 action_button(state.submit_label())
                     .automation_id("profile-setup-create")
                     .with_key(format!("submit-{:?}", state.page()))
@@ -251,11 +211,10 @@ impl ProfileSetupWizardView {
                     .enabled(state.can_start())
                     .on_click(move || {
                         create_events.send(ProfileSetupEvent::SetupRequested);
-                    }),
-            ))
-            .spacing(8.0)
-            .horizontal_alignment(HorizontalAlignment::Right);
-            let (content, footer) = Self::layout(state.heading(), body, navigation.into());
+                    })
+                    .into(),
+            );
+            let (content, footer) = Self::layout(state.heading(), body, navigation);
             if state.can_edit_signature() {
                 let main = grid((
                     border(content),
@@ -302,7 +261,7 @@ impl ProfileSetupWizardView {
             .accent()
             .enabled(pin.can_submit())
             .on_click(click);
-        let actions = Self::interaction_actions(state, events.clone(), primary.into());
+        let actions = Self::navigation_buttons(events.clone(), primary.into());
         let (content, footer) = Self::layout(
             prompt.heading(),
             vstack(fields).spacing(16.0).into(),
@@ -311,27 +270,13 @@ impl ProfileSetupWizardView {
         Self::frame(state, content, footer, submit, events)
     }
 
-    fn interaction_actions(
-        state: &ProfileSetupWindowState,
-        events: UiEventTarget<ProfileSetupEvent>,
-        primary: Element,
-    ) -> Element {
-        let back_events = events.clone();
-        let back: Element = if state.can_go_back() {
-            action_button(ui_text::BACK)
-                .automation_id("profile-setup-back")
-                .on_click(move || back_events.send(ProfileSetupEvent::BackRequested))
-                .into()
-        } else {
-            Element::Empty
-        };
+    fn navigation_buttons(events: UiEventTarget<ProfileSetupEvent>, primary: Element) -> Element {
         hstack((
-            back,
+            primary,
             action_button(ui_text::CANCEL)
                 .automation_id("profile-setup-cancel")
                 .with_key("setup-cancel")
                 .on_click(move || events.send(ProfileSetupEvent::Dismissed)),
-            primary,
         ))
         .spacing(8.0)
         .horizontal_alignment(HorizontalAlignment::Right)
@@ -346,9 +291,16 @@ impl ProfileSetupWizardView {
         escape_events: UiEventTarget<ProfileSetupEvent>,
     ) -> Element {
         let rail = super::setup_progress::render(state);
+        let back_events = escape_events.clone();
+        let title_bar = TitleBar::new(ui_text::PROFILE_SETUP_TITLE)
+            .back_button_visible(state.can_go_back())
+            .back_button_enabled(state.can_go_back())
+            .on_back_requested(move || back_events.send(ProfileSetupEvent::BackRequested));
         grid((
+            title_bar,
             grid((rail, border(content).grid_column(1)))
-                .columns([GridLength::Auto, GridLength::STAR]),
+                .columns([GridLength::Auto, GridLength::STAR])
+                .grid_row(1),
             border(footer)
                 .padding(Thickness::uniform(16.0))
                 .background(ThemeRef::LayerFill)
@@ -359,9 +311,9 @@ impl ProfileSetupWizardView {
                     right: 0.0,
                     bottom: 0.0,
                 })
-                .grid_row(1),
+                .grid_row(2),
         ))
-        .rows([GridLength::STAR, GridLength::Auto])
+        .rows([GridLength::Auto, GridLength::STAR, GridLength::Auto])
         .keyboard_accelerator(KeyboardAccelerator::new(
             VirtualKey::Enter,
             VirtualKeyModifiers::None,
@@ -464,10 +416,10 @@ mod tests {
                         );
                         let Element::Grid(frame) = page else { panic!("missing wizard frame") };
                         let mut labels = Vec::new();
-                        buttons(&frame.children[0], &mut labels);
-                        assert!(labels.is_empty());
                         buttons(&frame.children[1], &mut labels);
-                        assert_eq!(labels, [ui_text::BACK, ui_text::CANCEL, prompt.submit_label()]);
+                        assert!(labels.is_empty());
+                        buttons(&frame.children[2], &mut labels);
+                        assert_eq!(labels, [prompt.submit_label(), ui_text::CANCEL]);
                     }
                 }
             }
