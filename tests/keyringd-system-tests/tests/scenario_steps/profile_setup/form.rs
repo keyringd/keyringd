@@ -46,7 +46,8 @@ pub fn capture_page(
         );
         Ok(())
     })?;
-    // Allow the native page transition animations to settle before capture.
+    // Linux disables GTK animations in the test environment.
+    #[cfg(not(target_os = "linux"))]
     std::thread::sleep(Duration::from_millis(500));
     environment.application().capture_screenshot(name)
 }

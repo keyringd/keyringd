@@ -211,7 +211,7 @@ impl ProfileSetupInteractionPage {
         self.title.setHidden(header_only);
         self.explanation
             .setHidden(matches!(presentation, Presentation::WaitingForPiv { .. }));
-        self.pin.render(presentation.pin_prompt().as_ref());
+        self.pin.render(presentation.pin_prompt());
         self.spinner.setHidden(on_pin);
         self.pin_submit.setHidden(!on_pin);
         if let Presentation::SecurityKeyPin { request, .. } = presentation {

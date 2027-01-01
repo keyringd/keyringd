@@ -410,7 +410,7 @@ impl ProfileSetupWindowState {
     pub fn submit_label(&self) -> &'static str {
         if self.configuring_device() {
             "Create Device Key"
-        } else if self.error().is_some()
+        } else if matches!(self.notice(), Some(ProfileSetupNotice::OperationFailed(_)))
             && matches!(
                 self.page(),
                 WizardPage::Source | WizardPage::UsbMethod | WizardPage::PhonePreparation
@@ -752,10 +752,12 @@ impl ProfileSetupWindowState {
                 }
             }
             Event::UsbMethodSelected(method) => {
-                if let Self::Editing { wizard, .. } = self
+                if let Self::Editing { wizard, notice, .. } = self
                     && wizard.page == WizardPage::UsbMethod
+                    && wizard.usb_method != method
                 {
                     wizard.usb_method = method;
+                    *notice = None;
                 }
             }
             Event::LocationChanged(location) => {
@@ -2460,6 +2462,7 @@ mod tests {
                             .is_none()
                     );
                     assert_eq!(state.roaming_key(), RoamingKeyChoice::CreateNew);
+                    assert_eq!(state.submit_label(), "Next");
                     assert!(matches!(
                         state.update(ProfileSetupEvent::SetupRequested.into()),
                         Some(ProfileSetupWindowCommand::Start(ProfileSetupRequest {

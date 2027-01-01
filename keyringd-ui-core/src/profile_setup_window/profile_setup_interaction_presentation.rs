@@ -125,21 +125,11 @@ impl ProfileSetupInteractionPresentation {
         }
     }
 
-    pub fn pin_prompt(&self) -> Option<SecurityKeyPinPrompt> {
-        let Self::SecurityKeyPin {
-            request, purpose, ..
-        } = self
-        else {
-            return None;
-        };
-        Some(
-            request
-                .clone()
-                .with_reason(crate::security_key_window::pin_instruction(
-                    request,
-                    purpose.as_ref(),
-                )),
-        )
+    pub fn pin_prompt(&self) -> Option<&SecurityKeyPinPrompt> {
+        match self {
+            Self::SecurityKeyPin { request, .. } => Some(request),
+            _ => None,
+        }
     }
 
     fn status(&self) -> &'static str {
@@ -214,28 +204,23 @@ mod tests {
                     let view = pin_presentation(&request, AuthenticatorPromptPurpose::CreatePiv);
                     assert_eq!(view.stage_title(), "Enter your PIV PIN");
                     assert!(view.stage_description().is_empty());
-                    assert_eq!(view.pin_prompt().unwrap().reason(), crate::text::PIN_PROMPT_PIV_FACTORY_WARNING);
+                    let approval = pin_presentation(&request, AuthenticatorPromptPurpose::ApproveWithPiv);
+                    assert_ne!(view.description(), approval.description());
+                    for step in [view, approval] {
+                        assert!(step.description().contains(crate::text::PIN_PROMPT_PIV_FACTORY_WARNING));
+                    }
                 }
                 verify "render the setup-specific PIN reason with the authenticator's input constraints" {
                     let request = SecurityKeyPinPrompt::Existing {
                         reason: "Backend instruction".into(),
                         attempts_left: Some(2),
                     };
-                    let creation = pin_presentation(
-                        &request,
-                        AuthenticatorPromptPurpose::CreatePasskey,
-                    )
-                    .pin_prompt()
-                    .unwrap();
-                    let authorization = pin_presentation(
-                        &request,
-                        AuthenticatorPromptPurpose::AuthorizeWithExistingPasskey,
-                    )
-                    .pin_prompt()
-                    .unwrap();
-                    assert!(creation.reason().contains("create the Passkey"));
-                    assert!(authorization.reason().contains("authorize this computer"));
-                    for prompt in [creation, authorization] {
+                    let creation = pin_presentation(&request, AuthenticatorPromptPurpose::CreatePasskey);
+                    let authorization = pin_presentation(&request, AuthenticatorPromptPurpose::AuthorizeWithExistingPasskey);
+                    assert!(creation.description().contains("create the Passkey"));
+                    assert!(authorization.description().contains("authorize this computer"));
+                    for step in [creation, authorization] {
+                        let prompt = step.pin_prompt().unwrap();
                         assert_eq!(prompt.attempts_left(), Some(2));
                         assert_eq!(prompt.minimum_length(), None);
                         assert!(!prompt.is_new());

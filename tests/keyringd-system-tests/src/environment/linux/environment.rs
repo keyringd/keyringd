@@ -452,6 +452,13 @@ impl Environment {
                 format!("failed to recreate E2E directory {}", directory.display())
             })?;
         }
+        // AT-SPI can expose the next page while GTK is still fading it in.
+        let gtk_config = self.config_home.join("gtk-4.0");
+        std::fs::create_dir_all(&gtk_config)?;
+        std::fs::write(
+            gtk_config.join("settings.ini"),
+            "[Settings]\ngtk-enable-animations=false\n",
+        )?;
         Ok(())
     }
 

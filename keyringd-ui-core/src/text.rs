@@ -309,6 +309,9 @@ pub const PIN_PROMPT_NEW_PIV_HEADING: &str = "Set up PIV on your YubiKey";
 pub const PIN_PROMPT_PIV_HEADING: &str = "Enter your PIV PIN";
 pub const PIN_PROMPT_NEW_PIV_LABEL: &str = "New PIV PIN";
 pub const PIN_PROMPT_NEW_PIV_REASON: &str = "Choose 6–8 printable ASCII characters. This sets the PIN and recovery code (PUK) to the same value and protects the management key with your PIN for all PIV apps. If you forget it, you may lose access to your keys.";
+pub const PIN_PROMPT_CREATE_PIV: &str = "Keyringd will create a new Roaming Key on your YubiKey.";
+pub const PIN_PROMPT_APPROVE_PIV: &str =
+    "Your Roaming Key will approve this computer’s Device Key.";
 pub const PIN_PROMPT_PIV_REASON: &str =
     "Enter the PIV PIN for your YubiKey, then touch it when it flashes.";
 pub const PIN_PROMPT_PIV_FACTORY_WARNING: &str = "Enter the PIV PIN for your YubiKey, then touch it when it flashes. Some PIV credentials still use factory defaults. You can change them in Yubico Authenticator.";

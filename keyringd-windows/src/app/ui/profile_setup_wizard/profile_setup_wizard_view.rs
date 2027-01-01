@@ -41,11 +41,15 @@ impl ProfileSetupWizardView {
                 .pin_prompt()
                 .expect("PIN request has input fields");
             return component(
-                move |(state, prompt): &(ProfileSetupWindowState, SecurityKeyPinPrompt),
+                move |(state, prompt, explanation): &(
+                    ProfileSetupWindowState,
+                    SecurityKeyPinPrompt,
+                    String,
+                ),
                       cx: &mut RenderCx| {
-                    Self::pin_page(cx, state, prompt, request_id, events.clone())
+                    Self::pin_page(cx, state, prompt, explanation, request_id, events.clone())
                 },
-                (state.clone(), prompt),
+                (state.clone(), prompt.clone(), interaction.description()),
             )
             .with_key(format!("profile-pin-{request_id:?}"));
         }
@@ -242,6 +246,7 @@ impl ProfileSetupWizardView {
         cx: &mut RenderCx,
         state: &ProfileSetupWindowState,
         prompt: &SecurityKeyPinPrompt,
+        explanation: &str,
         request_id: keyringd_ui_core::key_operation::KeyInteractionId,
         events: UiEventTarget<ProfileSetupEvent>,
     ) -> Element {
@@ -252,7 +257,7 @@ impl ProfileSetupWizardView {
                 command,
             });
         let (pin, update) = cx.use_reducer(PinPromptState::for_prompt(prompt));
-        let fields = PinPromptView::fields(prompt, &pin, &update, &completion);
+        let fields = PinPromptView::fields(prompt, explanation, &pin, &update, &completion);
         let submit =
             move || PinPromptView::dispatch(&update, &completion, PinPromptEvent::SubmitRequested);
         let click = submit.clone();
@@ -411,7 +416,8 @@ mod tests {
                     ] {
                         let mut cx = RenderCx::new(Rc::new(|| {}));
                         let page = ProfileSetupWizardView::pin_page(
-                            &mut cx, &state, &prompt, InteractionId::new(OperationId::new(1), 1).into(),
+                            &mut cx, &state, &prompt, prompt.reason(),
+                            InteractionId::new(OperationId::new(1), 1).into(),
                             UiEventTarget::new(|_| {}),
                         );
                         let Element::Grid(frame) = page else { panic!("missing wizard frame") };

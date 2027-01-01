@@ -93,12 +93,13 @@ impl ProfileSetupPinView {
     pub(super) fn render(
         &self,
         prompt: &SecurityKeyPinPrompt,
+        explanation: &str,
         request_id: Option<keyringd_ui_core::key_operation::KeyInteractionId>,
     ) {
         self.widget
             .update_property(&[gtk4::accessible::Property::Label(prompt.heading())]);
         self.continue_pin.set_label(prompt.submit_label());
-        self.view.render(prompt);
+        self.view.render(prompt, explanation);
         if self.request_id.replace(request_id) != request_id {
             self.view.restart();
         }

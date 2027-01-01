@@ -1,4 +1,4 @@
-use gtk4::prelude::{AccessibleExtManual, BoxExt, WidgetExt};
+use gtk4::prelude::{AccessibleExtManual, BoxExt, DrawingAreaExtManual, SnapshotExt, WidgetExt};
 use keyringd_ui_core::profile_setup_window::{ProfileSetupWindowState, StepStatus};
 
 pub(super) struct SetupProgress {
@@ -55,7 +55,22 @@ impl SetupProgress {
                 .build();
             let check = gtk4::Image::from_icon_name("object-select-symbolic");
             check.add_css_class("accent");
-            let number = gtk4::Label::new(Some(&(i + 1).to_string()));
+            let number = gtk4::DrawingArea::new();
+            let digit = (i + 1).to_string();
+            number.set_draw_func(move |area, context, width, height| {
+                let layout = area.create_pango_layout(Some(&digit));
+                // Center the visible digit, excluding the font's ascent and descent margins.
+                let (ink, _) = layout.pixel_extents();
+                context.translate(
+                    (f64::from(width - ink.width()) / 2.0).round() - f64::from(ink.x()),
+                    (f64::from(height - ink.height()) / 2.0).round() - f64::from(ink.y()),
+                );
+                let snapshot = gtk4::Snapshot::new();
+                snapshot.append_layout(&layout, &area.color());
+                if let Some(node) = snapshot.to_node() {
+                    node.draw(context);
+                }
+            });
 
             marker.add_named(&number, Some("number"));
             marker.add_named(&check, Some("check"));

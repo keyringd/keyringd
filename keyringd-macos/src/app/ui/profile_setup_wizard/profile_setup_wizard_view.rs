@@ -250,8 +250,7 @@ impl ProfileSetupWizardView {
         self.steps.render(state);
         let screen = state.screen();
         let presentation = state.interaction_presentation();
-        let entering_pin = presentation.is_security_key_pin();
-        let show_back = state.can_go_back() && !entering_pin;
+        let show_back = state.can_go_back();
         self.heading_top
             .setConstant(if show_back { 52.0 } else { 28.0 });
         self.form.render(state);

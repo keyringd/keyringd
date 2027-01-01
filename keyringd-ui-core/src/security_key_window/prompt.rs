@@ -53,11 +53,19 @@ pub fn pin(
     (request.heading(), explanation)
 }
 
-pub fn pin_instruction(
+fn pin_instruction(
     request: &SecurityKeyPinPrompt,
     context: Option<&AuthenticatorPromptPurpose>,
 ) -> String {
-    if request.is_new() || matches!(request, SecurityKeyPinPrompt::Piv { .. }) {
+    if matches!(request, SecurityKeyPinPrompt::Piv { .. }) {
+        let purpose = match context {
+            Some(AuthenticatorPromptPurpose::CreatePiv) => text::PIN_PROMPT_CREATE_PIV,
+            Some(AuthenticatorPromptPurpose::ApproveWithPiv) => text::PIN_PROMPT_APPROVE_PIV,
+            _ => return request.reason().to_owned(),
+        };
+        return format!("{purpose} {}", request.reason());
+    }
+    if request.is_new() {
         request.reason().to_owned()
     } else {
         match context {

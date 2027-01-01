@@ -90,12 +90,14 @@ impl ProfileSetupInteractionPage {
                 self.qr.header.body.set_label(&presentation.description());
                 self.root.set_visible_child(self.qr.widget());
             }
-            Presentation::SecurityKeyPin { request_id, .. } => {
+            Presentation::SecurityKeyPin {
+                request_id,
+                request,
+                ..
+            } => {
                 self.waiting.stop();
-                let prompt = presentation
-                    .pin_prompt()
-                    .expect("PIN screen carries a PIN prompt");
-                self.pin.render(&prompt, Some(*request_id));
+                self.pin
+                    .render(request, &presentation.description(), Some(*request_id));
                 self.pin
                     .header
                     .heading
