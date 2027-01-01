@@ -1,12 +1,36 @@
 use anyhow::{Context, Result};
 use std::{
     ffi::{OsStr, OsString},
+    io::Write,
     path::Path,
-    process::Command,
+    process::{Command, ExitStatus},
 };
 
 /// Implements Cargo's RUSTC_WORKSPACE_WRAPPER protocol without a shell.
-pub(crate) fn command(arguments: &[OsString], active: bool) -> Result<Option<Command>> {
+pub(crate) fn run(arguments: &[OsString], active: bool) -> Result<Option<ExitStatus>> {
+    let Some(mut compiler) = command(arguments, active)? else {
+        return Ok(None);
+    };
+    if !cfg!(windows) {
+        return Ok(Some(compiler.status()?));
+    }
+
+    // Coverage flags can push Cargo's command past the Windows command-line limit.
+    // Keep the file alive until rustc exits.
+    let mut writer = std::io::BufWriter::new(tempfile::NamedTempFile::new()?);
+    for arg in compiler.get_args() {
+        let arg = arg.to_str().context("non-UTF-8 rustc argument")?;
+        anyhow::ensure!(!arg.contains(['\r', '\n']), "newline in rustc argument");
+        writeln!(writer, "{arg}")?;
+    }
+    let file = writer.into_inner()?;
+    let status = Command::new(compiler.get_program())
+        .arg(format!("@{}", file.path().display()))
+        .status()?;
+    Ok(Some(status))
+}
+
+fn command(arguments: &[OsString], active: bool) -> Result<Option<Command>> {
     let Some(compiler) = arguments.first() else {
         return Ok(None);
     };
@@ -15,9 +39,6 @@ pub(crate) fn command(arguments: &[OsString], active: bool) -> Result<Option<Com
     }
     let arguments = &arguments[1..];
     let mut command = Command::new(compiler);
-    // Keep response files on the command line to stay below Windows' length
-    // limit, but inspect their UTF-8, newline-separated arguments as rustc does.
-    command.args(arguments);
     let mut expanded = Vec::new();
     for argument in arguments {
         if let Some(path) = argument.to_str().and_then(|arg| arg.strip_prefix('@')) {
@@ -31,6 +52,8 @@ pub(crate) fn command(arguments: &[OsString], active: bool) -> Result<Option<Com
             expanded.push(argument.clone());
         }
     }
+    // rustc does not expand nested @files.
+    command.args(if cfg!(windows) { &expanded } else { arguments });
     let arguments = &expanded;
     let build_tool = arguments.iter().any(|arg| arg == "proc-macro")
         || arguments
@@ -70,6 +93,34 @@ pub(crate) fn command(arguments: &[OsString], active: bool) -> Result<Option<Com
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    keyringd_testkit::scenario! {
+        group "run" {
+            case "Windows accepts long compiler arguments alongside Cargo response files" {
+                verify "rustc receives both the original file and the inline arguments" {
+                    let dir = tempfile::tempdir().unwrap();
+                    let source = dir.path().join("coverage probe.rs");
+                    let output = dir.path().join("probe.rmeta");
+                    let args = dir.path().join("cargo args");
+                    std::fs::write(&source, "#[cfg(not(probe))] compile_error!(\"missing cfg\");").unwrap();
+                    std::fs::write(&args, "--crate-name\nprobe\n--crate-type=lib\n--cfg\nprobe\n").unwrap();
+                    let mut arguments = vec![
+                        OsString::from("rustc"),
+                        format!("@{}", args.display()).into(),
+                        source.into_os_string(),
+                        "--emit=metadata".into(),
+                        "-o".into(),
+                        output.clone().into_os_string(),
+                    ];
+                    arguments.extend((0..2000).map(|i| format!("--cfg=coverage_probe_{i}").into()));
+                    assert!(run(&arguments, true).unwrap().unwrap().success());
+                    assert!(output.is_file());
+                }
+            }
+        }
+    }
+
     keyringd_testkit::scenario! {
         group "command" {
             case "Darwin continuous profiles use page aligned sections instead of counter relocation" {
