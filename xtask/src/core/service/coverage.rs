@@ -6,8 +6,8 @@ use crate::core::{
 use anyhow::{Context, Result, ensure};
 use std::{ffi::OsString, fs, path::Path, process::Command};
 
-pub(crate) fn compiler_command() -> Result<Option<Command>> {
-    crate::core::driver::coverage_compiler::command(
+pub(crate) fn run_compiler() -> Result<Option<std::process::ExitStatus>> {
+    crate::core::driver::coverage_compiler::run(
         &std::env::args_os().skip(1).collect::<Vec<_>>(),
         std::env::var_os("KEYRINGD_COVERAGE_ACTIVE").is_some(),
     )
