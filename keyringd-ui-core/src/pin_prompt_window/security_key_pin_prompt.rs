@@ -37,21 +37,6 @@ impl SecurityKeyPinPrompt {
             _ => text::PIN_PROMPT_PIN_LABEL,
         }
     }
-    pub(crate) fn with_reason(self, reason: impl Into<String>) -> Self {
-        let reason = reason.into();
-        match self {
-            Self::Piv { .. } | Self::NewPiv => self,
-            Self::Existing { attempts_left, .. } => Self::Existing {
-                reason,
-                attempts_left,
-            },
-            Self::New { minimum_length, .. } => Self::New {
-                reason,
-                minimum_length,
-            },
-        }
-    }
-
     pub fn reason(&self) -> &str {
         match self {
             Self::NewPiv => text::PIN_PROMPT_NEW_PIV_REASON,

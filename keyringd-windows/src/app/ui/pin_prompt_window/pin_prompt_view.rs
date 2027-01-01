@@ -44,7 +44,8 @@ impl PinPromptView {
                 }
             }
         });
-        let mut content = Self::fields(kind, &state, &set_state, &completion);
+        let (_, explanation) = keyringd_ui_core::security_key_window::pin(kind, None);
+        let mut content = Self::fields(kind, &explanation, &state, &set_state, &completion);
         content.insert(
             0,
             text_block(kind.heading()).font_size(24.0).semibold().into(),
@@ -127,6 +128,7 @@ impl PinPromptView {
     // The standalone prompt and setup wizard each supply their own frame and actions.
     pub(in crate::app::ui) fn fields(
         kind: &SecurityKeyPinPrompt,
+        explanation: &str,
         state: &PinPromptState,
         set_state: &Updater<PinPromptState>,
         completion: &UiEventTarget<PinPromptCommand>,
@@ -135,11 +137,6 @@ impl PinPromptView {
         let pin_completion = completion.clone();
         let confirmation_set_state = set_state.clone();
         let confirmation_completion = completion.clone();
-        let explanation = keyringd_ui_core::pin_prompt_window::pin_explanation(
-            kind.reason(),
-            kind.minimum_length(),
-            kind.attempts_left(),
-        );
         let mut content: Vec<Element> = vec![
             text_block(explanation)
                 .automation_id("profile-setup-interaction")

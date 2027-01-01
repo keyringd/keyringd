@@ -65,7 +65,12 @@ impl PinPromptView {
         }
     }
 
-    pub(in crate::app::ui) fn render(self: &Rc<Self>, prompt: &SecurityKeyPinPrompt) {
+    pub(in crate::app::ui) fn render(
+        self: &Rc<Self>,
+        prompt: &SecurityKeyPinPrompt,
+        explanation: &str,
+    ) {
+        self.explanation.set_label(explanation);
         if self.prompt.borrow().as_ref() != Some(prompt) {
             self.reset_prompt(prompt);
         }
@@ -85,12 +90,6 @@ impl PinPromptView {
         while let Some(child) = self.fields.first_child() {
             self.fields.remove(&child);
         }
-        self.explanation
-            .set_label(&keyringd_ui_core::pin_prompt_window::pin_explanation(
-                prompt.reason(),
-                prompt.minimum_length(),
-                prompt.attempts_left(),
-            ));
         let pin = libadwaita::PasswordEntryRow::builder()
             .title(prompt.field_label())
             .activates_default(true)
@@ -178,7 +177,8 @@ mod tests {
                             reason: String::new(),
                             minimum_length: 6,
                         };
-                        view.render(&prompt);
+                        let (_, explanation) = keyringd_ui_core::security_key_window::pin(&prompt, None);
+                        view.render(&prompt, &explanation);
                         let pin = view.pin.borrow().as_ref().unwrap().clone();
                         let confirmation = confirmation_row(view.root.upcast_ref()).unwrap();
                         pin.set_text("123456");

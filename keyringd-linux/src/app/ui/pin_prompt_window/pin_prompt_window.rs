@@ -65,7 +65,8 @@ impl PinPromptWindow {
                 })
             },
         );
-        view.render(prompt);
+        let (_, explanation) = keyringd_ui_core::security_key_window::pin(prompt, None);
+        view.render(prompt, &explanation);
         dialog.set_extra_child(Some(&view.root));
         let response_view = Rc::clone(&view);
         dialog.connect_response(None, move |_, selected| {
