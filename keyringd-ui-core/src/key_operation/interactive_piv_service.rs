@@ -197,7 +197,8 @@ mod tests {
                             events.receive().await else { panic!("expected a PIV PIN prompt") };
                         assert_eq!(recipient, id);
                         assert_eq!(request_id, interaction.into());
-                        assert!(matches!(prompt, SecurityKeyPinPrompt::Piv { warn_about_factory_defaults: false }));
+                        assert!(matches!(prompt, SecurityKeyPinPrompt::Piv { .. }));
+                        assert_eq!(prompt.reason(), crate::text::PIN_PROMPT_PIV_REASON);
                         if cancelled {
                             cancel.cancel();
                             assert!(matches!(worker.await.unwrap(), Err(PivError::Cancelled)));

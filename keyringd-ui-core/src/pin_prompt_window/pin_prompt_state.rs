@@ -204,7 +204,7 @@ mod tests {
             }
             case "PIV PIN length is measured in bytes" {
                 verify "accept at most eight bytes" {
-                    let mut state = PinPromptState::for_prompt(&SecurityKeyPinPrompt::Piv { warn_about_factory_defaults: false });
+                    let mut state = PinPromptState::for_prompt(&SecurityKeyPinPrompt::Piv { reason: crate::text::PIN_PROMPT_PIV_REASON.into() });
                     state.update(PinPromptEvent::PinChanged("12345678".into()));
                     assert!(state.can_submit());
                     state.update(PinPromptEvent::PinChanged("1234567é".into()));

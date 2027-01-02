@@ -19,6 +19,13 @@ impl ProfileSetupNotice {
         }
     }
     pub fn is_error(&self) -> bool {
-        !matches!(self, Self::Cancelled)
+        matches!(
+            self,
+            Self::MissingName | Self::PasskeyNotFound | Self::OperationFailed(_)
+        )
+    }
+
+    pub fn is_warning(&self) -> bool {
+        matches!(self, Self::NewPasskeyAfterFailedRecovery)
     }
 }

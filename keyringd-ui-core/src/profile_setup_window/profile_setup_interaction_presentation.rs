@@ -200,7 +200,7 @@ mod tests {
                     }
                 }
                 verify "use the PIV PIN action as the only wizard heading" {
-                    let request = SecurityKeyPinPrompt::Piv { warn_about_factory_defaults: true };
+                    let request = SecurityKeyPinPrompt::Piv { reason: crate::text::PIN_PROMPT_PIV_FACTORY_WARNING.into() };
                     let view = pin_presentation(&request, AuthenticatorPromptPurpose::CreatePiv);
                     assert_eq!(view.stage_title(), "Enter your PIV PIN");
                     assert!(view.stage_description().is_empty());

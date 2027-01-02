@@ -411,7 +411,7 @@ mod tests {
                     assert!(state.can_go_back());
                     for prompt in [
                         SecurityKeyPinPrompt::NewPiv,
-                        SecurityKeyPinPrompt::Piv { warn_about_factory_defaults: false },
+                        SecurityKeyPinPrompt::Piv { reason: keyringd_ui_core::text::PIN_PROMPT_PIV_REASON.into() },
                         SecurityKeyPinPrompt::Existing { attempts_left: None, reason: String::new() },
                     ] {
                         let mut cx = RenderCx::new(Rc::new(|| {}));

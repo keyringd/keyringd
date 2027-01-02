@@ -4,7 +4,7 @@ use crate::text;
 pub enum SecurityKeyPinPrompt {
     NewPiv,
     Piv {
-        warn_about_factory_defaults: bool,
+        reason: String,
     },
     Existing {
         reason: String,
@@ -40,13 +40,9 @@ impl SecurityKeyPinPrompt {
     pub fn reason(&self) -> &str {
         match self {
             Self::NewPiv => text::PIN_PROMPT_NEW_PIV_REASON,
-            Self::Piv {
-                warn_about_factory_defaults: true,
-            } => text::PIN_PROMPT_PIV_FACTORY_WARNING,
-            Self::Piv {
-                warn_about_factory_defaults: false,
-            } => text::PIN_PROMPT_PIV_REASON,
-            Self::Existing { reason, .. } | Self::New { reason, .. } => reason,
+            Self::Piv { reason } | Self::Existing { reason, .. } | Self::New { reason, .. } => {
+                reason
+            }
         }
     }
 

@@ -322,6 +322,8 @@ impl ProfileFormView {
             .setStringValue(&NSString::from_str(state.notice_message().unwrap_or("")));
         let status_color = if state.notice().is_some_and(|notice| notice.is_error()) {
             NSColor::systemRedColor()
+        } else if state.notice().is_some_and(|notice| notice.is_warning()) {
+            NSColor::systemOrangeColor()
         } else {
             NSColor::secondaryLabelColor()
         };

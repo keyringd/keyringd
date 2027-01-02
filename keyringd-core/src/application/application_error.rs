@@ -201,7 +201,7 @@ impl ApplicationError {
             PivError::InvalidPin(n) => format!("Incorrect PIV PIN. {n} attempts remaining."),
             PivError::Management(_) => "Could not authenticate the PIV management key. Check the key with your administrator.".into(),
             PivError::PinProtectionRequired => "Creating a PIV key requires a PIN-protected management key. Use another YubiKey or ask your administrator.".into(),
-            PivError::KeyNotFound => "PIV key not found.".into(),
+            PivError::KeyNotFound => "The required PIV key was not found. Insert the YubiKey you used to create this profile, then try again.".into(),
             PivError::NoEmptySlot => "Could not find available space for a new PIV key on this YubiKey. No key was created.".into(),
             PivError::GenerationUnconfirmed { slot, .. } => format!("Could not confirm creation in PIV slot {slot:02X}. Check the YubiKey before creating another key."),
             PivError::CertificateSetup { slot, .. } => format!("A key was created in PIV slot {slot:02X}, but its recovery certificate could not be confirmed. Check the slot before trying again."),

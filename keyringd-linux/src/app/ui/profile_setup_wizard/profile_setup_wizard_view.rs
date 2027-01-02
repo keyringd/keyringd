@@ -306,18 +306,12 @@ impl ProfileSetupWizardView {
         } else {
             self.form.status.set_visible(false);
         }
-        if matches!(
-            state.notice(),
-            Some(
-                ProfileSetupNotice::MissingName
-                    | ProfileSetupNotice::OperationFailed(_)
-                    | ProfileSetupNotice::PasskeyNotFound
-                    | ProfileSetupNotice::NewPasskeyAfterFailedRecovery
-            )
-        ) {
+        self.form.status.remove_css_class("error");
+        self.form.status.remove_css_class("warning");
+        if state.notice().is_some_and(ProfileSetupNotice::is_error) {
             self.form.status.add_css_class("error");
-        } else {
-            self.form.status.remove_css_class("error");
+        } else if state.notice().is_some_and(ProfileSetupNotice::is_warning) {
+            self.form.status.add_css_class("warning");
         }
         if let Some(profile) = state.completed_profile() {
             self.completion

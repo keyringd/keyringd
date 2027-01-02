@@ -26,10 +26,10 @@ pub struct KeyOperationCoordinator {
 
 impl PivInteractionHandler for KeyOperationCoordinator {
     fn request_pin(&self, request: keyringd_piv::PinInteraction) -> Result<PivPin, PivError> {
-        let prompt = SecurityKeyPinPrompt::Piv {
-            warn_about_factory_defaults: request.warn_about_factory_defaults(),
-        };
-        let input = self.request_piv_pin_input(request.id(), prompt)?;
+        let input =
+            self.request_piv_pin_input(request.id(), |operation| SecurityKeyPinPrompt::Piv {
+                reason: operation.piv_pin_reason(request.warn_about_factory_defaults()),
+            })?;
         Ok(PivPin::new(&input)?)
     }
 
@@ -37,7 +37,7 @@ impl PivInteractionHandler for KeyOperationCoordinator {
         &self,
         request: keyringd_piv::NewPinInteraction,
     ) -> Result<PivPin, PivError> {
-        let input = self.request_piv_pin_input(request.id(), SecurityKeyPinPrompt::NewPiv)?;
+        let input = self.request_piv_pin_input(request.id(), |_| SecurityKeyPinPrompt::NewPiv)?;
         Ok(PivPin::new(&input)?)
     }
 }
@@ -46,11 +46,16 @@ impl KeyOperationCoordinator {
     fn request_piv_pin_input(
         &self,
         id: keyringd_piv::InteractionId,
-        prompt: SecurityKeyPinPrompt,
+        prompt: impl FnOnce(&KeyOperationKind) -> SecurityKeyPinPrompt,
     ) -> Result<Zeroizing<String>, PivError> {
         let inactive = || PivError::Backend(Self::inactive_action().into());
         let action_id = ActionId::current().ok_or_else(inactive)?;
-        let cancellation = self.actions.cancellation(action_id).ok_or_else(inactive)?;
+        let route = self
+            .actions
+            .dispatch_context(action_id)
+            .ok_or_else(inactive)?;
+        let prompt = prompt(&route.operation);
+        let cancellation = route.cancellation;
         tokio::runtime::Handle::current().block_on(async {
             tokio::select! {
                 biased;

@@ -34,13 +34,19 @@ impl ProfileFormPage {
         } else {
             border(text_block("")).height(0.0).into()
         };
-        let error: Element = state
-            .error()
-            .map(|message| {
+        let notice: Element = state
+            .notice()
+            .filter(|notice| notice.is_error() || notice.is_warning())
+            .map(|notice| {
+                let message = notice.message();
                 InfoBar::new(message)
-                    .automation_id("profile-setup-error")
+                    .automation_id("profile-setup-notice")
                     .automation_name(message)
-                    .severity(InfoBarSeverity::Error)
+                    .severity(if notice.is_warning() {
+                        InfoBarSeverity::Warning
+                    } else {
+                        InfoBarSeverity::Error
+                    })
                     .is_open(true)
                     .into()
             })
@@ -149,7 +155,7 @@ impl ProfileFormPage {
                 .unwrap_or(Element::Empty),
             border(page).with_key(format!("{:?}", state.page())),
             cancelled,
-            error,
+            notice,
         ))
         .spacing(14.0)
         .into()

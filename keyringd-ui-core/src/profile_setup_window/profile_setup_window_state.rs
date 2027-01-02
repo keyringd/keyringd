@@ -1793,6 +1793,8 @@ mod tests {
                         state.notice(),
                         Some(ProfileSetupNotice::NewPasskeyAfterFailedRecovery)
                     ));
+                    assert!(state.notice().is_some_and(ProfileSetupNotice::is_warning));
+                    assert!(state.error().is_none());
                     state.update(ProfileSetupEvent::NameChanged("Work laptop".to_owned()).into());
                     assert!(matches!(
                         state.notice(),
