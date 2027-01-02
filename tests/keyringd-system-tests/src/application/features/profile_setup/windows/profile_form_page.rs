@@ -97,12 +97,12 @@ impl ProfileFormPageDriver for ProfileFormPage<'_> {
     fn content(&mut self) -> Result<super::super::ProfileSetupForm> {
         if self
             .driver
-            .contains_automation_id(&self.window, "profile-setup-error")?
+            .contains_automation_id(&self.window, "profile-setup-notice")?
         {
-            let error = self.driver.element(&self.window, "profile-setup-error")?;
-            if !unsafe { error.CurrentName()? }.is_empty() {
+            let notice = self.driver.element(&self.window, "profile-setup-notice")?;
+            if !unsafe { notice.CurrentName()? }.is_empty() {
                 self.driver
-                    .reveal_at_bottom(&self.window, "profile-setup-error")?;
+                    .reveal_at_bottom(&self.window, "profile-setup-notice")?;
             }
         }
         let create = self.driver.element(&self.window, "profile-setup-create")?;

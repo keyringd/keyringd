@@ -51,7 +51,10 @@ pub(super) fn choice_group<'a>(
             .help_text(help)
             .group(id)
             .checked(selected == Some(index))
-            .horizontal_alignment(HorizontalAlignment::Stretch)
+            // Keep the native focus rectangle inside the space reserved for the glyph.
+            .min_width(0.0)
+            .width(28.0)
+            .horizontal_alignment(HorizontalAlignment::Left)
             .vertical_alignment(VerticalAlignment::Center)
             .on_checked(move || select(index));
         rows.push(grid((hit_area, button)).into());

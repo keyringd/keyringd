@@ -16,7 +16,7 @@ scenario! {
                 piv::submit_recovery(&mut environment, "missing").unwrap();
             }
             then "Offer retry without saving a profile" {
-                form::assert_error(&mut environment, "PIV key not found.").unwrap();
+                form::assert_error(&mut environment, "The required PIV key was not found. Insert the YubiKey you used to create this profile, then try again.").unwrap();
                 environment.application().capture_screenshot("No PIV key on card").unwrap();
                 assert!(environment.application().stored_profiles().unwrap().is_empty());
                 reader.detach().unwrap();
